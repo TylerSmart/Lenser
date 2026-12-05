@@ -1,0 +1,69 @@
+<h2 mat-dialog-title>{{ data?.rule ? 'Edit Alarm Rule' : 'Create Alarm Rule' }}</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="dialog-form">
+    <mat-form-field appearance="outline">
+      <mat-label>Rule Name</mat-label>
+      <input matInput formControlName="name" />
+    </mat-form-field>
+
+    <div class="row-two">
+      <mat-form-field appearance="outline">
+        <mat-label>Rule Type</mat-label>
+        <mat-select formControlName="ruleType">
+          <mat-option [value]="0">Exploit Probe Burst</mat-option>
+          <mat-option [value]="1">Auth Brute-Force</mat-option>
+          <mat-option [value]="2">HTTP 5xx Spike</mat-option>
+          <mat-option [value]="3">New / Regressed Exception</mat-option>
+          <mat-option [value]="4">High P95 Latency (ms)</mat-option>
+          <mat-option [value]="5">Resource Saturation (%)</mat-option>
+          <mat-option [value]="6">Heartbeat Missing (min)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Severity</mat-label>
+        <mat-select formControlName="severity">
+          <mat-option [value]="0">Info</mat-option>
+          <mat-option [value]="1">Warning</mat-option>
+          <mat-option [value]="2">Critical</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <div class="row-three">
+      <mat-form-field appearance="outline">
+        <mat-label>Threshold</mat-label>
+        <input matInput type="number" step="0.1" formControlName="thresholdValue" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Window (min)</mat-label>
+        <input matInput type="number" formControlName="windowMinutes" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Cooldown (min)</mat-label>
+        <input matInput type="number" formControlName="cooldownMinutes" />
+      </mat-form-field>
+    </div>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Scope Application (optional)</mat-label>
+      <mat-select formControlName="applicationId">
+        <mat-option value="">All Applications</mat-option>
+        @for (app of contextService.applications(); track app.id) {
+          <mat-option [value]="app.id">{{ app.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-checkbox formControlName="isEnabled">Rule Enabled</mat-checkbox>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button type="button" mat-button mat-dialog-close>Cancel</button>
+    <button type="submit" mat-flat-button [disabled]="form.invalid || isSaving()">
+      {{ isSaving() ? 'Saving...' : 'Save Rule' }}
+    </button>
+  </mat-dialog-actions>
+</form>

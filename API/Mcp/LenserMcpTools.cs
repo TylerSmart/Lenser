@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Security.Claims;
+using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Exceptions;
 using App.Core.Hosts;
@@ -16,7 +17,8 @@ public sealed class LenserMcpTools(
     IApplicationService applicationService,
     ITelemetryQueryService telemetryQueryService,
     IIssueService issueService,
-    IHostService hostService
+    IHostService hostService,
+    IAlarmService alarmService
 )
 {
     [McpServerTool(Name = "list_applications", ReadOnly = true)]
@@ -255,6 +257,37 @@ public sealed class LenserMcpTools(
                     cancellationToken: cancellationToken
                 );
             }
+        );
+    }
+
+    [McpServerTool(Name = "list_alarm_incidents", ReadOnly = true)]
+    [Description(
+        "List triggered, acknowledged, and resolved alarm incidents with severity and evidence details."
+    )]
+    public Task<CallToolResult> ListAlarmIncidentsAsync(
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description("Optional status filter: Triggered, Acknowledged, or Resolved")]
+            AlarmIncidentStatus? status = null,
+        [Description("Optional minimum severity filter: Info, Warning, or Critical")]
+            AlarmSeverity? severity = null,
+        [Description("Maximum results to return (1-100)")] int pageSize = 25,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await alarmService.SearchIncidentsAsync(
+                    new AlarmIncidentQuery(
+                        ApplicationId: applicationId,
+                        Status: status,
+                        Severity: severity,
+                        Page: 1,
+                        PageSize: Math.Clamp(pageSize, 1, 100)
+                    ),
+                    cancellationToken
+                )
         );
     }
 }

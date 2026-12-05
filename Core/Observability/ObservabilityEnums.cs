@@ -78,3 +78,43 @@ public enum MetricRollupGranularity
     OneMinute = 0,
     OneHour = 1,
 }
+
+public enum AlarmRuleType
+{
+    ExploitProbeBurst = 0,
+    AuthBruteForce = 1,
+    Http5xxSpike = 2,
+    NewOrRegressedException = 3,
+    HighP95Latency = 4,
+    ResourceSaturation = 5,
+    HeartbeatMissing = 6,
+}
+
+public enum AlarmSeverity
+{
+    Info = 0,
+    Warning = 1,
+    Critical = 2,
+}
+
+public enum AlarmIncidentStatus
+{
+    Triggered = 0,
+    Acknowledged = 1,
+    Resolved = 2,
+}
+
+public enum NotificationChannelType
+{
+    Ntfy = 0,
+    SlackWebhook = 1,
+    Pushover = 2,
+    SmtpEmail = 3,
+}
+
+public enum NotificationEventType
+{
+    TestNotification = 0,
+    ScheduledDigest = 1,
+    AlarmIncidentTriggered = 2,
+}

@@ -33,6 +33,8 @@
         "/api/telemetry/timeseries/**",
         "/api/hosts",
         "/api/hosts/**",
+        "/api/security/**",
+        "/api/alarms/**",
         "/api/issues",
         "/api/issues/**"
       ],

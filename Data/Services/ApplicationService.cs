@@ -174,7 +174,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             );
         }
 
-        // Clear ExceptionOccurrence, MetricSample, and MetricRollup links before removing Application/InboundRequestEvents (NoAction FKs)
+        // Clear ExceptionOccurrence, MetricSample, MetricRollup, AlarmIncident, and AlarmRule links before removing Application/InboundRequestEvents (NoAction FKs)
         if (dbContext.Database.IsRelational())
         {
             await dbContext
@@ -185,6 +185,12 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                 .ExecuteDeleteAsync(cancellationToken);
             await dbContext
                 .MetricRollups.Where(r => r.ApplicationId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
+                .AlarmIncidents.Where(i => i.ApplicationId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
+                .AlarmRules.Where(r => r.ApplicationId == id)
                 .ExecuteDeleteAsync(cancellationToken);
         }
         else
@@ -212,6 +218,22 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             if (rollups.Count > 0)
             {
                 dbContext.MetricRollups.RemoveRange(rollups);
+            }
+
+            var incidents = await dbContext
+                .AlarmIncidents.Where(i => i.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            if (incidents.Count > 0)
+            {
+                dbContext.AlarmIncidents.RemoveRange(incidents);
+            }
+
+            var rules = await dbContext
+                .AlarmRules.Where(r => r.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            if (rules.Count > 0)
+            {
+                dbContext.AlarmRules.RemoveRange(rules);
             }
         }
 

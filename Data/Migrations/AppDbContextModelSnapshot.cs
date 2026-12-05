@@ -22,6 +22,151 @@ namespace App.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("App.Data.Entities.AlarmIncident", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("AcknowledgedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("AcknowledgedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AlarmRuleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("EvidenceJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("HostNodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("TriggeredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HostNodeId");
+
+                    b.HasIndex("ApplicationId", "TriggeredAt");
+
+                    b.HasIndex("Status", "TriggeredAt");
+
+                    b.HasIndex("AlarmRuleId", "DeduplicationKey", "TriggeredAt");
+
+                    b.ToTable("AlarmIncidents");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.AlarmRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CooldownMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("HostNodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsBuiltInDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("RuleType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("int");
+
+                    b.Property<double>("ThresholdValue")
+                        .HasColumnType("float");
+
+                    b.Property<int>("WindowMinutes")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HostNodeId");
+
+                    b.HasIndex("ApplicationId", "IsEnabled");
+
+                    b.HasIndex("RuleType", "IsBuiltInDefault");
+
+                    b.ToTable("AlarmRules");
+                });
+
             modelBuilder.Entity("App.Data.Entities.Application", b =>
                 {
                     b.Property<Guid>("Id")
@@ -796,6 +941,136 @@ namespace App.Data.Migrations
                     b.ToTable("MetricSamples");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.NotificationChannel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccessTokenOrKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ChannelType")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("DigestDayOfWeek")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DigestHourUtc")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EnableScheduledDigest")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("EndpointUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastDeliveryStatus")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("LastTriggeredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("MinSeverity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("RecipientOrUserKey")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("SmtpFromAddress")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("SmtpHost")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int?>("SmtpPort")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SmtpUseSsl")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SmtpUsername")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsEnabled", "MinSeverity");
+
+                    b.ToTable("NotificationChannels");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.NotificationDeliveryLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("DeliveredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("EventType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MessageBody")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("ResponseSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveredAt");
+
+                    b.HasIndex("ChannelId", "DeliveredAt");
+
+                    b.ToTable("NotificationDeliveryLogs");
+                });
+
             modelBuilder.Entity("App.Data.Entities.PersonalAccessToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1023,6 +1298,48 @@ namespace App.Data.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("App.Data.Entities.AlarmIncident", b =>
+                {
+                    b.HasOne("App.Data.Entities.AlarmRule", "AlarmRule")
+                        .WithMany("Incidents")
+                        .HasForeignKey("AlarmRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("App.Data.Entities.HostNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("AlarmRule");
+
+                    b.Navigation("Application");
+
+                    b.Navigation("HostNode");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.AlarmRule", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("App.Data.Entities.HostNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("HostNode");
+                });
+
             modelBuilder.Entity("App.Data.Entities.DependencySpan", b =>
                 {
                     b.HasOne("App.Data.Entities.Application", "Application")
@@ -1162,6 +1479,17 @@ namespace App.Data.Migrations
                     b.Navigation("HostNode");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.NotificationDeliveryLog", b =>
+                {
+                    b.HasOne("App.Data.Entities.NotificationChannel", "Channel")
+                        .WithMany("DeliveryLogs")
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Channel");
+                });
+
             modelBuilder.Entity("App.Data.Entities.PersonalAccessToken", b =>
                 {
                     b.HasOne("App.Data.Entities.User", "User")
@@ -1184,6 +1512,11 @@ namespace App.Data.Migrations
                     b.Navigation("Application");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.AlarmRule", b =>
+                {
+                    b.Navigation("Incidents");
+                });
+
             modelBuilder.Entity("App.Data.Entities.Application", b =>
                 {
                     b.Navigation("DependencySpans");
@@ -1204,6 +1537,11 @@ namespace App.Data.Migrations
             modelBuilder.Entity("App.Data.Entities.ExceptionIssue", b =>
                 {
                     b.Navigation("Occurrences");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.NotificationChannel", b =>
+                {
+                    b.Navigation("DeliveryLogs");
                 });
 
             modelBuilder.Entity("App.Data.Entities.User", b =>

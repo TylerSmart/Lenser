@@ -302,6 +302,25 @@
   --mat-button-outlined-outline-color: var(--app-warning);
 }
 
+.alarm-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.55rem var(--app-page-gutter);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.alarm-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
 .main-content {
   flex: 1;
   width: 100%;

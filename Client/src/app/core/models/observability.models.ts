@@ -559,3 +559,238 @@ export function formatLiveEventKindLabel(value: number | string): string {
       return String(value);
   }
 }
+
+export interface SecurityTagBreakdownDto {
+  readonly tagName: string;
+  readonly count: number;
+}
+
+export interface SecurityOffendingIpDto {
+  readonly clientIp: string;
+  readonly probeCount: number;
+  readonly authFailureCount: number;
+  readonly threatTags: readonly string[];
+  readonly lastSeenAt: string;
+  readonly samplePath: string;
+  readonly sampleTraceId: string | null;
+}
+
+export interface SecurityTargetedPathDto {
+  readonly path: string;
+  readonly hitCount: number;
+  readonly lastStatusCode: number;
+  readonly threatTags: readonly string[];
+}
+
+export interface SecurityRadarOverviewDto {
+  readonly windowMinutes: number;
+  readonly totalThreatEvents: number;
+  readonly exploitProbeEvents: number;
+  readonly authFailureEvents: number;
+  readonly distinctOffendingIps: number;
+  readonly tagBreakdown: readonly SecurityTagBreakdownDto[];
+  readonly topOffendingIps: readonly SecurityOffendingIpDto[];
+  readonly targetedPaths: readonly SecurityTargetedPathDto[];
+  readonly recentThreatRequests: readonly InboundRequestSummaryDto[];
+}
+
+export interface AlarmRuleDto {
+  readonly id: string;
+  readonly applicationId: string | null;
+  readonly applicationName: string | null;
+  readonly hostNodeId: string | null;
+  readonly hostName: string | null;
+  readonly name: string;
+  readonly ruleType: number | string;
+  readonly severity: number | string;
+  readonly thresholdValue: number;
+  readonly windowMinutes: number;
+  readonly cooldownMinutes: number;
+  readonly isBuiltInDefault: boolean;
+  readonly isEnabled: boolean;
+  readonly createdAt: string;
+  readonly modifiedAt: string;
+}
+
+export interface SaveAlarmRuleRequest {
+  readonly name: string;
+  readonly ruleType: number;
+  readonly severity: number;
+  readonly thresholdValue: number;
+  readonly windowMinutes: number;
+  readonly cooldownMinutes: number;
+  readonly applicationId?: string | null;
+  readonly hostNodeId?: string | null;
+  readonly isEnabled: boolean;
+}
+
+export interface AlarmIncidentDto {
+  readonly id: string;
+  readonly alarmRuleId: string;
+  readonly ruleName: string;
+  readonly ruleType: number | string;
+  readonly applicationId: string | null;
+  readonly applicationName: string | null;
+  readonly hostNodeId: string | null;
+  readonly hostName: string | null;
+  readonly deduplicationKey: string;
+  readonly status: number | string;
+  readonly severity: number | string;
+  readonly title: string;
+  readonly summary: string;
+  readonly evidenceJson: string | null;
+  readonly triggeredAt: string;
+  readonly acknowledgedAt: string | null;
+  readonly acknowledgedByUserId: string | null;
+  readonly resolvedAt: string | null;
+}
+
+export interface AlarmEvaluationSummaryDto {
+  readonly rulesEvaluated: number;
+  readonly incidentsTriggered: number;
+  readonly notificationsDispatched: number;
+  readonly evaluatedAt: string;
+}
+
+export interface NotificationChannelDto {
+  readonly id: string;
+  readonly name: string;
+  readonly channelType: number | string;
+  readonly isEnabled: boolean;
+  readonly endpointUrl: string | null;
+  readonly hasAccessTokenOrKey: boolean;
+  readonly recipientOrUserKey: string | null;
+  readonly smtpHost: string | null;
+  readonly smtpPort: number | null;
+  readonly smtpUsername: string | null;
+  readonly smtpFromAddress: string | null;
+  readonly smtpUseSsl: boolean;
+  readonly minSeverity: number | string;
+  readonly enableScheduledDigest: boolean;
+  readonly digestDayOfWeek: number | string;
+  readonly digestHourUtc: number;
+  readonly lastTriggeredAt: string | null;
+  readonly lastDeliveryStatus: string | null;
+  readonly createdAt: string;
+  readonly modifiedAt: string;
+}
+
+export interface SaveNotificationChannelRequest {
+  readonly name: string;
+  readonly channelType: number;
+  readonly isEnabled: boolean;
+  readonly endpointUrl?: string | null;
+  readonly accessTokenOrKey?: string | null;
+  readonly clearAccessTokenOrKey?: boolean;
+  readonly recipientOrUserKey?: string | null;
+  readonly smtpHost?: string | null;
+  readonly smtpPort?: number | null;
+  readonly smtpUsername?: string | null;
+  readonly smtpFromAddress?: string | null;
+  readonly smtpUseSsl: boolean;
+  readonly minSeverity: number;
+  readonly enableScheduledDigest: boolean;
+  readonly digestDayOfWeek: number;
+  readonly digestHourUtc: number;
+}
+
+export interface NotificationDeliveryLogDto {
+  readonly id: string;
+  readonly channelId: string;
+  readonly channelName: string;
+  readonly channelType: number | string;
+  readonly eventType: number | string;
+  readonly subject: string;
+  readonly messageBody: string;
+  readonly success: boolean;
+  readonly responseSummary: string | null;
+  readonly deliveredAt: string;
+}
+
+export interface NotificationDispatchResultDto {
+  readonly channelsTargeted: number;
+  readonly successCount: number;
+  readonly failureCount: number;
+  readonly subject: string;
+  readonly bodyPreview: string;
+  readonly deliveries: readonly NotificationDeliveryLogDto[];
+}
+
+export function formatAlarmSeverityLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'Info':
+      return 'Info';
+    case 1:
+    case 'Warning':
+      return 'Warning';
+    case 2:
+    case 'Critical':
+      return 'Critical';
+    default:
+      return String(value);
+  }
+}
+
+export function formatAlarmStatusLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'Triggered':
+      return 'Triggered';
+    case 1:
+    case 'Acknowledged':
+      return 'Acknowledged';
+    case 2:
+    case 'Resolved':
+      return 'Resolved';
+    default:
+      return String(value);
+  }
+}
+
+export function formatAlarmRuleTypeLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'ExploitProbeBurst':
+      return 'Exploit Probe Burst';
+    case 1:
+    case 'AuthBruteForce':
+      return 'Auth Brute-Force';
+    case 2:
+    case 'Http5xxSpike':
+      return 'HTTP 5xx Spike';
+    case 3:
+    case 'NewOrRegressedException':
+      return 'New / Regressed Exception';
+    case 4:
+    case 'HighP95Latency':
+      return 'High P95 Latency';
+    case 5:
+    case 'ResourceSaturation':
+      return 'Resource Saturation';
+    case 6:
+    case 'HeartbeatMissing':
+      return 'Heartbeat Missing';
+    default:
+      return String(value);
+  }
+}
+
+export function formatNotificationChannelTypeLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'Ntfy':
+      return 'ntfy';
+    case 1:
+    case 'SlackWebhook':
+      return 'Slack Webhook';
+    case 2:
+    case 'Pushover':
+      return 'Pushover';
+    case 3:
+    case 'SmtpEmail':
+      return 'SMTP Email';
+    default:
+      return String(value);
+  }
+}

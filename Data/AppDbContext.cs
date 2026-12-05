@@ -31,6 +31,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<MetricRollup> MetricRollups => Set<MetricRollup>();
 
+    public DbSet<AlarmRule> AlarmRules => Set<AlarmRule>();
+
+    public DbSet<AlarmIncident> AlarmIncidents => Set<AlarmIncident>();
+
+    public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
+
+    public DbSet<NotificationDeliveryLog> NotificationDeliveryLogs =>
+        Set<NotificationDeliveryLog>();
+
     public DbSet<SystemRetentionSettings> SystemRetentionSettings => Set<SystemRetentionSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

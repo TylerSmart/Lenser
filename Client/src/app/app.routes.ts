@@ -99,6 +99,22 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'security',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/security/security-radar-page/security-radar-page.component').then(
+            (m) => m.SecurityRadarPageComponent,
+          ),
+      },
+      {
+        path: 'alarms',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/alarms/alarms-page/alarms-page.component').then(
+            (m) => m.AlarmsPageComponent,
+          ),
+      },
+      {
         path: 'settings',
         loadComponent: () =>
           import('./features/settings/settings-page/settings-page.component').then(

@@ -1,11 +1,14 @@
 using App.Core.Account;
+using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Authentication;
 using App.Core.Hosts;
 using App.Core.Ingestion;
 using App.Core.Issues;
+using App.Core.Notifications;
 using App.Core.Retention;
 using App.Core.Rollups;
+using App.Core.Security;
 using App.Core.SourceMaps;
 using App.Core.Telemetry;
 using App.Data.Auditing;
@@ -39,6 +42,9 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IIssueService, IssueService>();
         services.AddScoped<IHostService, HostService>();
         services.AddScoped<IMetricRollupService, MetricRollupService>();
+        services.AddScoped<ISecurityRadarService, SecurityRadarService>();
+        services.AddScoped<INotificationChannelService, NotificationChannelService>();
+        services.AddScoped<IAlarmService, AlarmService>();
 
         if (
             string.Equals(
