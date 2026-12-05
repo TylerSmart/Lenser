@@ -1,0 +1,136 @@
+<div class="issue-detail-page">
+  <div class="page-header">
+    <div>
+      <a class="back-link" routerLink="/issues">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        <span>All Issues</span>
+      </a>
+      <h1>Issue Detail</h1>
+    </div>
+  </div>
+
+  @if (isLoading()) {
+    <div class="loading-box"><mat-spinner diameter="38"></mat-spinner></div>
+  } @else if (detail(); as data) {
+    <mat-card class="summary-card">
+      <div class="summary-top">
+        <div class="title-col">
+          <h2>{{ data.issue.title }}</h2>
+          <div class="badge-row">
+            <span class="status-pill">{{ formatStatus(data.issue.status) }}</span>
+            @if (data.issue.isRegressed) {
+              <span class="regressed-pill" data-testid="detail-regressed-badge">
+                Regressed ({{ data.issue.regressionCount }})
+              </span>
+            }
+            <span>{{ data.issue.applicationName }}</span>
+            <span>{{ data.issue.occurrenceCount }} occurrences</span>
+            @if (data.issue.lastSeenVersion) {
+              <span>Last seen v{{ data.issue.lastSeenVersion }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="action-buttons">
+          @if (selectedOccurrence()?.traceId; as traceId) {
+            <a mat-stroked-button [routerLink]="['/traces', traceId]">
+              <mat-icon>account_tree</mat-icon>
+              <span>Trace Waterfall</span>
+            </a>
+          }
+          @if (formatStatus(data.issue.status) !== 'Resolved') {
+            <button
+              type="button"
+              mat-flat-button
+              data-testid="detail-resolve-btn"
+              (click)="updateStatus(1)"
+            >
+              Resolve
+            </button>
+          }
+          @if (formatStatus(data.issue.status) !== 'Ignored') {
+            <button type="button" mat-stroked-button (click)="updateStatus(2)">Ignore</button>
+          }
+          @if (formatStatus(data.issue.status) !== 'Open') {
+            <button type="button" mat-stroked-button (click)="updateStatus(0)">Reopen</button>
+          }
+        </div>
+      </div>
+    </mat-card>
+
+    @if (selectedOccurrence(); as occ) {
+      <mat-card class="stack-card">
+        <div class="section-header">
+          <h3>Stack Trace &amp; Unminified Source Context</h3>
+          <button type="button" mat-stroked-button (click)="showRawStack.set(!showRawStack())">
+            {{ showRawStack() ? 'Show Resolved Frames' : 'Show Raw Stack' }}
+          </button>
+        </div>
+
+        @if (showRawStack()) {
+          <pre class="raw-stack">{{ occ.stackTrace || occ.message }}</pre>
+        } @else if (occ.frames.length === 0) {
+          <pre class="raw-stack">{{ occ.stackTrace || occ.message }}</pre>
+        } @else {
+          <div class="frames-list" data-testid="resolved-frames-list">
+            @for (frame of occ.frames; track $index) {
+              <div class="frame-item" [class.resolved-frame]="frame.isResolved">
+                <div class="frame-header">
+                  <div class="frame-fn">
+                    <strong>{{ frame.functionName || '&lt;anonymous&gt;' }}</strong>
+                    @if (frame.isResolved) {
+                      <span class="resolved-badge">Resolved Source</span>
+                    }
+                    @if (!frame.isInApp) {
+                      <span class="vendor-badge">Framework</span>
+                    }
+                  </div>
+                  @if (frame.filePath) {
+                    <code class="frame-loc">
+                      {{ frame.filePath }}
+                      @if (frame.lineNumber) {
+                        :{{ frame.lineNumber }}
+                        @if (frame.columnNumber) {
+                          :{{ frame.columnNumber }}
+                        }
+                      }
+                    </code>
+                  }
+                </div>
+
+                @if (frame.contextLine !== null && frame.contextLine !== undefined) {
+                  <pre
+                    class="source-context"
+                    data-testid="frame-source-context"
+                  >@for (pre of frame.preContext ?? []; track $index) {<span class="ctx-line">  {{ pre }}
+</span>}<span class="ctx-line active-line">&gt; {{ frame.contextLine }}
+</span>@for (post of frame.postContext ?? []; track $index) {<span class="ctx-line">  {{ post }}
+</span>}</pre>
+                }
+              </div>
+            }
+          </div>
+        }
+      </mat-card>
+
+      <mat-card class="breadcrumbs-card">
+        <h3>Breadcrumbs ({{ breadcrumbs().length }})</h3>
+        @if (breadcrumbs().length === 0) {
+          <p class="empty-note">No breadcrumbs captured for this occurrence.</p>
+        } @else {
+          <div class="breadcrumb-list" data-testid="breadcrumbs-list">
+            @for (crumb of breadcrumbs(); track $index) {
+              <div class="crumb-row">
+                <span class="crumb-cat">{{ crumb.category || 'event' }}</span>
+                <span class="crumb-msg">{{ crumb.message }}</span>
+                @if (crumb.timestamp) {
+                  <span class="crumb-ts">{{ crumb.timestamp | date: 'mediumTime' }}</span>
+                }
+              </div>
+            }
+          </div>
+        }
+      </mat-card>
+    }
+  }
+</div>

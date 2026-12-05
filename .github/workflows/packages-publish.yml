@@ -1,0 +1,54 @@
+name: Publish SDK Packages
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+jobs:
+  publish-dotnet-sdks:
+    name: Publish .NET SDKs to GitHub Packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Pack .NET SDKs
+        run: |
+          dotnet pack Packages/dotnet/Lenser.Protocol/Lenser.Protocol.csproj -c Release -o ./artifacts/packages
+          dotnet pack Packages/dotnet/Lenser.AspNetCore/Lenser.AspNetCore.csproj -c Release -o ./artifacts/packages
+      - name: Push NuGet packages to GitHub Packages
+        run: |
+          dotnet nuget push "./artifacts/packages/*.nupkg" \
+            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --api-key "${{ secrets.GITHUB_TOKEN }}" \
+            --skip-duplicate
+
+  publish-angular-sdk:
+    name: Publish @tylersmart/lenser-angular to GitHub Packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@tylersmart'
+      - name: Install dependencies and build SDK
+        working-directory: Client
+        run: |
+          npm ci --ignore-scripts
+          npm run build:sdk
+      - name: Publish npm package
+        working-directory: Packages/angular/lenser-angular/dist
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish --access public

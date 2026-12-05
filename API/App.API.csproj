@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Core\App.Core.csproj" />
     <ProjectReference Include="..\Data\App.Data.csproj" />
     <ProjectReference Include="..\Infrastructure\App.Infrastructure.csproj" />
+    <ProjectReference Include="..\Packages\dotnet\Lenser.AspNetCore\Lenser.AspNetCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>true</IsPackable>
+    <PackageId>TylerSmart.Lenser.AspNetCore</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>TylerSmart</Authors>
+    <Description>Zero-touch ASP.NET Core SDK for Lenser: captures inbound HTTP requests, Serilog/ILogger logs, unhandled exceptions, outbound HttpClient and EF Core SQL spans, and hosts the /api/_lenser/ingest Angular relay.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TylerSmart/Lenser</RepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lenser.Protocol\Lenser.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Security.Claims;
 using App.Core.Applications;
 using App.Core.Exceptions;
+using App.Core.Issues;
 using App.Core.Observability;
 using App.Core.Telemetry;
 using ModelContextProtocol.Protocol;
@@ -12,7 +13,8 @@ namespace App.API.Mcp;
 [McpServerToolType]
 public sealed class LenserMcpTools(
     IApplicationService applicationService,
-    ITelemetryQueryService telemetryQueryService
+    ITelemetryQueryService telemetryQueryService,
+    IIssueService issueService
 )
 {
     [McpServerTool(Name = "list_applications", ReadOnly = true)]
@@ -55,6 +57,82 @@ public sealed class LenserMcpTools(
                 );
                 return new { application = app, overview };
             }
+        );
+    }
+
+    [McpServerTool(Name = "list_exception_issues", ReadOnly = true)]
+    [Description(
+        "List deduplicated exception issues with status, regression counts, and occurrence stats."
+    )]
+    public Task<CallToolResult> ListExceptionIssuesAsync(
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description("Optional status filter: Open, Resolved, or Ignored")]
+            ExceptionIssueStatus? status = null,
+        [Description("When true, return only issues that regressed after resolution")]
+            bool regressedOnly = false,
+        [Description("Optional search term across exception type, title, or culprit")]
+            string? search = null,
+        [Description("Maximum results to return (1-100)")] int pageSize = 25,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await issueService.SearchIssuesAsync(
+                    new IssueSearchQuery(
+                        ApplicationId: applicationId,
+                        Status: status,
+                        RegressedOnly: regressedOnly,
+                        Search: search,
+                        Page: 1,
+                        PageSize: Math.Clamp(pageSize, 1, 100)
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(Name = "get_exception_issue_detail", ReadOnly = true)]
+    [Description(
+        "Get full exception issue details including unminified TypeScript/.NET stack frames and breadcrumbs."
+    )]
+    public Task<CallToolResult> GetExceptionIssueDetailAsync(
+        [Description("Exception issue unique ID (Guid)")] Guid issueId,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await issueService.GetIssueDetailAsync(issueId, cancellationToken)
+                ?? throw new NotFoundException($"Exception issue '{issueId}' was not found.")
+        );
+    }
+
+    [McpServerTool(Name = "update_issue_status")]
+    [Description(
+        "Update an exception issue status (Open, Resolved, Ignored) and optional ResolvedInVersion."
+    )]
+    public Task<CallToolResult> UpdateIssueStatusAsync(
+        [Description("Exception issue unique ID (Guid)")] Guid issueId,
+        [Description("Target status: Open, Resolved, or Ignored")] ExceptionIssueStatus status,
+        [Description("Optional version string where the fix shipped")]
+            string? resolvedInVersion = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await issueService.UpdateIssueStatusAsync(
+                    issueId,
+                    new UpdateIssueStatusRequest(status, resolvedInVersion),
+                    cancellationToken
+                )
         );
     }
 

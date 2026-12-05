@@ -1,0 +1,20 @@
+{
+  "extends": "../../../Client/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/lib",
+    "declaration": true,
+    "declarationMap": true,
+    "inlineSources": true,
+    "moduleResolution": "bundler",
+    "types": [],
+    "paths": {
+      "@angular/common/http": ["../../../Client/node_modules/@angular/common/types/http.d.ts"],
+      "@angular/*": ["../../../Client/node_modules/@angular/*"],
+      "rxjs": ["../../../Client/node_modules/rxjs"],
+      "rxjs/*": ["../../../Client/node_modules/rxjs/*"],
+      "tslib": ["../../../Client/node_modules/tslib"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["**/*.spec.ts"]
+}

@@ -14,4 +14,9 @@ public interface IIngestionService
         IngestBatchRequest request,
         CancellationToken cancellationToken = default
     );
+
+    Task<Guid> ValidateKeyAndGetApplicationIdAsync(
+        string? rawKey,
+        CancellationToken cancellationToken = default
+    );
 }

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using App.API.Hosting;
 using App.Core.Applications;
 using App.Core.Authentication;
 using App.Core.Common;
@@ -10,6 +9,7 @@ using App.Core.Observability;
 using App.Core.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using TylerSmart.Lenser.AspNetCore;
 
 namespace App.API.IntegrationTests;
 
@@ -241,7 +241,7 @@ public sealed class IngestionAndTracesIntegrationTests
         var selfApp = apps!.Single(a => a.IsSystemSelfMonitor);
 
         // Flush self-monitor buffer deterministically
-        var shipper = _factory.Services.GetRequiredService<SelfMonitorBackgroundService>();
+        var shipper = _factory.Services.GetRequiredService<LenserBatchShipperService>();
         await shipper.FlushNowAsync();
 
         var selfReqsBeforeIngest = await _client.GetFromJsonAsync<

@@ -28,7 +28,9 @@
         "/api/applications",
         "/api/applications/**",
         "/api/telemetry/overview",
-        "/api/telemetry/overview/**"
+        "/api/telemetry/overview/**",
+        "/api/issues",
+        "/api/issues/**"
       ],
       "cacheConfig": {
         "strategy": "freshness",

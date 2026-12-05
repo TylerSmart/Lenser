@@ -7,6 +7,7 @@ using App.Data.Entities;
 using App.Data.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace App.Core.UnitTests;
@@ -30,7 +31,8 @@ public sealed class IngestionAndRetentionServiceTests
         _dbContext = new AppDbContext(options);
         _memoryCache = new MemoryCache(new MemoryCacheOptions());
         _appService = new ApplicationService(_dbContext);
-        _ingestionService = new IngestionService(_dbContext, _memoryCache);
+        var sourceMapService = new SourceMapService(_dbContext, new ConfigurationBuilder().Build());
+        _ingestionService = new IngestionService(_dbContext, _memoryCache, sourceMapService);
         _retentionService = new RetentionService(_dbContext);
     }
 

@@ -65,3 +65,10 @@ public enum ThreatTagFlags
     ScannerUserAgent = 64,
     AuthFailure = 128,
 }
+
+public enum ExceptionIssueStatus
+{
+    Open = 0,
+    Resolved = 1,
+    Ignored = 2,
+}

@@ -21,6 +21,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<LogEntry> LogEntries => Set<LogEntry>();
 
+    public DbSet<ExceptionIssue> ExceptionIssues => Set<ExceptionIssue>();
+
+    public DbSet<ExceptionOccurrence> ExceptionOccurrences => Set<ExceptionOccurrence>();
+
+    public DbSet<SourceMapArtifact> SourceMapArtifacts => Set<SourceMapArtifact>();
+
     public DbSet<SystemRetentionSettings> SystemRetentionSettings => Set<SystemRetentionSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

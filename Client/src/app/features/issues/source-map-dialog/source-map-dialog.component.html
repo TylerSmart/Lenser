@@ -1,0 +1,101 @@
+<h2 mat-dialog-title>
+  <mat-icon aria-hidden="true">code</mat-icon>
+  <span>Angular Source Maps (.js.map)</span>
+</h2>
+
+<mat-dialog-content class="dialog-body">
+  @if (errorMessage()) {
+    <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="onUpload()" class="upload-form">
+    <div class="row-two">
+      <mat-form-field appearance="outline">
+        <mat-label>Application</mat-label>
+        <mat-select formControlName="applicationId">
+          @for (app of applications(); track app.id) {
+            <mat-option [value]="app.id">{{ app.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>App Version</mat-label>
+        <input matInput formControlName="appVersion" placeholder="1.0.0" required />
+      </mat-form-field>
+    </div>
+
+    <div class="row-two">
+      <mat-form-field appearance="outline">
+        <mat-label>Minified File Path / Bundle Name</mat-label>
+        <input matInput formControlName="minifiedFilePath" placeholder="main.js" required />
+      </mat-form-field>
+
+      <div class="file-picker-wrap">
+        <label class="file-picker-label" for="sourcemap-file-input">Pick .js.map file</label>
+        <input
+          id="sourcemap-file-input"
+          type="file"
+          accept=".map,.json"
+          (change)="onFileSelected($event)"
+        />
+      </div>
+    </div>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Source Map v3 JSON</mat-label>
+      <textarea
+        matInput
+        rows="4"
+        formControlName="sourceMapJson"
+        placeholder='{"version":3,"sources":[...],"mappings":"..."}'
+        required
+      ></textarea>
+    </mat-form-field>
+
+    <div class="upload-actions">
+      <button
+        type="submit"
+        mat-flat-button
+        data-testid="upload-sourcemap-btn"
+        [disabled]="isUploading()"
+      >
+        {{ isUploading() ? 'Uploading...' : 'Upload Source Map' }}
+      </button>
+    </div>
+  </form>
+
+  <div class="artifacts-section">
+    <h3>Uploaded Source Maps ({{ artifacts().length }})</h3>
+    @if (artifacts().length === 0) {
+      <p class="empty-note">No source maps uploaded yet.</p>
+    } @else {
+      <div class="artifact-list">
+        @for (item of artifacts(); track item.id) {
+          <div class="artifact-row">
+            <div>
+              <strong>{{ item.minifiedFilePath }}</strong>
+              <div class="artifact-meta">
+                <span>{{ item.applicationName }}</span>
+                <span>v{{ item.appVersion }}</span>
+                <span>{{ item.uploadedAt | date: 'short' }}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              mat-icon-button
+              aria-label="Delete source map"
+              (click)="deleteArtifact(item.id)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button type="button" mat-button (click)="close()">Done</button>
+</mat-dialog-actions>

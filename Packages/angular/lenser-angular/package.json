@@ -1,0 +1,22 @@
+{
+  "name": "@tylersmart/lenser-angular",
+  "version": "0.1.0",
+  "description": "Zero-touch Angular 22+ observability SDK for Lenser with W3C distributed tracing, error/console capture, breadcrumbs, and Core Web Vitals.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TylerSmart/Lenser.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "peerDependencies": {
+    "@angular/common": ">=22.0.0",
+    "@angular/core": ">=22.0.0",
+    "@angular/router": ">=22.0.0",
+    "rxjs": "^7.8.0"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  }
+}

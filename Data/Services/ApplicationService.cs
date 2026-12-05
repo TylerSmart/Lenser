@@ -174,6 +174,25 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             );
         }
 
+        // Clear ExceptionOccurrence links before removing Application/InboundRequestEvents (NoAction FK)
+        if (dbContext.Database.IsRelational())
+        {
+            await dbContext
+                .ExceptionOccurrences.Where(o => o.ApplicationId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+        else
+        {
+            var occs = await dbContext
+                .ExceptionOccurrences.Where(o => o.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            if (occs.Count > 0)
+            {
+                dbContext.ExceptionOccurrences.RemoveRange(occs);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         var hostNodeIds = await dbContext
             .HostNodes.Where(h => h.ApplicationId == id)
             .Select(h => h.Id)

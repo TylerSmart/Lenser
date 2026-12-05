@@ -2,7 +2,9 @@ using App.Core.Account;
 using App.Core.Applications;
 using App.Core.Authentication;
 using App.Core.Ingestion;
+using App.Core.Issues;
 using App.Core.Retention;
+using App.Core.SourceMaps;
 using App.Core.Telemetry;
 using App.Data.Auditing;
 using App.Data.Services;
@@ -31,6 +33,8 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IIngestionService, IngestionService>();
         services.AddScoped<ITelemetryQueryService, TelemetryQueryService>();
         services.AddScoped<IRetentionService, RetentionService>();
+        services.AddScoped<ISourceMapService, SourceMapService>();
+        services.AddScoped<IIssueService, IssueService>();
 
         if (
             string.Equals(
