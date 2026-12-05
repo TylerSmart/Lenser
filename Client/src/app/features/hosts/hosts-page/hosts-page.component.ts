@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -16,6 +17,7 @@ import { HostNodeSummaryDto, formatHostRoleLabel } from '../../../core/models/ob
 import { HostService } from '../../../core/services/host/host.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 @Component({
   imports: [
@@ -40,12 +42,14 @@ export class HostsPageComponent {
   private readonly contextService = inject(ObservabilityContextService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   protected readonly liveTailService = inject(LiveTailService);
+  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatRole = formatHostRoleLabel;
 
   protected readonly hosts = signal<readonly HostNodeSummaryDto[]>([]);
   protected readonly isLoading = signal(true);
+  protected readonly isPruning = signal(false);
   protected readonly roleFilter = signal<number | null>(null);
   protected readonly onlineOnly = signal(false);
   protected readonly showAgentSetup = signal(false);
@@ -55,6 +59,7 @@ export class HostsPageComponent {
     return {
       total: all.length,
       online: all.filter((h) => h.isOnline).length,
+      offline: all.filter((h) => !h.isOnline).length,
       withGpus: all.filter((h) => h.gpuCount > 0).length,
       totalGpus: all.reduce((sum, h) => sum + h.gpuCount, 0),
     };
@@ -148,5 +153,40 @@ export class HostsPageComponent {
 
   toggleAgentSetup(): void {
     this.showAgentSetup.update((v) => !v);
+  }
+
+  pruneOfflineHosts(): void {
+    if (this.isPruning()) return;
+
+    const ref = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      data: {
+        title: 'Prune Offline Hosts',
+        message:
+          'Remove all offline host instances (missed 2m heartbeat) and their historical metric samples? Existing logs and requests are preserved.',
+        confirmText: 'Prune Offline',
+        isDestructive: true,
+      },
+    });
+
+    ref.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed) return;
+      this.isPruning.set(true);
+      this.hostService.pruneOfflineHosts(this.contextService.selectedApplicationId()).subscribe({
+        next: (res) => {
+          this.isPruning.set(false);
+          this.snackBar.open(`Pruned ${res.deletedCount} offline host(s).`, 'Close', {
+            duration: 2800,
+          });
+          this.loadHosts();
+        },
+        error: (err) => {
+          this.isPruning.set(false);
+          this.snackBar.open(apiErrorMessage(err, 'Failed to prune offline hosts.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
+    });
   }
 }

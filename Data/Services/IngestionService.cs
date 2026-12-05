@@ -155,13 +155,54 @@ public sealed class IngestionService(
             && !string.IsNullOrWhiteSpace(request.Host.InstanceId)
         )
         {
-            var hostName = request.Host.HostName.Trim();
-            var instanceId = request.Host.InstanceId.Trim();
+            var rawHostName = request.Host.HostName.Trim();
+            if (
+                string.Equals(rawHostName, "docker-container", StringComparison.OrdinalIgnoreCase)
+                || (request.Host.Role == HostRole.DotNetApi && IsLowerHex12(rawHostName))
+            )
+            {
+                rawHostName = $"{application.Slug}-container";
+            }
+
+            var hostName = Truncate(rawHostName, 256)!;
+
+            var rawInstanceId = request.Host.InstanceId.Trim();
+            if (
+                request.Host.Role == HostRole.DotNetApi
+                && !rawInstanceId.StartsWith(
+                    $"{application.Slug}:",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                rawInstanceId = $"{application.Slug}:{rawInstanceId}";
+            }
+
+            var instanceId = Truncate(rawInstanceId, 128)!;
 
             hostNode = await dbContext.HostNodes.FirstOrDefaultAsync(
                 h => h.HostName == hostName && h.InstanceId == instanceId,
                 cancellationToken
             );
+
+            if (hostNode is null && request.Host.Role == HostRole.DotNetApi)
+            {
+                var legacyCandidates = await dbContext
+                    .HostNodes.Where(h =>
+                        h.ApplicationId == application.Id
+                        && h.HostName == hostName
+                        && h.Role == HostRole.DotNetApi
+                    )
+                    .OrderByDescending(h => h.LastHeartbeatAt)
+                    .ToListAsync(cancellationToken);
+
+                var legacyMatch = legacyCandidates.FirstOrDefault(c => IsLowerHex12(c.InstanceId));
+                if (legacyMatch is not null)
+                {
+                    hostNode = legacyMatch;
+                    hostNode.InstanceId = instanceId;
+                }
+            }
 
             if (hostNode is null)
             {
@@ -169,13 +210,13 @@ public sealed class IngestionService(
                 {
                     Id = Guid.NewGuid(),
                     ApplicationId = application.Id,
-                    HostName = Truncate(hostName, 256)!,
-                    InstanceId = Truncate(instanceId, 128)!,
+                    HostName = hostName,
+                    InstanceId = instanceId,
                     Role = request.Host.Role,
                 };
                 dbContext.HostNodes.Add(hostNode);
             }
-            else if (hostNode.ApplicationId is null)
+            else if (hostNode.ApplicationId is null || request.Host.Role == HostRole.DotNetApi)
             {
                 hostNode.ApplicationId = application.Id;
             }
@@ -914,6 +955,24 @@ public sealed class IngestionService(
         }
 
         return value.Length <= maxLength ? value : value[..maxLength];
+    }
+
+    private static bool IsLowerHex12(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length != 12)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            if (ch is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private sealed class RateCounter

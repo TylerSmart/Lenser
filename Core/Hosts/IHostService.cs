@@ -18,4 +18,9 @@ public interface IHostService
     );
 
     Task<bool> DeleteHostAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<HostPruneResultDto> PruneOfflineHostsAsync(
+        Guid? applicationId = null,
+        CancellationToken cancellationToken = default
+    );
 }

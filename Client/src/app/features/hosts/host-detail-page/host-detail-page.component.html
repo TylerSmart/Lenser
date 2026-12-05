@@ -49,6 +49,16 @@
           <strong>{{ formatRole(d.summary.role) }}</strong>
         </div>
         <div>
+          <span class="meta-label">Application</span>
+          <strong>{{ d.summary.applicationName || 'Standalone Host' }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Instance ID</span>
+          <strong
+            ><code>{{ d.summary.instanceId }}</code></strong
+          >
+        </div>
+        <div>
           <span class="meta-label">Status</span>
           <strong>{{ d.summary.isOnline ? 'Online' : 'Offline' }}</strong>
         </div>

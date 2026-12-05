@@ -30,6 +30,18 @@
         <mat-icon>terminal</mat-icon>
         <span>{{ showAgentSetup() ? 'Hide Agent Setup' : 'Install Lenser.Agent' }}</span>
       </button>
+      @if (stats().offline > 0) {
+        <button
+          type="button"
+          mat-stroked-button
+          data-testid="prune-offline-hosts-btn"
+          [disabled]="isPruning()"
+          (click)="pruneOfflineHosts()"
+        >
+          <mat-icon>cleaning_services</mat-icon>
+          <span>Prune Offline ({{ stats().offline }})</span>
+        </button>
+      }
       <button type="button" mat-stroked-button (click)="loadHosts()">
         <mat-icon>refresh</mat-icon>
         <span>Refresh</span>
@@ -42,7 +54,9 @@
       <h2>Standalone Host &amp; GPU Agent Setup</h2>
       <p class="subtitle">
         Monitor bare-metal Ollama/GPU boxes, TrueNAS Scale, or Docker hosts using an ingestion key
-        from <a routerLink="/applications">Applications &amp; Keys</a>.
+        from <a routerLink="/applications">Applications &amp; Keys</a>. Set
+        <code>LENSER_HOST_NAME=truenas-scale</code> on multi-container apps to group them cleanly
+        under your TrueNAS node while keeping each app's container and GC metrics isolated.
       </p>
       <div class="snippet-block">
         <strong>dotnet tool CLI:</strong>
@@ -51,11 +65,12 @@ dotnet tool install --global TylerSmart.Lenser.Agent
 lenser-agent --endpoint {{ currentOrigin }} --key lns_in_YOUR_KEY --host-name ollama-gpu-01</pre>
       </div>
       <div class="snippet-block">
-        <strong>Docker Container (with NVIDIA GPU access):</strong>
+        <strong>Docker Container (with NVIDIA GPU access on TrueNAS Scale):</strong>
         <pre>
 docker run -d --name lenser-agent --gpus all --restart unless-stopped \
   -e LENSER_ENDPOINT={{ currentOrigin }} \
   -e LENSER_INGESTION_KEY=lns_in_YOUR_KEY \
+  -e LENSER_HOST_NAME=truenas-scale \
   ghcr.io/tylersmart/lenser-agent:latest</pre>
       </div>
     </mat-card>
@@ -116,6 +131,9 @@ docker run -d --name lenser-agent --gpus all --restart unless-stopped \
             <div class="host-title-block">
               <strong class="host-name">{{ host.hostName }}</strong>
               <span class="pill role-pill">{{ formatRole(host.role) }}</span>
+              @if (host.applicationName) {
+                <span class="pill app-pill">{{ host.applicationName }}</span>
+              }
               @if (host.gpuCount > 0) {
                 <span class="pill gpu-pill" data-testid="host-gpu-badge">
                   {{ host.gpuCount }} GPU
@@ -136,9 +154,7 @@ docker run -d --name lenser-agent --gpus all --restart unless-stopped \
             @if (host.logicalCores) {
               <span>{{ host.logicalCores }} cores</span>
             }
-            @if (host.applicationName) {
-              <span>App: {{ host.applicationName }}</span>
-            }
+            <code class="instance-code">{{ host.instanceId }}</code>
           </div>
 
           <div class="meters-stack">

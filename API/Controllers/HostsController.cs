@@ -49,4 +49,15 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
         var deleted = await hostService.DeleteHostAsync(id, cancellationToken);
         return deleted ? NoContent() : NotFound();
     }
+
+    [HttpPost("prune-offline")]
+    [ProducesResponseType(typeof(HostPruneResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PruneOfflineHosts(
+        [FromQuery] Guid? applicationId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var result = await hostService.PruneOfflineHostsAsync(applicationId, cancellationToken);
+        return Ok(result);
+    }
 }

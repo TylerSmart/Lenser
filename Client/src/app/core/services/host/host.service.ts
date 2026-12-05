@@ -2,7 +2,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
-import { HostNodeDetailDto, HostNodeSummaryDto } from '../../models/observability.models';
+import {
+  HostNodeDetailDto,
+  HostNodeSummaryDto,
+  HostPruneResultDto,
+} from '../../models/observability.models';
 
 @Service()
 export class HostService {
@@ -33,5 +37,13 @@ export class HostService {
 
   deleteHost(id: string): Observable<void> {
     return this.http.delete<void>(apiUrl(`/hosts/${id}`));
+  }
+
+  pruneOfflineHosts(applicationId?: string | null): Observable<HostPruneResultDto> {
+    let params = new HttpParams();
+    if (applicationId) {
+      params = params.set('applicationId', applicationId);
+    }
+    return this.http.post<HostPruneResultDto>(apiUrl('/hosts/prune-offline'), {}, { params });
   }
 }

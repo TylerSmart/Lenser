@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
@@ -63,6 +64,7 @@ describe('HostsPageComponent', () => {
           provide: ObservabilityContextService,
           useValue: { selectedApplicationId: signal<string | null>(null) },
         },
+        { provide: MatDialog, useValue: { open: vi.fn() } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
       ],
     }).compileComponents();
