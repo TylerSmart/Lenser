@@ -107,7 +107,11 @@ describe('HostDetailPageComponent', () => {
         },
         {
           provide: ObservabilityContextService,
-          useValue: { getWindowMinutes: () => 60, selectedApplicationId: signal(null) },
+          useValue: {
+            getWindowMinutes: () => 60,
+            selectedApplicationIds: signal<readonly string[]>([]),
+            selectedApplicationId: signal(null),
+          },
         },
         { provide: MatDialog, useValue: { open: vi.fn() } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },

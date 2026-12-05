@@ -130,13 +130,13 @@ export class ExplorerPageComponent {
     });
 
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
       void range;
       untracked(() => {
         this.requestsPageIndex.set(0);
         this.logsPageIndex.set(0);
-        this.loadAll(appId);
+        this.loadAll(appIds);
       });
     });
   }
@@ -159,18 +159,18 @@ export class ExplorerPageComponent {
     this.loadLogs();
   }
 
-  loadAll(appId = this.contextService.selectedApplicationId()): void {
-    this.loadRequests(appId);
-    this.loadLogs(appId);
+  loadAll(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
+    this.loadRequests(appIds);
+    this.loadLogs(appIds);
   }
 
-  loadRequests(appId = this.contextService.selectedApplicationId()): void {
+  loadRequests(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoading.set(true);
     const { from, to } = this.contextService.getTimeWindow();
 
     this.telemetryService
       .searchRequests({
-        applicationId: appId,
+        applicationIds: appIds,
         from,
         to,
         statusGroup: this.statusGroup() || null,
@@ -194,13 +194,13 @@ export class ExplorerPageComponent {
       });
   }
 
-  loadLogs(appId = this.contextService.selectedApplicationId()): void {
+  loadLogs(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoadingLogs.set(true);
     const { from, to } = this.contextService.getTimeWindow();
 
     this.telemetryService
       .searchLogs({
-        applicationId: appId,
+        applicationIds: appIds,
         from,
         to,
         minLevel: this.minLogLevel(),

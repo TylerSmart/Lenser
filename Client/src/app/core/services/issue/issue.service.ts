@@ -12,6 +12,7 @@ import { PagedResultDto } from '../../models/pagination.models';
 
 export interface IssueSearchParams {
   applicationId?: string | null;
+  applicationIds?: readonly string[] | null;
   environment?: number | null;
   status?: number | null;
   regressedOnly?: boolean;
@@ -27,7 +28,13 @@ export class IssueService {
   searchIssues(filters: IssueSearchParams): Observable<PagedResultDto<ExceptionIssueSummaryDto>> {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(filters)) {
-      if (value !== null && value !== undefined && value !== '') {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item !== null && item !== undefined && item !== '') {
+            params = params.append(key, String(item));
+          }
+        }
+      } else if (value !== null && value !== undefined && value !== '') {
         params = params.set(key, String(value));
       }
     }
@@ -49,10 +56,18 @@ export class IssueService {
     });
   }
 
-  getSourceMaps(applicationId?: string | null): Observable<SourceMapArtifactDto[]> {
+  getSourceMaps(
+    applicationId?: string | null,
+    applicationIds?: readonly string[] | null,
+  ): Observable<SourceMapArtifactDto[]> {
     let params = new HttpParams();
     if (applicationId) {
       params = params.set('applicationId', applicationId);
+    }
+    for (const id of applicationIds ?? []) {
+      if (id) {
+        params = params.append('applicationIds', id);
+      }
     }
     return this.http.get<SourceMapArtifactDto[]>(apiUrl('/sourcemaps'), { params });
   }

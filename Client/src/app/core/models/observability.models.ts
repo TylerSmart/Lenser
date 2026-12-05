@@ -529,6 +529,16 @@ export interface TelemetryTimeSeriesDto {
   readonly points: readonly TimeSeriesPointDto[];
 }
 
+export interface LiveDashboardRefreshSignalDto {
+  readonly applicationId: string | null;
+  readonly timestamp: string;
+}
+
+export interface DashboardLiveSnapshotDto {
+  readonly overview: ObservabilityOverviewDto;
+  readonly timeSeries: TelemetryTimeSeriesDto;
+}
+
 export interface GlobalSearchHitDto {
   readonly kind: string;
   readonly id: string;

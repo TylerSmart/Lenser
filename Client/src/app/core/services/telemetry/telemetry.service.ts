@@ -16,6 +16,7 @@ import { PagedResultDto } from '../../models/pagination.models';
 
 export interface RequestSearchParams {
   applicationId?: string | null;
+  applicationIds?: readonly string[] | null;
   environment?: number | null;
   from?: string | null;
   to?: string | null;
@@ -28,6 +29,7 @@ export interface RequestSearchParams {
 
 export interface LogSearchParams {
   applicationId?: string | null;
+  applicationIds?: readonly string[] | null;
   environment?: number | null;
   from?: string | null;
   to?: string | null;
@@ -40,6 +42,7 @@ export interface LogSearchParams {
 
 export interface TraceSearchParams {
   applicationId?: string | null;
+  applicationIds?: readonly string[] | null;
   environment?: number | null;
   from?: string | null;
   to?: string | null;
@@ -56,6 +59,7 @@ export class TelemetryService {
 
   getOverview(filters?: {
     applicationId?: string | null;
+    applicationIds?: readonly string[] | null;
     environment?: number | null;
     from?: string | null;
     to?: string | null;
@@ -96,6 +100,7 @@ export class TelemetryService {
 
   getTimeSeries(filters?: {
     applicationId?: string | null;
+    applicationIds?: readonly string[] | null;
     windowMinutes?: number | null;
   }): Observable<TelemetryTimeSeriesDto> {
     const params = this.buildParams(filters ?? {});
@@ -110,7 +115,13 @@ export class TelemetryService {
   private buildParams(obj: object): HttpParams {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(obj)) {
-      if (value !== null && value !== undefined && value !== '') {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item !== null && item !== undefined && item !== '') {
+            params = params.append(key, String(item));
+          }
+        }
+      } else if (value !== null && value !== undefined && value !== '') {
         params = params.set(key, String(value));
       }
     }

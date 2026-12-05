@@ -136,4 +136,16 @@ describe('LiveTailService', () => {
 
     expect(received).toEqual([44.5]);
   });
+
+  it('emits dashboardRefresh$ signals via ingestDashboardRefreshSignal', () => {
+    const received: (string | null)[] = [];
+    service.dashboardRefresh$.subscribe((sig) => received.push(sig.applicationId));
+
+    service.ingestDashboardRefreshSignal({
+      applicationId: 'app-42',
+      timestamp: '2026-12-05T00:00:15Z',
+    });
+
+    expect(received).toEqual(['app-42']);
+  });
 });

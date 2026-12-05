@@ -1,17 +1,145 @@
 <div class="overview-page">
   <div class="page-header">
     <div>
-      <h1>Observability Overview</h1>
+      <div class="title-with-sync">
+        <h1>Observability Overview</h1>
+        @if (!isAutoRefreshEnabled()) {
+          <span
+            class="sync-status-pill paused"
+            role="status"
+            aria-live="polite"
+            data-testid="dashboard-live-sync-badge"
+            matTooltip="Auto-refresh is off — use Refresh or re-enable in menu"
+          >
+            <mat-icon aria-hidden="true">pause_circle</mat-icon>
+            <span>Auto-Refresh Off</span>
+          </span>
+        } @else if (connectionState() === 'Connected') {
+          <span
+            class="sync-status-pill live"
+            role="status"
+            aria-live="polite"
+            data-testid="dashboard-live-sync-badge"
+            matTooltip="Connected to real-time telemetry updates"
+          >
+            <span class="sync-dot" aria-hidden="true"></span>
+            <span>Live Sync</span>
+          </span>
+        } @else if (connectionState() === 'Connecting' || connectionState() === 'Reconnecting') {
+          <span
+            class="sync-status-pill reconnecting"
+            role="status"
+            aria-live="polite"
+            data-testid="dashboard-live-sync-badge"
+          >
+            <mat-icon class="spinning" aria-hidden="true">sync</mat-icon>
+            <span>Syncing…</span>
+          </span>
+        } @else {
+          <button
+            type="button"
+            class="sync-status-pill offline"
+            data-testid="dashboard-live-sync-badge"
+            (click)="reconnectRealtime()"
+            aria-label="Reconnect live sync"
+            matTooltip="Live sync disconnected — using auto-refresh fallback. Click to reconnect."
+          >
+            <mat-icon aria-hidden="true">cloud_off</mat-icon>
+            <span>Reconnect</span>
+          </button>
+        }
+      </div>
       <p class="subtitle">
         Live telemetry across monitored .NET APIs, Angular SPAs, and Lenser self-monitoring.
       </p>
     </div>
 
     <div class="header-actions">
-      <button type="button" mat-stroked-button (click)="loadOverview()">
-        <mat-icon>refresh</mat-icon>
-        <span>Refresh</span>
-      </button>
+      <!-- Unified Refresh & Auto-Refresh Timing Control -->
+      <div class="unified-refresh-group">
+        <button
+          mat-stroked-button
+          type="button"
+          class="refresh-main-btn"
+          data-testid="dashboard-refresh-btn"
+          (click)="manualRefresh()"
+          [disabled]="isRefreshing()"
+          [matTooltip]="
+            !isAutoRefreshEnabled()
+              ? 'Refresh overview now (Auto-refresh off)'
+              : isLiveSynced()
+                ? 'Refresh now (Live Sync active — auto-refresh on standby)'
+                : 'Refresh now (Next auto-refresh in ' + remainingTimeDisplay() + ')'
+          "
+          aria-label="Refresh observability overview"
+        >
+          <span class="refresh-indicator" matButtonIcon>
+            @if (isRefreshing()) {
+              <mat-spinner diameter="16" class="inline-spinner"></mat-spinner>
+            } @else if (!isLiveSynced() && refreshInterval() > 0) {
+              <mat-progress-spinner
+                mode="determinate"
+                [value]="countdownProgress()"
+                diameter="16"
+                strokeWidth="2.5"
+                class="countdown-spinner"
+              ></mat-progress-spinner>
+            } @else {
+              <mat-icon>refresh</mat-icon>
+            }
+          </span>
+          <span class="refresh-text">
+            {{ isRefreshing() ? 'Refreshing...' : 'Refresh' }}
+          </span>
+        </button>
+
+        <button
+          mat-stroked-button
+          type="button"
+          class="refresh-config-btn"
+          data-testid="dashboard-refresh-menu-btn"
+          [matMenuTriggerFor]="refreshTimingMenu"
+          aria-label="Configure auto-refresh frequency"
+          matTooltip="Auto-refresh settings"
+        >
+          <mat-icon>arrow_drop_down</mat-icon>
+        </button>
+
+        <mat-menu #refreshTimingMenu="matMenu" xPosition="before" class="refresh-menu-panel">
+          <div class="menu-heading">Auto-Refresh</div>
+          <button
+            mat-menu-item
+            data-testid="toggle-auto-refresh-item"
+            (click)="toggleAutoRefresh()"
+            class="toggle-auto-refresh-item"
+          >
+            <mat-icon>{{
+              refreshInterval() > 0 ? 'check_box' : 'check_box_outline_blank'
+            }}</mat-icon>
+            <span>{{
+              refreshInterval() > 0 ? 'Auto-refresh Enabled' : 'Auto-refresh Disabled'
+            }}</span>
+          </button>
+          <mat-divider></mat-divider>
+          <div class="menu-subheading">Interval</div>
+          @for (option of refreshOptions; track option.value) {
+            <button
+              mat-menu-item
+              [attr.data-testid]="'refresh-interval-' + option.value"
+              (click)="setRefreshInterval(option.value)"
+              [class.active-option]="refreshInterval() === option.value"
+            >
+              <mat-icon>{{
+                refreshInterval() === option.value
+                  ? 'radio_button_checked'
+                  : 'radio_button_unchecked'
+              }}</mat-icon>
+              <span>{{ option.label }}</span>
+            </button>
+          }
+        </mat-menu>
+      </div>
+
       <button
         type="button"
         mat-flat-button

@@ -57,10 +57,10 @@ export class SecurityRadarPageComponent {
 
   constructor() {
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
       void range;
-      untracked(() => this.loadRadar(appId));
+      untracked(() => this.loadRadar(appIds));
     });
   }
 
@@ -74,11 +74,11 @@ export class SecurityRadarPageComponent {
     this.pathsPageSize.set(event.pageSize);
   }
 
-  loadRadar(appId = this.contextService.selectedApplicationId()): void {
+  loadRadar(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoading.set(true);
     this.securityService
       .getRadarOverview({
-        applicationId: appId,
+        applicationIds: appIds,
         windowMinutes: this.contextService.getWindowMinutes(),
       })
       .subscribe({

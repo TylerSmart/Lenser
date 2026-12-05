@@ -23,4 +23,18 @@ public sealed class SignalRTelemetryStreamBroadcaster(IHubContext<TelemetryHub> 
         using var _2 = SdkSuppression.Begin();
         await hubContext.Clients.All.SendAsync("ReceiveTelemetryBatch", events, cancellationToken);
     }
+
+    public async Task PublishDashboardRefreshSignalAsync(
+        LiveDashboardRefreshSignalDto signal,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var _1 = CoreSuppression.Begin();
+        using var _2 = SdkSuppression.Begin();
+        await hubContext.Clients.All.SendAsync(
+            "ReceiveDashboardRefreshSignal",
+            signal,
+            cancellationToken
+        );
+    }
 }

@@ -395,6 +395,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         // Isolate global application filter to the newly created app
         await Page.Locator("#shell-app-select").ClickAsync();
         await Page.Locator("mat-option", new() { HasText = appName }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
 
         // 3. Verify Explorer renders mat-table + mat-paginator and pages 10 + 5
         await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
@@ -634,5 +635,157 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         await Expect(recoveredCard).ToBeVisibleAsync();
         await Expect(recoveredCard.Locator(".health-pill")).ToHaveTextAsync("Healthy");
         await Expect(recoveredCard.GetByTestId("app-health-callout")).Not.ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task MultiSelectApplicationFilter_ScopesDashboardAndExplorerToMultipleSelectedApps()
+    {
+        await RegisterAndLoginAsync();
+
+        var token = await Page.EvaluateAsync<string?>(
+            """
+            () => {
+                for (let i = 0; i < window.localStorage.length; i++) {
+                    const k = window.localStorage.key(i);
+                    if (k && k.endsWith('-token')) return window.localStorage.getItem(k);
+                }
+                return null;
+            }
+            """
+        );
+        Assert.IsFalse(string.IsNullOrWhiteSpace(token));
+
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var alphaName = $"AlphaSvc {suffix}";
+        var betaName = $"BetaSvc {suffix}";
+        var gammaName = $"GammaSvc {suffix}";
+
+        async Task CreateAndSeedAppAsync(string name, string path)
+        {
+            var appResp = await httpClient.PostAsJsonAsync(
+                "/api/applications",
+                new App.Core.Applications.CreateApplicationRequest(
+                    name,
+                    ApplicationEnvironment.Production
+                )
+            );
+            Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+            var app =
+                await appResp.Content.ReadFromJsonAsync<App.Core.Applications.ApplicationDto>();
+            Assert.IsNotNull(app);
+
+            var keyResp = await httpClient.PostAsJsonAsync(
+                $"/api/applications/{app.Id}/keys",
+                new App.Core.Applications.CreateIngestionKeyRequest($"{name} Key")
+            );
+            var key =
+                await keyResp.Content.ReadFromJsonAsync<App.Core.Applications.CreatedIngestionKeyDto>();
+            Assert.IsNotNull(key);
+
+            var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(
+                        Requests:
+                        [
+                            new IngestInboundRequestItem(
+                                W3cTraceHelper.NewTraceId(),
+                                W3cTraceHelper.NewSpanId(),
+                                null,
+                                DateTimeOffset.UtcNow,
+                                "GET",
+                                path,
+                                path,
+                                null,
+                                200,
+                                15.0
+                            ),
+                        ]
+                    )
+                ),
+            };
+            ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+            var ingestResp = await httpClient.SendAsync(ingestReq);
+            Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+        }
+
+        await CreateAndSeedAppAsync(alphaName, "/api/alpha-check");
+        await CreateAndSeedAppAsync(betaName, "/api/beta-check");
+        await CreateAndSeedAppAsync(gammaName, "/api/gamma-check");
+
+        await Page.ReloadAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+
+        // Open multi-select dropdown and select AlphaSvc + BetaSvc without closing between clicks
+        var appSelect = Page.Locator("#shell-app-select");
+        await appSelect.ClickAsync();
+
+        var alphaOption = Page.Locator("mat-option", new() { HasText = alphaName });
+        var betaOption = Page.Locator("mat-option", new() { HasText = betaName });
+        var allOption = Page.GetByTestId("shell-app-option-all");
+
+        await alphaOption.ClickAsync();
+        await Expect(alphaOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "false");
+
+        await betaOption.ClickAsync();
+        await Expect(alphaOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(betaOption).ToHaveAttributeAsync("aria-selected", "true");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(appSelect).ToContainTextAsync($"{alphaName}, {betaName}");
+
+        // Dashboard shows AlphaSvc and BetaSvc cards while excluding GammaSvc and Lenser
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = alphaName }))
+            .ToBeVisibleAsync();
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = betaName }))
+            .ToBeVisibleAsync();
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = gammaName }))
+            .ToHaveCountAsync(0);
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = "Lenser" }))
+            .ToHaveCountAsync(0);
+
+        // Verify 360px mobile viewport renders cleanly with 2 apps selected
+        await Page.SetViewportSizeAsync(360, 640);
+        var overflowAt360 = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(overflowAt360, "/dashboard multi-select overflowed at 360px width.");
+        await Page.SetViewportSizeAsync(1280, 720);
+
+        // Navigate to Explorer and verify rows from AlphaSvc & BetaSvc are included while GammaSvc is excluded
+        await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(
+                Page.GetByTestId("explorer-request-row")
+                    .Filter(new() { HasText = "/api/alpha-check" })
+            )
+            .ToBeVisibleAsync();
+        await Expect(
+                Page.GetByTestId("explorer-request-row")
+                    .Filter(new() { HasText = "/api/beta-check" })
+            )
+            .ToBeVisibleAsync();
+        await Expect(
+                Page.GetByTestId("explorer-request-row")
+                    .Filter(new() { HasText = "/api/gamma-check" })
+            )
+            .ToHaveCountAsync(0);
+
+        // Clicking All Applications resets filter and auto-closes panel in one click
+        await appSelect.ClickAsync();
+        await allOption.ClickAsync();
+        await Expect(allOption).Not.ToBeVisibleAsync();
+        await Expect(appSelect).ToContainTextAsync("All Applications");
+        await Expect(
+                Page.GetByTestId("explorer-request-row")
+                    .Filter(new() { HasText = "/api/gamma-check" })
+            )
+            .ToBeVisibleAsync();
     }
 }

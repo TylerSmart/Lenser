@@ -13,6 +13,7 @@ public sealed class SecurityController(ISecurityRadarService securityRadarServic
     [ProducesResponseType(typeof(SecurityRadarOverviewDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRadarOverview(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         [FromQuery] int windowMinutes = 1440,
         CancellationToken cancellationToken = default
     )
@@ -20,6 +21,7 @@ public sealed class SecurityController(ISecurityRadarService securityRadarServic
         var overview = await securityRadarService.GetRadarOverviewAsync(
             applicationId,
             windowMinutes,
+            applicationIds,
             cancellationToken
         );
         return Ok(overview);

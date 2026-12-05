@@ -21,10 +21,15 @@ public sealed class SourceMapsController(
     [ProducesResponseType(typeof(IReadOnlyList<SourceMapArtifactDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSourceMaps(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         CancellationToken cancellationToken
     )
     {
-        var items = await sourceMapService.GetSourceMapsAsync(applicationId, cancellationToken);
+        var items = await sourceMapService.GetSourceMapsAsync(
+            applicationId,
+            applicationIds,
+            cancellationToken
+        );
         return Ok(items);
     }
 

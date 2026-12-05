@@ -1,13 +1,18 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
+import { Subject, Subscription, auditTime, catchError, forkJoin, interval, of } from 'rxjs';
+import { APP_STORAGE_PREFIX } from '../../../app.branding';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ApplicationDto,
@@ -18,6 +23,7 @@ import {
   formatLogLevelLabel,
   healthSignalIcon,
 } from '../../../core/models/observability.models';
+import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { TelemetryService } from '../../../core/services/telemetry/telemetry.service';
 import {
@@ -26,6 +32,20 @@ import {
 } from '../../../shared/components/telemetry-chart/telemetry-chart.component';
 import { ApplicationDialogComponent } from '../../applications/application-dialog/application-dialog.component';
 
+export interface RefreshOption {
+  readonly label: string;
+  readonly value: number;
+}
+
+export const REFRESH_OPTIONS: readonly RefreshOption[] = [
+  { label: '15 seconds', value: 15 },
+  { label: '30 seconds', value: 30 },
+  { label: '1 minute', value: 60 },
+  { label: '2 minutes', value: 120 },
+  { label: '5 minutes', value: 300 },
+  { label: 'Manual (Off)', value: 0 },
+];
+
 @Component({
   imports: [
     DatePipe,
@@ -33,7 +53,9 @@ import { ApplicationDialogComponent } from '../../applications/application-dialo
     RouterLink,
     MatButtonModule,
     MatCardModule,
+    MatDividerModule,
     MatIconModule,
+    MatMenuModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
     TelemetryChartComponent,
@@ -45,13 +67,48 @@ import { ApplicationDialogComponent } from '../../applications/application-dialo
 export class DashboardComponent {
   private readonly telemetryService = inject(TelemetryService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly liveTailService = inject(LiveTailService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly formatEnv = formatEnvironmentLabel;
   protected readonly formatHealth = formatHealthLabel;
   protected readonly formatLevel = formatLogLevelLabel;
   protected readonly signalIcon = healthSignalIcon;
+
+  readonly refreshOptions = REFRESH_OPTIONS;
+  private readonly refreshStorageKey = `${APP_STORAGE_PREFIX}:dashboard-refresh-interval`;
+  private lastActiveInterval = 15;
+  private readonly liveRefreshTrigger$ = new Subject<void>();
+  private httpRefreshSub: Subscription | null = null;
+  private refreshSeq = 0;
+
+  readonly refreshInterval = signal<number>(this.getInitialRefreshInterval());
+  readonly remainingSeconds = signal<number>(this.refreshInterval());
+  readonly isRefreshing = signal<boolean>(false);
+  readonly isAutoRefreshEnabled = computed(() => this.refreshInterval() > 0);
+  readonly connectionState = this.liveTailService.connectionState;
+  readonly isLiveSynced = computed(() => this.connectionState() === 'Connected');
+
+  readonly countdownProgress = computed(() => {
+    const total = this.refreshInterval();
+    if (total <= 0) return 0;
+    const remaining = this.remainingSeconds();
+    return Math.max(0, Math.min(100, (remaining / total) * 100));
+  });
+
+  readonly remainingTimeDisplay = computed(() => {
+    const total = this.refreshInterval();
+    if (total <= 0) return 'Manual';
+    const remaining = this.remainingSeconds();
+    if (remaining >= 60) {
+      const minutes = Math.floor(remaining / 60);
+      const seconds = Math.round(remaining % 60);
+      return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+    }
+    return `${Math.round(remaining)}s`;
+  });
 
   protected readonly overview = signal<ObservabilityOverviewDto | null>(null);
   protected readonly timeSeries = signal<TelemetryTimeSeriesDto | null>(null);
@@ -171,42 +228,255 @@ export class DashboardComponent {
   });
 
   constructor() {
+    if (this.refreshInterval() > 0) {
+      this.lastActiveInterval = this.refreshInterval();
+    }
+
+    this.destroyRef.onDestroy(() => {
+      this.httpRefreshSub?.unsubscribe();
+      this.httpRefreshSub = null;
+    });
+
+    this.setupPolling();
+    this.setupRealtime();
+
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
+      const env = this.contextService.selectedEnvironment?.() ?? null;
       void range;
-      this.loadOverview(appId);
+      void env;
+      untracked(() => {
+        this.loadOverview(appIds);
+      });
     });
   }
 
-  loadOverview(appId = this.contextService.selectedApplicationId()): void {
-    this.isLoading.set(true);
-    const windowMinutes = this.contextService.getWindowMinutes();
+  reconnectRealtime(): void {
+    void this.liveTailService.connect();
+  }
 
-    this.telemetryService
-      .getOverview({
-        applicationId: appId,
-        windowMinutes,
-      })
-      .subscribe({
-        next: (data) => {
-          this.overview.set(data);
-          this.isLoading.set(false);
-        },
-        error: (err) => {
-          this.isLoading.set(false);
-          this.snackBar.open(apiErrorMessage(err, 'Failed to load overview telemetry.'), 'Close', {
-            duration: 3000,
-          });
-        },
+  setRefreshInterval(seconds: number): void {
+    const wasOff = this.refreshInterval() <= 0;
+    if (seconds > 0) {
+      this.lastActiveInterval = seconds;
+    } else {
+      ++this.refreshSeq;
+    }
+    this.refreshInterval.set(seconds);
+    this.remainingSeconds.set(seconds);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(this.refreshStorageKey, seconds.toString());
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (wasOff && seconds > 0) {
+      if (this.isLiveSynced()) {
+        void this.executeLiveSnapshotRefresh();
+      } else {
+        this.executeHttpRefresh(true);
+      }
+    }
+  }
+
+  toggleAutoRefresh(): void {
+    if (this.refreshInterval() > 0) {
+      this.lastActiveInterval = this.refreshInterval();
+      this.setRefreshInterval(0);
+    } else {
+      this.setRefreshInterval(this.lastActiveInterval || 15);
+    }
+  }
+
+  manualRefresh(): void {
+    if (this.isRefreshing()) {
+      return;
+    }
+    this.loadOverview();
+  }
+
+  loadOverview(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
+    this.executeHttpRefresh(false, appIds);
+    if (this.refreshInterval() > 0) {
+      this.remainingSeconds.set(this.refreshInterval());
+    }
+  }
+
+  private setupRealtime(): void {
+    this.liveRefreshTrigger$
+      .pipe(auditTime(750), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (!this.isAutoRefreshEnabled()) {
+          return;
+        }
+        void this.executeLiveSnapshotRefresh();
       });
 
-    this.telemetryService.getTimeSeries({ applicationId: appId, windowMinutes }).subscribe({
-      next: (series) => this.timeSeries.set(series),
-      error: () => {
-        // Non-blocking for offline cached overview
-      },
+    this.liveTailService.dashboardRefresh$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((sig) => {
+        if (!this.isAutoRefreshEnabled()) {
+          return;
+        }
+        const selectedIds = this.contextService.selectedApplicationIds();
+        if (
+          selectedIds.length > 0 &&
+          sig.applicationId &&
+          !selectedIds.includes(sig.applicationId)
+        ) {
+          return;
+        }
+        this.liveRefreshTrigger$.next();
+      });
+
+    this.liveTailService.reconnected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (this.isAutoRefreshEnabled()) {
+        this.liveRefreshTrigger$.next();
+      }
     });
+
+    void this.liveTailService.connect();
+  }
+
+  private setupPolling(): void {
+    interval(100)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.isLiveSynced()) {
+          // SignalR live sync handles updates; polling acts as an automatic offline fallback
+          return;
+        }
+
+        const intervalVal = this.refreshInterval();
+        if (intervalVal <= 0) {
+          // Manual mode: do not count down or auto-refresh
+          return;
+        }
+
+        if (this.isRefreshing()) {
+          // Keep countdown steady while refresh request is in-flight
+          return;
+        }
+
+        const remaining = this.remainingSeconds();
+        if (remaining <= 0.1) {
+          this.remainingSeconds.set(intervalVal);
+          this.executeHttpRefresh(false);
+        } else {
+          this.remainingSeconds.set(remaining - 0.1);
+        }
+      });
+  }
+
+  private async executeLiveSnapshotRefresh(): Promise<void> {
+    if (!this.isAutoRefreshEnabled()) {
+      return;
+    }
+
+    const seq = ++this.refreshSeq;
+    const appIds = this.contextService.selectedApplicationIds();
+    const env = this.contextService.selectedEnvironment?.() ?? null;
+    const windowMinutes = this.contextService.getWindowMinutes();
+
+    const snapshot = await this.liveTailService.requestDashboardSnapshot(
+      appIds,
+      env,
+      windowMinutes,
+    );
+    if (seq !== this.refreshSeq || !this.isAutoRefreshEnabled()) {
+      return;
+    }
+
+    if (snapshot) {
+      this.overview.set(snapshot.overview);
+      this.timeSeries.set(snapshot.timeSeries);
+      this.isLoading.set(false);
+      return;
+    }
+
+    if (!this.isLiveSynced()) {
+      this.executeHttpRefresh(true, appIds);
+    }
+  }
+
+  private executeHttpRefresh(
+    silent = false,
+    appIds: readonly string[] = this.contextService.selectedApplicationIds(),
+  ): void {
+    const seq = ++this.refreshSeq;
+    const windowMinutes = this.contextService.getWindowMinutes();
+    const env = this.contextService.selectedEnvironment?.() ?? null;
+
+    if (!silent) {
+      this.isRefreshing.set(true);
+    }
+    if (!this.overview()) {
+      this.isLoading.set(true);
+    }
+
+    this.httpRefreshSub?.unsubscribe();
+    this.httpRefreshSub = forkJoin({
+      overview: this.telemetryService.getOverview({
+        applicationIds: appIds,
+        environment: env,
+        windowMinutes,
+      }),
+      timeSeries: this.telemetryService
+        .getTimeSeries({ applicationIds: appIds, windowMinutes })
+        .pipe(catchError(() => of(null))),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ overview, timeSeries }) => {
+          if (seq !== this.refreshSeq) {
+            return;
+          }
+          this.overview.set(overview);
+          if (timeSeries) {
+            this.timeSeries.set(timeSeries);
+          }
+          this.isLoading.set(false);
+          if (!silent) {
+            this.isRefreshing.set(false);
+          }
+        },
+        error: (err) => {
+          if (seq !== this.refreshSeq) {
+            return;
+          }
+          this.isLoading.set(false);
+          if (!silent) {
+            this.isRefreshing.set(false);
+            this.snackBar.open(
+              apiErrorMessage(err, 'Failed to load overview telemetry.'),
+              'Close',
+              {
+                duration: 3000,
+              },
+            );
+          }
+        },
+      });
+  }
+
+  private getInitialRefreshInterval(): number {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const stored = window.localStorage.getItem(this.refreshStorageKey);
+        if (stored !== null) {
+          const parsed = parseInt(stored, 10);
+          if (REFRESH_OPTIONS.some((opt) => opt.value === parsed)) {
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+    return 15;
   }
 
   selectAppContext(appId: string): void {

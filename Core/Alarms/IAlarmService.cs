@@ -8,6 +8,7 @@ public interface IAlarmService
 
     Task<IReadOnlyList<AlarmRuleDto>> GetRulesAsync(
         Guid? applicationId = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
 

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using App.Core.Applications;
 using App.Core.Exceptions;
 using App.Core.SourceMaps;
 using App.Data.Entities;
@@ -109,13 +110,15 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
 
     public async Task<IReadOnlyList<SourceMapArtifactDto>> GetSourceMapsAsync(
         Guid? applicationId = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
         var query = dbContext.SourceMapArtifacts.AsNoTracking();
-        if (applicationId.HasValue)
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
+        if (filterIds is { Count: > 0 })
         {
-            query = query.Where(s => s.ApplicationId == applicationId.Value);
+            query = query.Where(s => filterIds.Contains(s.ApplicationId));
         }
 
         return await query

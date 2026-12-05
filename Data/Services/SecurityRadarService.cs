@@ -1,3 +1,4 @@
+using App.Core.Applications;
 using App.Core.Observability;
 using App.Core.Security;
 using App.Core.Telemetry;
@@ -10,19 +11,21 @@ public sealed class SecurityRadarService(AppDbContext dbContext) : ISecurityRada
     public async Task<SecurityRadarOverviewDto> GetRadarOverviewAsync(
         Guid? applicationId = null,
         int windowMinutes = 1440,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
         var clampedWindow = Math.Clamp(windowMinutes, 5, 60 * 24 * 90);
         var since = DateTimeOffset.UtcNow.AddMinutes(-clampedWindow);
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
 
         var query = dbContext
             .InboundRequestEvents.AsNoTracking()
             .Where(r => r.Timestamp >= since && r.ThreatTags != ThreatTagFlags.None);
 
-        if (applicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            query = query.Where(r => r.ApplicationId == applicationId.Value);
+            query = query.Where(r => filterIds.Contains(r.ApplicationId));
         }
 
         var rows = await query

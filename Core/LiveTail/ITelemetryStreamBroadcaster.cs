@@ -6,6 +6,11 @@ public interface ITelemetryStreamBroadcaster
         IReadOnlyList<LiveTelemetryEventDto> events,
         CancellationToken cancellationToken = default
     );
+
+    Task PublishDashboardRefreshSignalAsync(
+        LiveDashboardRefreshSignalDto signal,
+        CancellationToken cancellationToken = default
+    ) => Task.CompletedTask;
 }
 
 public sealed class NoOpTelemetryStreamBroadcaster : ITelemetryStreamBroadcaster
@@ -14,6 +19,11 @@ public sealed class NoOpTelemetryStreamBroadcaster : ITelemetryStreamBroadcaster
 
     public Task PublishBatchAsync(
         IReadOnlyList<LiveTelemetryEventDto> events,
+        CancellationToken cancellationToken = default
+    ) => Task.CompletedTask;
+
+    public Task PublishDashboardRefreshSignalAsync(
+        LiveDashboardRefreshSignalDto signal,
         CancellationToken cancellationToken = default
     ) => Task.CompletedTask;
 }

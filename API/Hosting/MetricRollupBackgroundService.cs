@@ -1,3 +1,4 @@
+using App.Core.LiveTail;
 using App.Core.Observability;
 using App.Core.Rollups;
 using CoreSuppression = App.Core.Observability.LenserSuppressionScope;
@@ -7,6 +8,7 @@ namespace App.API.Hosting;
 
 public sealed class MetricRollupBackgroundService(
     IServiceScopeFactory scopeFactory,
+    ITelemetryStreamBroadcaster broadcaster,
     ILogger<MetricRollupBackgroundService> logger
 ) : BackgroundService
 {
@@ -26,11 +28,26 @@ public sealed class MetricRollupBackgroundService(
                 var rollupService =
                     scope.ServiceProvider.GetRequiredService<IMetricRollupService>();
                 var now = DateTimeOffset.UtcNow;
-                await rollupService.RefreshRollupsAsync(
+                var updated = await rollupService.RefreshRollupsAsync(
                     now.AddMinutes(-10),
                     now.AddMinutes(1),
                     stoppingToken
                 );
+
+                if (updated > 0)
+                {
+                    try
+                    {
+                        await broadcaster.PublishDashboardRefreshSignalAsync(
+                            new LiveDashboardRefreshSignalDto(null, now),
+                            stoppingToken
+                        );
+                    }
+                    catch
+                    {
+                        // Live dashboard signal failures must never crash background rollup aggregation
+                    }
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

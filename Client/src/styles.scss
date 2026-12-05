@@ -722,3 +722,8 @@ a.health-signal-chip {
     color: #111111 !important;
   }
 }
+
+.shell-app-select-panel .all-apps-option {
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  font-weight: 600;
+}

@@ -47,6 +47,7 @@ describe('TracesPageComponent', () => {
         {
           provide: ObservabilityContextService,
           useValue: {
+            selectedApplicationIds: signal<readonly string[]>([]),
             selectedApplicationId: signal<string | null>(null),
             selectedTimeRange: signal('24h'),
             getTimeWindow: () => ({

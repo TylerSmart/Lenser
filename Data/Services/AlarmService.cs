@@ -1,5 +1,6 @@
 using System.Text.Json;
 using App.Core.Alarms;
+using App.Core.Applications;
 using App.Core.Common;
 using App.Core.Exceptions;
 using App.Core.Interfaces;
@@ -128,14 +129,16 @@ public sealed class AlarmService(
 
     public async Task<IReadOnlyList<AlarmRuleDto>> GetRulesAsync(
         Guid? applicationId = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
         var query = dbContext.AlarmRules.AsNoTracking();
-        if (applicationId.HasValue)
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
+        if (filterIds is { Count: > 0 })
         {
             query = query.Where(r =>
-                r.ApplicationId == null || r.ApplicationId == applicationId.Value
+                r.ApplicationId == null || filterIds.Contains(r.ApplicationId.Value)
             );
         }
 
@@ -255,9 +258,13 @@ public sealed class AlarmService(
         var pageSize = Math.Clamp(query.PageSize, 1, 200);
 
         var q = dbContext.AlarmIncidents.AsNoTracking();
-        if (query.ApplicationId.HasValue)
+        var filterIds = ApplicationFilterHelper.Normalize(
+            query.ApplicationId,
+            query.ApplicationIds
+        );
+        if (filterIds is { Count: > 0 })
         {
-            q = q.Where(i => i.ApplicationId == query.ApplicationId.Value);
+            q = q.Where(i => i.ApplicationId.HasValue && filterIds.Contains(i.ApplicationId.Value));
         }
 
         if (query.Status.HasValue)
@@ -345,6 +352,18 @@ public sealed class AlarmService(
             entity.AcknowledgedAt ??= DateTimeOffset.UtcNow;
             entity.AcknowledgedByUserId = TryResolveCurrentUserId();
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(entity.ApplicationId, DateTimeOffset.UtcNow),
+                    cancellationToken
+                );
+            }
+            catch
+            {
+                // Live dashboard signal failures must never block incident updates
+            }
         }
 
         return (await GetIncidentByIdAsync(id, cancellationToken))!;
@@ -362,6 +381,19 @@ public sealed class AlarmService(
         entity.Status = AlarmIncidentStatus.Resolved;
         entity.ResolvedAt ??= DateTimeOffset.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _broadcaster.PublishDashboardRefreshSignalAsync(
+                new LiveDashboardRefreshSignalDto(entity.ApplicationId, DateTimeOffset.UtcNow),
+                cancellationToken
+            );
+        }
+        catch
+        {
+            // Live dashboard signal failures must never block incident updates
+        }
+
         return (await GetIncidentByIdAsync(id, cancellationToken))!;
     }
 
@@ -979,6 +1011,24 @@ public sealed class AlarmService(
         try
         {
             await _broadcaster.PublishBatchAsync(liveEvents, cancellationToken);
+            var appIds = createdIncidents
+                .Select(item => item.Incident.ApplicationId)
+                .Distinct()
+                .ToList();
+            if (appIds.Count == 1)
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(appIds[0], now),
+                    cancellationToken
+                );
+            }
+            else
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(null, now),
+                    cancellationToken
+                );
+            }
         }
         catch
         {

@@ -45,7 +45,10 @@ describe('LiveTailPageComponent', () => {
         },
         {
           provide: ObservabilityContextService,
-          useValue: { selectedApplicationId: signal<string | null>(null) },
+          useValue: {
+            selectedApplicationIds: signal<readonly string[]>([]),
+            selectedApplicationId: signal<string | null>(null),
+          },
         },
       ],
     }).compileComponents();

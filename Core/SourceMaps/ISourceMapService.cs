@@ -9,6 +9,7 @@ public interface ISourceMapService
 
     Task<IReadOnlyList<SourceMapArtifactDto>> GetSourceMapsAsync(
         Guid? applicationId = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
 

@@ -4,12 +4,16 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Authentication;
+using App.Core.Common;
 using App.Core.Hosts;
 using App.Core.Ingestion;
+using App.Core.Issues;
 using App.Core.Observability;
 using App.Core.Retention;
+using App.Core.Security;
 using App.Core.Telemetry;
 using App.Data;
 using App.Data.Entities;
@@ -260,6 +264,146 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
     }
 
     [TestMethod]
+    public async Task TelemetryHub_EmitsDashboardRefreshSignalAndReturnsLiveSnapshot()
+    {
+        var auth = await RegisterAndAuthorizeAsync(
+            "dashsignalr@example.com",
+            "dashsignalr",
+            "Password123!"
+        );
+        var appResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("Live Dash App", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Live Dash Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var negotiateResp = await _client.PostAsync(
+            "/api/hubs/telemetry/negotiate?negotiateVersion=1",
+            null
+        );
+        Assert.AreEqual(HttpStatusCode.OK, negotiateResp.StatusCode);
+        using var negDoc = JsonDocument.Parse(await negotiateResp.Content.ReadAsStringAsync());
+        var connectionToken = negDoc.RootElement.GetProperty("connectionToken").GetString()!;
+
+        var wsClient = _factory.Server.CreateWebSocketClient();
+        var wsUri = new Uri(
+            _factory.Server.BaseAddress,
+            $"/api/hubs/telemetry?id={Uri.EscapeDataString(connectionToken)}&access_token={Uri.EscapeDataString(auth.Token)}"
+        );
+        using var ws = await wsClient.ConnectAsync(wsUri, CancellationToken.None);
+
+        var handshakeBytes = Encoding.UTF8.GetBytes("{\"protocol\":\"json\",\"version\":1}\u001e");
+        await ws.SendAsync(handshakeBytes, WebSocketMessageType.Text, true, CancellationToken.None);
+        var ackBuf = new byte[1024];
+        var ackRecv = await ws.ReceiveAsync(ackBuf, CancellationToken.None);
+        StringAssert.Contains(Encoding.UTF8.GetString(ackBuf, 0, ackRecv.Count), "{}");
+
+        // Ingest request, metric sample, and Web Vitals -> must emit ReceiveDashboardRefreshSignal
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            35.5
+                        ),
+                    ],
+                    WebVitals: [new IngestWebVitalsItem(910, 28, 0.01, "/dashboard")],
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(
+                            DateTimeOffset.UtcNow,
+                            44.0,
+                            12.0,
+                            2048,
+                            8192,
+                            25.0
+                        ),
+                    ]
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await _client.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var msgBuf = new byte[16384];
+        var sb = new StringBuilder();
+        while (!readCts.IsCancellationRequested)
+        {
+            var r = await ws.ReceiveAsync(msgBuf, readCts.Token);
+            sb.Append(Encoding.UTF8.GetString(msgBuf, 0, r.Count));
+            if (
+                sb.ToString().Contains("ReceiveDashboardRefreshSignal", StringComparison.Ordinal)
+                && sb.ToString().Contains(app.Id.ToString(), StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                break;
+            }
+        }
+
+        StringAssert.Contains(sb.ToString(), "ReceiveDashboardRefreshSignal");
+
+        // Invoke GetDashboardSnapshot over SignalR WebSocket
+        var invokeJson = JsonSerializer.Serialize(
+            new
+            {
+                type = 1,
+                invocationId = "snap-1",
+                target = "GetDashboardSnapshot",
+                arguments = new object?[] { new[] { app.Id }, null, 60 },
+            }
+        );
+        var invokeBytes = Encoding.UTF8.GetBytes(invokeJson + "\u001e");
+        await ws.SendAsync(invokeBytes, WebSocketMessageType.Text, true, CancellationToken.None);
+
+        var snapSb = new StringBuilder();
+        while (!readCts.IsCancellationRequested)
+        {
+            var r = await ws.ReceiveAsync(msgBuf, readCts.Token);
+            snapSb.Append(Encoding.UTF8.GetString(msgBuf, 0, r.Count));
+            if (snapSb.ToString().Contains("\"invocationId\":\"snap-1\"", StringComparison.Ordinal))
+            {
+                break;
+            }
+        }
+
+        var completionFrame = snapSb
+            .ToString()
+            .Split('\u001e', StringSplitOptions.RemoveEmptyEntries)
+            .First(f => f.Contains("\"invocationId\":\"snap-1\"", StringComparison.Ordinal));
+        using var completionDoc = JsonDocument.Parse(completionFrame);
+        var result = completionDoc.RootElement.GetProperty("result");
+        Assert.AreEqual(1, result.GetProperty("overview").GetProperty("totalRequests").GetInt64());
+        Assert.IsGreaterThanOrEqualTo(
+            1,
+            result.GetProperty("timeSeries").GetProperty("points").GetArrayLength()
+        );
+
+        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Done", CancellationToken.None);
+    }
+
+    [TestMethod]
     public async Task HostIdentity_RestartsReuseSingleNode_MultiAppSameHostIsolated_DockerHexNormalized_AndPruneOfflineWorks()
     {
         // 1. SDK host identity resolution is deterministic across restarts & normalizes 12-hex Docker IDs
@@ -443,5 +587,173 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
             auth.Token
         );
         return auth;
+    }
+
+    [TestMethod]
+    public async Task MultiApplicationFilter_ScopesTelemetryIssuesHostsSecurityAndAlarms()
+    {
+        await RegisterAndAuthorizeAsync("multiapp@lenser.local", "multiapp", "LenserTest123!");
+
+        var apps = new List<(ApplicationDto App, string Key)>();
+        for (var i = 1; i <= 3; i++)
+        {
+            var createAppResp = await _client.PostAsJsonAsync(
+                "/api/applications",
+                new CreateApplicationRequest($"MultiApp {i}", ApplicationEnvironment.Production)
+            );
+            Assert.AreEqual(HttpStatusCode.Created, createAppResp.StatusCode);
+            var createdApp = await createAppResp.Content.ReadFromJsonAsync<ApplicationDto>();
+            Assert.IsNotNull(createdApp);
+
+            var createKeyResp = await _client.PostAsJsonAsync(
+                $"/api/applications/{createdApp.Id}/keys",
+                new CreateIngestionKeyRequest($"Key {i}")
+            );
+            Assert.AreEqual(HttpStatusCode.Created, createKeyResp.StatusCode);
+            var createdKey =
+                await createKeyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+            Assert.IsNotNull(createdKey);
+
+            apps.Add((createdApp, createdKey.PlaintextKey));
+
+            var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(
+                        Host: new IngestHostDescriptor(
+                            HostName: $"multi-host-{i}",
+                            InstanceId: $"multi-inst-{i}",
+                            Role: HostRole.DotNetApi,
+                            OsDescription: "Linux",
+                            Architecture: "X64"
+                        ),
+                        Requests:
+                        [
+                            new IngestInboundRequestItem(
+                                TraceId: $"trace-multi-{i}-0001",
+                                SpanId: $"span-multi-{i}-0001",
+                                ParentSpanId: null,
+                                Timestamp: DateTimeOffset.UtcNow,
+                                Method: "GET",
+                                RouteTemplate: $"/api/multi/{i}",
+                                Path: $"/api/multi/{i}/boom",
+                                QueryString: null,
+                                StatusCode: 500,
+                                DurationMs: 42.0,
+                                ClientIp: $"198.51.100.{10 + i}",
+                                ThreatTags: ThreatTagFlags.DotEnvProbe
+                            ),
+                        ],
+                        Exceptions:
+                        [
+                            new IngestExceptionItem(
+                                ExceptionType: "System.InvalidOperationException",
+                                Message: $"Boom App {i}",
+                                TraceId: $"trace-multi-{i}-0001",
+                                RequestPath: $"/api/multi/{i}/boom",
+                                Timestamp: DateTimeOffset.UtcNow
+                            ),
+                        ],
+                        Metrics:
+                        [
+                            new IngestMetricSampleItem(
+                                Timestamp: DateTimeOffset.UtcNow,
+                                CpuPercent: 30.0 + i,
+                                RamUsedMb: 512,
+                                RamTotalMb: 4096,
+                                RamPercent: 12.5
+                            ),
+                        ]
+                    )
+                ),
+            };
+            ingestReq.Headers.Add("X-Lenser-Key", createdKey.PlaintextKey);
+            var ingestResp = await _client.SendAsync(ingestReq);
+            Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+            var ruleResp = await _client.PostAsJsonAsync(
+                "/api/alarms/rules",
+                new CreateAlarmRuleRequest(
+                    Name: $"Error Spike App {i}",
+                    RuleType: AlarmRuleType.Http5xxSpike,
+                    Severity: AlarmSeverity.Critical,
+                    ThresholdValue: 0.5,
+                    WindowMinutes: 60,
+                    CooldownMinutes: 5,
+                    ApplicationId: createdApp.Id
+                )
+            );
+            Assert.AreEqual(HttpStatusCode.Created, ruleResp.StatusCode);
+        }
+
+        var evalResp = await _client.PostAsync("/api/alarms/evaluate", null);
+        Assert.AreEqual(HttpStatusCode.OK, evalResp.StatusCode);
+
+        var app1 = apps[0].App;
+        var app2 = apps[1].App;
+        var app3 = apps[2].App;
+        var query = $"applicationIds={app1.Id}&applicationIds={app2.Id}";
+
+        var overview = await _client.GetFromJsonAsync<ObservabilityOverviewDto>(
+            $"/api/telemetry/overview?{query}&windowMinutes=60"
+        );
+        Assert.IsNotNull(overview);
+        Assert.AreEqual(2, overview.TotalApplications);
+        Assert.AreEqual(2, overview.TotalRequests);
+        CollectionAssert.AreEquivalent(
+            new[] { app1.Id, app2.Id },
+            overview.Applications.Select(a => a.Id).ToArray()
+        );
+
+        var timeSeries = await _client.GetFromJsonAsync<TelemetryTimeSeriesDto>(
+            $"/api/telemetry/timeseries?{query}&windowMinutes=60"
+        );
+        Assert.IsNotNull(timeSeries);
+        Assert.AreEqual(2, timeSeries.Points.Sum(p => p.RequestCount));
+
+        var requests = await _client.GetFromJsonAsync<PagedResultDto<InboundRequestSummaryDto>>(
+            $"/api/telemetry/requests?{query}"
+        );
+        Assert.IsNotNull(requests);
+        Assert.AreEqual(2, requests.TotalCount);
+        Assert.IsTrue(
+            requests.Items.All(r => r.ApplicationId == app1.Id || r.ApplicationId == app2.Id)
+        );
+        Assert.IsFalse(requests.Items.Any(r => r.ApplicationId == app3.Id));
+
+        var issues = await _client.GetFromJsonAsync<PagedResultDto<ExceptionIssueSummaryDto>>(
+            $"/api/issues?{query}"
+        );
+        Assert.IsNotNull(issues);
+        Assert.AreEqual(2, issues.TotalCount);
+        Assert.IsTrue(
+            issues.Items.All(i => i.ApplicationId == app1.Id || i.ApplicationId == app2.Id)
+        );
+        Assert.IsFalse(issues.Items.Any(i => i.ApplicationId == app3.Id));
+
+        var hosts = await _client.GetFromJsonAsync<List<HostNodeSummaryDto>>($"/api/hosts?{query}");
+        Assert.IsNotNull(hosts);
+        Assert.HasCount(2, hosts);
+        CollectionAssert.AreEquivalent(
+            new[] { "multi-host-1", "multi-host-2" },
+            hosts.Select(h => h.HostName).ToArray()
+        );
+
+        var radar = await _client.GetFromJsonAsync<SecurityRadarOverviewDto>(
+            $"/api/security/radar?{query}&windowMinutes=60"
+        );
+        Assert.IsNotNull(radar);
+        Assert.AreEqual(2, radar.TotalThreatEvents);
+        Assert.IsFalse(radar.RecentThreatRequests.Any(r => r.ApplicationId == app3.Id));
+
+        var incidents = await _client.GetFromJsonAsync<PagedResultDto<AlarmIncidentDto>>(
+            $"/api/alarms/incidents?{query}"
+        );
+        Assert.IsNotNull(incidents);
+        Assert.IsTrue(
+            incidents.Items.Any(i => i.ApplicationId == app1.Id)
+                && incidents.Items.Any(i => i.ApplicationId == app2.Id)
+        );
+        Assert.IsFalse(incidents.Items.Any(i => i.ApplicationId == app3.Id));
     }
 }

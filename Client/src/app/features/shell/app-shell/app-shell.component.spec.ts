@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSelectChange } from '@angular/material/select';
 import { provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
@@ -39,12 +40,16 @@ describe('AppShellComponent', () => {
     openThemeSettingsDialog: vi.fn(),
   };
 
+  const mockApplications = signal<{ id: string; name: string }[]>([]);
+  const mockSelectedIds = signal<readonly string[]>([]);
   const mockContextService = {
-    applications: signal([]),
+    applications: mockApplications,
+    selectedApplicationIds: mockSelectedIds,
     selectedApplicationId: signal<string | null>(null),
     selectedTimeRange: signal('24h'),
     loadApplications: vi.fn(),
     setApplication: vi.fn(),
+    setApplications: vi.fn((ids: readonly string[]) => mockSelectedIds.set(ids)),
     setTimeRange: vi.fn(),
   };
 
@@ -74,6 +79,9 @@ describe('AppShellComponent', () => {
     mockPwaService.promptInstall.mockClear();
     mockPwaService.applyUpdate.mockClear();
     mockContextService.loadApplications.mockClear();
+    mockContextService.setApplications.mockClear();
+    mockApplications.set([]);
+    mockSelectedIds.set([]);
     mockDialog = {
       open: vi.fn(),
       openDialogs: [],
@@ -200,5 +208,58 @@ describe('AppShellComponent', () => {
 
     const mobileMoreBtn = fixture.nativeElement.querySelector('button.mobile-more-btn');
     expect(mobileMoreBtn).toBeTruthy();
+  });
+
+  it('toggles multi-select application filter with All Applications sentinel and updates trigger label', () => {
+    mockApplications.set([
+      { id: 'app-1', name: 'Alpha' },
+      { id: 'app-2', name: 'Beta' },
+      { id: 'app-3', name: 'Gamma' },
+    ]);
+    fixture.detectChanges();
+
+    const triggerText = () =>
+      fixture.nativeElement.querySelector('#shell-app-select .mat-mdc-select-value-text')
+        ?.textContent;
+    expect(triggerText()).toContain('All Applications');
+
+    const closeSpy = vi.fn();
+    const fakeSource = {
+      value: [] as string[],
+      close: closeSpy,
+    } as unknown as MatSelectChange['source'];
+
+    // Selecting Alpha while All was active removes sentinel
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['__ALL__', 'app-1']));
+    fixture.detectChanges();
+    expect(mockSelectedIds()).toEqual(['app-1']);
+    expect(fakeSource.value).toEqual(['app-1']);
+    expect(triggerText()).toContain('Alpha');
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Adding Beta & Gamma formats trigger summary
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1', 'app-2']));
+    fixture.detectChanges();
+    expect(triggerText()).toContain('Alpha, Beta');
+
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1', 'app-2', 'app-3']));
+    fixture.detectChanges();
+    expect(triggerText()).toContain('Alpha, Beta +1');
+
+    // Clicking All Applications clears selection and closes panel
+    component.onAppSelectionChange(
+      new MatSelectChange(fakeSource, ['app-1', 'app-2', 'app-3', '__ALL__']),
+    );
+    fixture.detectChanges();
+    expect(mockSelectedIds()).toEqual([]);
+    expect(fakeSource.value).toEqual(['__ALL__']);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(triggerText()).toContain('All Applications');
+
+    // Unchecking the last selected app snaps back to All Applications
+    mockSelectedIds.set(['app-1']);
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, []));
+    expect(mockSelectedIds()).toEqual([]);
+    expect(fakeSource.value).toEqual(['__ALL__']);
   });
 });

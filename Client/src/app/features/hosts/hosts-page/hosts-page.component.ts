@@ -82,11 +82,12 @@ export class HostsPageComponent {
 
     this.liveTailService.hostMetric$.pipe(takeUntilDestroyed()).subscribe((update) => {
       const summary = update.summary;
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const role = this.roleFilter();
       const online = this.onlineOnly();
       const matchesFilters =
-        (!appId || summary.applicationId === appId) &&
+        (appIds.length === 0 ||
+          (!!summary.applicationId && appIds.includes(summary.applicationId))) &&
         (role === null || this.matchesRole(summary.role, role)) &&
         (!online || summary.isOnline);
 
@@ -108,10 +109,10 @@ export class HostsPageComponent {
     });
 
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const role = this.roleFilter();
       const online = this.onlineOnly();
-      this.loadHosts(appId, role, online);
+      this.loadHosts(appIds, role, online);
     });
   }
 
@@ -123,12 +124,12 @@ export class HostsPageComponent {
   }
 
   loadHosts(
-    appId = this.contextService.selectedApplicationId(),
+    appIds: readonly string[] = this.contextService.selectedApplicationIds(),
     role = this.roleFilter(),
     online = this.onlineOnly(),
   ): void {
     this.isLoading.set(true);
-    this.hostService.getHosts({ applicationId: appId, role, onlineOnly: online }).subscribe({
+    this.hostService.getHosts({ applicationIds: appIds, role, onlineOnly: online }).subscribe({
       next: (items) => {
         this.hosts.set(items);
         this.isLoading.set(false);
@@ -172,21 +173,23 @@ export class HostsPageComponent {
     ref.afterClosed().subscribe((confirmed: boolean) => {
       if (!confirmed) return;
       this.isPruning.set(true);
-      this.hostService.pruneOfflineHosts(this.contextService.selectedApplicationId()).subscribe({
-        next: (res) => {
-          this.isPruning.set(false);
-          this.snackBar.open(`Pruned ${res.deletedCount} offline host(s).`, 'Close', {
-            duration: 2800,
-          });
-          this.loadHosts();
-        },
-        error: (err) => {
-          this.isPruning.set(false);
-          this.snackBar.open(apiErrorMessage(err, 'Failed to prune offline hosts.'), 'Close', {
-            duration: 3000,
-          });
-        },
-      });
+      this.hostService
+        .pruneOfflineHosts(null, this.contextService.selectedApplicationIds())
+        .subscribe({
+          next: (res) => {
+            this.isPruning.set(false);
+            this.snackBar.open(`Pruned ${res.deletedCount} offline host(s).`, 'Close', {
+              duration: 2800,
+            });
+            this.loadHosts();
+          },
+          error: (err) => {
+            this.isPruning.set(false);
+            this.snackBar.open(apiErrorMessage(err, 'Failed to prune offline hosts.'), 'Close', {
+              duration: 3000,
+            });
+          },
+        });
     });
   }
 }

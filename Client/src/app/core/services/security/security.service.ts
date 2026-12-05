@@ -10,11 +10,17 @@ export class SecurityService {
 
   getRadarOverview(filters?: {
     applicationId?: string | null;
+    applicationIds?: readonly string[] | null;
     windowMinutes?: number | null;
   }): Observable<SecurityRadarOverviewDto> {
     let params = new HttpParams();
     if (filters?.applicationId) {
       params = params.set('applicationId', filters.applicationId);
+    }
+    for (const id of filters?.applicationIds ?? []) {
+      if (id) {
+        params = params.append('applicationIds', id);
+      }
     }
     if (filters?.windowMinutes) {
       params = params.set('windowMinutes', String(filters.windowMinutes));

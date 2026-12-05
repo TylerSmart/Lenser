@@ -1,7 +1,9 @@
 using System.Text.Json;
+using App.Core.Applications;
 using App.Core.Common;
 using App.Core.Exceptions;
 using App.Core.Issues;
+using App.Core.LiveTail;
 using App.Core.Observability;
 using App.Core.SourceMaps;
 using App.Data.Entities;
@@ -9,8 +11,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace App.Data.Services;
 
-public sealed class IssueService(AppDbContext dbContext) : IIssueService
+public sealed class IssueService(
+    AppDbContext dbContext,
+    ITelemetryStreamBroadcaster? streamBroadcaster = null
+) : IIssueService
 {
+    private readonly ITelemetryStreamBroadcaster _broadcaster =
+        streamBroadcaster ?? NoOpTelemetryStreamBroadcaster.Instance;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<PagedResultDto<ExceptionIssueSummaryDto>> SearchIssuesAsync(
@@ -22,10 +29,14 @@ public sealed class IssueService(AppDbContext dbContext) : IIssueService
         var pageSize = Math.Clamp(query.PageSize, 1, 200);
 
         var q = dbContext.ExceptionIssues.AsNoTracking();
+        var filterIds = ApplicationFilterHelper.Normalize(
+            query.ApplicationId,
+            query.ApplicationIds
+        );
 
-        if (query.ApplicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            q = q.Where(i => i.ApplicationId == query.ApplicationId.Value);
+            q = q.Where(i => filterIds.Contains(i.ApplicationId));
         }
 
         if (query.Environment.HasValue)
@@ -124,6 +135,19 @@ public sealed class IssueService(AppDbContext dbContext) : IIssueService
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _broadcaster.PublishDashboardRefreshSignalAsync(
+                new LiveDashboardRefreshSignalDto(issue.ApplicationId, DateTimeOffset.UtcNow),
+                cancellationToken
+            );
+        }
+        catch
+        {
+            // Live dashboard signal failures must never block issue updates
+        }
+
         return MapSummary(issue, issue.Application.Name);
     }
 

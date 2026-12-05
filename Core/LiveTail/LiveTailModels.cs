@@ -37,3 +37,5 @@ public sealed record LiveTelemetryEventDto(
     TelemetryLogLevel? LogLevel = null,
     LiveHostMetricUpdateDto? HostMetric = null
 );
+
+public sealed record LiveDashboardRefreshSignalDto(Guid? ApplicationId, DateTimeOffset Timestamp);

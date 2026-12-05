@@ -91,12 +91,12 @@ export class TracesPageComponent {
     });
 
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
       void range;
       untracked(() => {
         this.pageIndex.set(0);
-        this.loadTraces(appId);
+        this.loadTraces(appIds);
       });
     });
   }
@@ -116,14 +116,14 @@ export class TracesPageComponent {
     void this.router.navigate(['/traces', trace.traceId]);
   }
 
-  loadTraces(appId = this.contextService.selectedApplicationId()): void {
+  loadTraces(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoading.set(true);
     const { from, to } = this.contextService.getTimeWindow();
     const minDuration = this.minDurationMs().trim() ? Number(this.minDurationMs()) : null;
 
     this.telemetryService
       .searchTraces({
-        applicationId: appId,
+        applicationIds: appIds,
         from,
         to,
         errorsOnly: this.errorsOnly(),

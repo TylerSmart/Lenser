@@ -14,12 +14,18 @@ export class HostService {
 
   getHosts(filters?: {
     applicationId?: string | null;
+    applicationIds?: readonly string[] | null;
     role?: number | null;
     onlineOnly?: boolean;
   }): Observable<readonly HostNodeSummaryDto[]> {
     let params = new HttpParams();
     if (filters?.applicationId) {
       params = params.set('applicationId', filters.applicationId);
+    }
+    for (const id of filters?.applicationIds ?? []) {
+      if (id) {
+        params = params.append('applicationIds', id);
+      }
     }
     if (filters?.role !== null && filters?.role !== undefined) {
       params = params.set('role', String(filters.role));
@@ -39,10 +45,18 @@ export class HostService {
     return this.http.delete<void>(apiUrl(`/hosts/${id}`));
   }
 
-  pruneOfflineHosts(applicationId?: string | null): Observable<HostPruneResultDto> {
+  pruneOfflineHosts(
+    applicationId?: string | null,
+    applicationIds?: readonly string[] | null,
+  ): Observable<HostPruneResultDto> {
     let params = new HttpParams();
     if (applicationId) {
       params = params.set('applicationId', applicationId);
+    }
+    for (const id of applicationIds ?? []) {
+      if (id) {
+        params = params.append('applicationIds', id);
+      }
     }
     return this.http.post<HostPruneResultDto>(apiUrl('/hosts/prune-offline'), {}, { params });
   }

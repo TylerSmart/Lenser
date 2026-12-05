@@ -14,6 +14,7 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<HostNodeSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetHosts(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         [FromQuery] HostRole? role,
         [FromQuery] bool onlineOnly = false,
         CancellationToken cancellationToken = default
@@ -23,6 +24,7 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
             applicationId,
             role,
             onlineOnly,
+            applicationIds,
             cancellationToken
         );
         return Ok(hosts);
@@ -54,10 +56,15 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
     [ProducesResponseType(typeof(HostPruneResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> PruneOfflineHosts(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         CancellationToken cancellationToken = default
     )
     {
-        var result = await hostService.PruneOfflineHostsAsync(applicationId, cancellationToken);
+        var result = await hostService.PruneOfflineHostsAsync(
+            applicationId,
+            applicationIds,
+            cancellationToken
+        );
         return Ok(result);
     }
 }

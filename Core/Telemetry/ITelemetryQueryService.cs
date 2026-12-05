@@ -10,6 +10,7 @@ public interface ITelemetryQueryService
         ApplicationEnvironment? environment = null,
         DateTimeOffset? from = null,
         DateTimeOffset? to = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
 
@@ -41,6 +42,7 @@ public interface ITelemetryQueryService
     Task<TelemetryTimeSeriesDto> GetTimeSeriesAsync(
         Guid? applicationId = null,
         int windowMinutes = 60,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
 

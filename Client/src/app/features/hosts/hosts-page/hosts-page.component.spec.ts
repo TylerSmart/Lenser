@@ -62,7 +62,10 @@ describe('HostsPageComponent', () => {
         },
         {
           provide: ObservabilityContextService,
-          useValue: { selectedApplicationId: signal<string | null>(null) },
+          useValue: {
+            selectedApplicationIds: signal<readonly string[]>([]),
+            selectedApplicationId: signal<string | null>(null),
+          },
         },
         { provide: MatDialog, useValue: { open: vi.fn() } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },

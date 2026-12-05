@@ -148,6 +148,7 @@ export class ApplicationsPageComponent {
       this.applicationService.deleteApplication(app.id).subscribe({
         next: () => {
           this.snackBar.open(`Deleted ${app.name}.`, 'Close', { duration: 2500 });
+          this.contextService.loadApplications?.();
           this.loadApplications();
         },
         error: (err) => {

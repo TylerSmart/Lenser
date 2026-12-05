@@ -22,6 +22,7 @@ import { IssueService } from '../../../core/services/issue/issue.service';
 
 export interface SourceMapDialogData {
   readonly applicationId?: string | null;
+  readonly applicationIds?: readonly string[] | null;
 }
 
 @Component({
@@ -75,7 +76,7 @@ export class SourceMapDialogComponent {
   }
 
   loadArtifacts(): void {
-    this.issueService.getSourceMaps(this.data?.applicationId).subscribe({
+    this.issueService.getSourceMaps(this.data?.applicationId, this.data?.applicationIds).subscribe({
       next: (items) => this.artifacts.set(items),
     });
   }

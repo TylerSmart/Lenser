@@ -18,16 +18,18 @@ public sealed class TelemetryQueryService(
         ApplicationEnvironment? environment = null,
         DateTimeOffset? from = null,
         DateTimeOffset? to = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
         var windowEnd = to ?? DateTimeOffset.UtcNow;
         var windowStart = from ?? windowEnd.AddHours(-24);
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
 
         var apps = await applicationService.GetApplicationsAsync(environment, cancellationToken);
-        if (applicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            apps = apps.Where(a => a.Id == applicationId.Value).ToList();
+            apps = apps.Where(a => filterIds.Contains(a.Id)).ToList();
         }
 
         var reqQuery = dbContext
@@ -40,11 +42,13 @@ public sealed class TelemetryQueryService(
 
         var hostQuery = dbContext.HostNodes.AsNoTracking().Where(h => h.IsOnline);
 
-        if (applicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            reqQuery = reqQuery.Where(r => r.ApplicationId == applicationId.Value);
-            logQuery = logQuery.Where(l => l.ApplicationId == applicationId.Value);
-            hostQuery = hostQuery.Where(h => h.ApplicationId == applicationId.Value);
+            reqQuery = reqQuery.Where(r => filterIds.Contains(r.ApplicationId));
+            logQuery = logQuery.Where(l => filterIds.Contains(l.ApplicationId));
+            hostQuery = hostQuery.Where(h =>
+                h.ApplicationId.HasValue && filterIds.Contains(h.ApplicationId.Value)
+            );
         }
         else if (environment.HasValue)
         {
@@ -153,10 +157,14 @@ public sealed class TelemetryQueryService(
         var pageSize = Math.Clamp(query.PageSize, 1, 200);
 
         var reqQuery = dbContext.InboundRequestEvents.AsNoTracking();
+        var filterIds = ApplicationFilterHelper.Normalize(
+            query.ApplicationId,
+            query.ApplicationIds
+        );
 
-        if (query.ApplicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            reqQuery = reqQuery.Where(r => r.ApplicationId == query.ApplicationId.Value);
+            reqQuery = reqQuery.Where(r => filterIds.Contains(r.ApplicationId));
         }
 
         if (query.Environment.HasValue)
@@ -309,10 +317,14 @@ public sealed class TelemetryQueryService(
         var pageSize = Math.Clamp(query.PageSize, 1, 200);
 
         var logQuery = dbContext.LogEntries.AsNoTracking();
+        var filterIds = ApplicationFilterHelper.Normalize(
+            query.ApplicationId,
+            query.ApplicationIds
+        );
 
-        if (query.ApplicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            logQuery = logQuery.Where(l => l.ApplicationId == query.ApplicationId.Value);
+            logQuery = logQuery.Where(l => filterIds.Contains(l.ApplicationId));
         }
 
         if (query.Environment.HasValue)
@@ -390,9 +402,13 @@ public sealed class TelemetryQueryService(
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
         var reqQuery = dbContext.InboundRequestEvents.AsNoTracking();
-        if (query.ApplicationId.HasValue)
+        var filterIds = ApplicationFilterHelper.Normalize(
+            query.ApplicationId,
+            query.ApplicationIds
+        );
+        if (filterIds is { Count: > 0 })
         {
-            reqQuery = reqQuery.Where(r => r.ApplicationId == query.ApplicationId.Value);
+            reqQuery = reqQuery.Where(r => filterIds.Contains(r.ApplicationId));
         }
 
         if (query.Environment.HasValue)
@@ -764,6 +780,7 @@ public sealed class TelemetryQueryService(
     public async Task<TelemetryTimeSeriesDto> GetTimeSeriesAsync(
         Guid? applicationId = null,
         int windowMinutes = 60,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -774,6 +791,7 @@ public sealed class TelemetryQueryService(
             clampedWindow <= 360
                 ? MetricRollupGranularity.OneMinute
                 : MetricRollupGranularity.OneHour;
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
 
         if (rollupService is not null)
         {
@@ -788,9 +806,11 @@ public sealed class TelemetryQueryService(
             .MetricRollups.AsNoTracking()
             .Where(r => r.Granularity == gran && r.BucketStart >= since && r.HostNodeId == null);
 
-        if (applicationId.HasValue)
+        if (filterIds is { Count: > 0 })
         {
-            query = query.Where(r => r.ApplicationId == applicationId.Value);
+            query = query.Where(r =>
+                r.ApplicationId.HasValue && filterIds.Contains(r.ApplicationId.Value)
+            );
         }
 
         var rawBuckets = await query.OrderBy(r => r.BucketStart).ToListAsync(cancellationToken);
@@ -811,9 +831,11 @@ public sealed class TelemetryQueryService(
                     && r.HostNodeId == null
                 );
 
-            if (applicationId.HasValue)
+            if (filterIds is { Count: > 0 })
             {
-                minuteQuery = minuteQuery.Where(r => r.ApplicationId == applicationId.Value);
+                minuteQuery = minuteQuery.Where(r =>
+                    r.ApplicationId.HasValue && filterIds.Contains(r.ApplicationId.Value)
+                );
             }
 
             var minuteBuckets = await minuteQuery

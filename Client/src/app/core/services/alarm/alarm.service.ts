@@ -14,10 +14,18 @@ import { PagedResultDto } from '../../models/pagination.models';
 export class AlarmService {
   private readonly http = inject(HttpClient);
 
-  getRules(applicationId?: string | null): Observable<readonly AlarmRuleDto[]> {
+  getRules(
+    applicationId?: string | null,
+    applicationIds?: readonly string[] | null,
+  ): Observable<readonly AlarmRuleDto[]> {
     let params = new HttpParams();
     if (applicationId) {
       params = params.set('applicationId', applicationId);
+    }
+    for (const id of applicationIds ?? []) {
+      if (id) {
+        params = params.append('applicationIds', id);
+      }
     }
     return this.http.get<readonly AlarmRuleDto[]>(apiUrl('/alarms/rules'), { params });
   }
@@ -36,6 +44,7 @@ export class AlarmService {
 
   searchIncidents(filters?: {
     applicationId?: string | null;
+    applicationIds?: readonly string[] | null;
     status?: number | null;
     severity?: number | null;
     page?: number;
@@ -43,6 +52,11 @@ export class AlarmService {
   }): Observable<PagedResultDto<AlarmIncidentDto>> {
     let params = new HttpParams();
     if (filters?.applicationId) params = params.set('applicationId', filters.applicationId);
+    for (const id of filters?.applicationIds ?? []) {
+      if (id) {
+        params = params.append('applicationIds', id);
+      }
+    }
     if (filters?.status !== null && filters?.status !== undefined) {
       params = params.set('status', String(filters.status));
     }

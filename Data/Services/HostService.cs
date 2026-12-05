@@ -1,4 +1,5 @@
 using System.Text.Json;
+using App.Core.Applications;
 using App.Core.Hosts;
 using App.Core.Observability;
 using Microsoft.EntityFrameworkCore;
@@ -14,13 +15,17 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         Guid? applicationId = null,
         HostRole? role = null,
         bool onlineOnly = false,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
         var query = dbContext.HostNodes.AsNoTracking();
-        if (applicationId.HasValue)
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
+        if (filterIds is { Count: > 0 })
         {
-            query = query.Where(h => h.ApplicationId == applicationId.Value);
+            query = query.Where(h =>
+                h.ApplicationId.HasValue && filterIds.Contains(h.ApplicationId.Value)
+            );
         }
 
         if (role.HasValue)
@@ -306,15 +311,19 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
 
     public async Task<HostPruneResultDto> PruneOfflineHostsAsync(
         Guid? applicationId = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     )
     {
         var cutoff = DateTimeOffset.UtcNow - OnlineThreshold;
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
         var offlineIds = await dbContext
             .HostNodes.AsNoTracking()
             .Where(h =>
-                (!applicationId.HasValue || h.ApplicationId == applicationId.Value)
-                && (!h.LastHeartbeatAt.HasValue || h.LastHeartbeatAt.Value < cutoff)
+                (
+                    filterIds == null
+                    || (h.ApplicationId.HasValue && filterIds.Contains(h.ApplicationId.Value))
+                ) && (!h.LastHeartbeatAt.HasValue || h.LastHeartbeatAt.Value < cutoff)
             )
             .Select(h => h.Id)
             .ToListAsync(cancellationToken);

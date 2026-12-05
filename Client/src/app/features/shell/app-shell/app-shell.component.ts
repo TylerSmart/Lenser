@@ -5,7 +5,7 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -74,6 +74,7 @@ export class AppShellComponent {
   protected readonly brandIcon = APP_BRAND_ICON;
   protected readonly brandMarkSrc = APP_BRAND_MARK_SRC;
   protected readonly timeRanges = TIME_RANGES;
+  protected readonly allAppsSentinel = '__ALL__';
   protected readonly accountService = inject(AccountService);
   protected readonly authService = inject(AuthService);
   protected readonly contextService = inject(ObservabilityContextService);
@@ -143,8 +144,44 @@ export class AppShellComponent {
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
   protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
 
-  onAppSelectionChange(appId: string): void {
-    this.contextService.setApplication(appId || null);
+  protected readonly selectedAppSelectValues = computed<string[]>(() => {
+    const ids = this.contextService.selectedApplicationIds();
+    return ids.length === 0 ? [this.allAppsSentinel] : [...ids];
+  });
+
+  protected readonly selectedAppsTriggerLabel = computed<string>(() => {
+    const ids = this.contextService.selectedApplicationIds();
+    if (ids.length === 0) {
+      return 'All Applications';
+    }
+    const appMap = new Map(this.contextService.applications().map((a) => [a.id, a.name]));
+    const names = ids.map((id) => appMap.get(id) ?? 'Application');
+    if (names.length === 1) {
+      return names[0];
+    }
+    if (names.length === 2) {
+      return `${names[0]}, ${names[1]}`;
+    }
+    return `${names[0]}, ${names[1]} +${names.length - 2}`;
+  });
+
+  onAppSelectionChange(event: MatSelectChange): void {
+    const rawValues: string[] = Array.isArray(event.value) ? event.value : [];
+    const wasAll = this.contextService.selectedApplicationIds().length === 0;
+    const hasSentinel = rawValues.includes(this.allAppsSentinel);
+    const realIds = rawValues.filter((v) => v && v !== this.allAppsSentinel);
+
+    if ((!wasAll && hasSentinel) || realIds.length === 0) {
+      this.contextService.setApplications([]);
+      event.source.value = [this.allAppsSentinel];
+      if (!wasAll && hasSentinel) {
+        event.source.close();
+      }
+      return;
+    }
+
+    this.contextService.setApplications(realIds);
+    event.source.value = realIds;
   }
 
   onTimeRangeSelectionChange(range: TimeRangePreset): void {

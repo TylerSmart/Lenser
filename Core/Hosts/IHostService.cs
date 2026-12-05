@@ -8,6 +8,7 @@ public interface IHostService
         Guid? applicationId = null,
         HostRole? role = null,
         bool onlineOnly = false,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
 
@@ -21,6 +22,7 @@ public interface IHostService
 
     Task<HostPruneResultDto> PruneOfflineHostsAsync(
         Guid? applicationId = null,
+        IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
 }

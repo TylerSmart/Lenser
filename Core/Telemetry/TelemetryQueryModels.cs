@@ -33,7 +33,8 @@ public sealed record InboundRequestQuery(
     bool ThreatOnly = false,
     string? Search = null,
     int Page = 1,
-    int PageSize = 50
+    int PageSize = 50,
+    Guid[]? ApplicationIds = null
 );
 
 public sealed record InboundRequestSummaryDto(
@@ -95,7 +96,8 @@ public sealed record LogEntryQuery(
     string? TraceId = null,
     string? Search = null,
     int Page = 1,
-    int PageSize = 50
+    int PageSize = 50,
+    Guid[]? ApplicationIds = null
 );
 
 public sealed record LogEntryDto(
@@ -123,7 +125,8 @@ public sealed record TraceSearchQuery(
     double? MinDurationMs = null,
     string? Search = null,
     int Page = 1,
-    int PageSize = 50
+    int PageSize = 50,
+    Guid[]? ApplicationIds = null
 );
 
 public sealed record TraceSummaryDto(
@@ -192,6 +195,11 @@ public sealed record TelemetryTimeSeriesDto(
     MetricRollupGranularity Granularity,
     int WindowMinutes,
     IReadOnlyList<TimeSeriesPointDto> Points
+);
+
+public sealed record DashboardLiveSnapshotDto(
+    ObservabilityOverviewDto Overview,
+    TelemetryTimeSeriesDto TimeSeries
 );
 
 public sealed record GlobalSearchHitDto(

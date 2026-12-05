@@ -97,10 +97,10 @@ export class IssuesPageComponent {
     });
 
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       untracked(() => {
         this.pageIndex.set(0);
-        this.loadIssues(appId);
+        this.loadIssues(appIds);
       });
     });
   }
@@ -120,11 +120,11 @@ export class IssuesPageComponent {
     void this.router.navigate(['/issues', issue.id]);
   }
 
-  loadIssues(appId = this.contextService.selectedApplicationId()): void {
+  loadIssues(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoading.set(true);
     this.issueService
       .searchIssues({
-        applicationId: appId,
+        applicationIds: appIds,
         status: this.statusFilter(),
         regressedOnly: this.regressedOnly(),
         search: this.searchQuery().trim() || null,
@@ -166,9 +166,13 @@ export class IssuesPageComponent {
   }
 
   openSourceMapsDialog(): void {
+    const appIds = this.contextService.selectedApplicationIds();
     const ref = this.dialog.open(SourceMapDialogComponent, {
       width: '660px',
-      data: { applicationId: this.contextService.selectedApplicationId() },
+      data: {
+        applicationId: appIds[0] ?? null,
+        applicationIds: appIds,
+      },
     });
     ref.afterClosed().subscribe((uploaded) => {
       if (uploaded) {

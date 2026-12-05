@@ -775,6 +775,27 @@ public sealed class IngestionService(
             }
         }
 
+        if (
+            acceptedRequests > 0
+            || acceptedLogs > 0
+            || acceptedExceptions > 0
+            || acceptedMetrics > 0
+            || request.WebVitals is { Count: > 0 }
+        )
+        {
+            try
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(application.Id, now),
+                    cancellationToken
+                );
+            }
+            catch
+            {
+                // Live dashboard signal failures must never block telemetry ingestion
+            }
+        }
+
         if (alarmService is not null && alertableIssues.Count > 0)
         {
             foreach (var alertIssue in alertableIssues)

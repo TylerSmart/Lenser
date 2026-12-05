@@ -138,11 +138,11 @@ export class AlarmsPageComponent {
     });
 
     effect(() => {
-      const appId = this.contextService.selectedApplicationId();
+      const appIds = this.contextService.selectedApplicationIds();
       const status = this.statusFilter();
       untracked(() => {
         this.incidentsPageIndex.set(0);
-        this.loadAll(appId, status);
+        this.loadAll(appIds, status);
       });
     });
   }
@@ -167,13 +167,13 @@ export class AlarmsPageComponent {
   }
 
   loadIncidents(
-    appId = this.contextService.selectedApplicationId(),
+    appIds: readonly string[] = this.contextService.selectedApplicationIds(),
     status = this.statusFilter(),
   ): void {
     this.isLoading.set(true);
     this.alarmService
       .searchIncidents({
-        applicationId: appId,
+        applicationIds: appIds,
         status,
         page: this.incidentsPageIndex() + 1,
         pageSize: this.incidentsPageSize(),
@@ -193,10 +193,13 @@ export class AlarmsPageComponent {
       });
   }
 
-  loadAll(appId = this.contextService.selectedApplicationId(), status = this.statusFilter()): void {
-    this.loadIncidents(appId, status);
+  loadAll(
+    appIds: readonly string[] = this.contextService.selectedApplicationIds(),
+    status = this.statusFilter(),
+  ): void {
+    this.loadIncidents(appIds, status);
 
-    this.alarmService.getRules(appId).subscribe({
+    this.alarmService.getRules(null, appIds).subscribe({
       next: (rules) => this.rules.set(rules),
     });
 

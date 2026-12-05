@@ -2,7 +2,12 @@ import { DestroyRef, Service, inject, signal } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
 import { Subject } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
-import { LiveHostMetricUpdateDto, LiveTelemetryEventDto } from '../../models/observability.models';
+import {
+  DashboardLiveSnapshotDto,
+  LiveDashboardRefreshSignalDto,
+  LiveHostMetricUpdateDto,
+  LiveTelemetryEventDto,
+} from '../../models/observability.models';
 import { AuthService } from '../auth/auth.service';
 
 const MAX_EVENTS = 300;
@@ -18,12 +23,16 @@ export class LiveTailService {
   private startPromise: Promise<void> | null = null;
   private bufferedWhilePaused: LiveTelemetryEventDto[] = [];
   private readonly hostMetricSubject = new Subject<LiveHostMetricUpdateDto>();
+  private readonly dashboardRefreshSubject = new Subject<LiveDashboardRefreshSignalDto>();
+  private readonly reconnectedSubject = new Subject<void>();
 
   readonly events = signal<readonly LiveTelemetryEventDto[]>([]);
   readonly paused = signal<boolean>(false);
   readonly connectionState = signal<LiveTailConnectionState>('Disconnected');
   readonly latestAlarms = signal<readonly LiveTelemetryEventDto[]>([]);
   readonly hostMetric$ = this.hostMetricSubject.asObservable();
+  readonly dashboardRefresh$ = this.dashboardRefreshSubject.asObservable();
+  readonly reconnected$ = this.reconnectedSubject.asObservable();
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -35,7 +44,8 @@ export class LiveTailService {
     if (
       this.hubConnection &&
       (this.hubConnection.state === HubConnectionState.Connected ||
-        this.hubConnection.state === HubConnectionState.Connecting)
+        this.hubConnection.state === HubConnectionState.Connecting ||
+        this.hubConnection.state === HubConnectionState.Reconnecting)
     ) {
       return this.startPromise ?? Promise.resolve();
     }
@@ -49,6 +59,7 @@ export class LiveTailService {
     const connection = new HubConnectionBuilder()
       .withUrl(apiUrl('/hubs/telemetry'), {
         accessTokenFactory: () => this.authService.token() ?? '',
+        headers: { 'ngsw-bypass': 'true' },
       })
       .withAutomaticReconnect([1000, 3000, 5000, 10000])
       .build();
@@ -57,8 +68,15 @@ export class LiveTailService {
       this.ingestIncomingBatch(batch);
     });
 
+    connection.on('ReceiveDashboardRefreshSignal', (signal: LiveDashboardRefreshSignalDto) => {
+      this.ingestDashboardRefreshSignal(signal);
+    });
+
     connection.onreconnecting(() => this.connectionState.set('Reconnecting'));
-    connection.onreconnected(() => this.connectionState.set('Connected'));
+    connection.onreconnected(() => {
+      this.connectionState.set('Connected');
+      this.reconnectedSubject.next();
+    });
     connection.onclose(() => this.connectionState.set('Disconnected'));
 
     this.hubConnection = connection;
@@ -128,5 +146,34 @@ export class LiveTailService {
     }
 
     this.events.update((curr) => [...ordered, ...curr].slice(0, MAX_EVENTS));
+  }
+
+  ingestDashboardRefreshSignal(signal: LiveDashboardRefreshSignalDto | null | undefined): void {
+    if (!signal) {
+      return;
+    }
+    this.dashboardRefreshSubject.next(signal);
+  }
+
+  async requestDashboardSnapshot(
+    applicationIds: readonly string[] | null,
+    environment: number | null,
+    windowMinutes: number,
+  ): Promise<DashboardLiveSnapshotDto | null> {
+    if (!this.hubConnection || this.hubConnection.state !== HubConnectionState.Connected) {
+      return null;
+    }
+
+    const idsArg = applicationIds && applicationIds.length > 0 ? [...applicationIds] : null;
+    try {
+      return await this.hubConnection.invoke<DashboardLiveSnapshotDto>(
+        'GetDashboardSnapshot',
+        idsArg,
+        environment,
+        windowMinutes,
+      );
+    } catch {
+      return null;
+    }
   }
 }

@@ -16,6 +16,7 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
     [ProducesResponseType(typeof(ObservabilityOverviewDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOverview(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         [FromQuery] ApplicationEnvironment? environment,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
@@ -37,6 +38,7 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
             environment,
             resolvedFrom,
             resolvedTo,
+            applicationIds,
             cancellationToken
         );
         return Ok(overview);
@@ -109,6 +111,7 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
     [ProducesResponseType(typeof(TelemetryTimeSeriesDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetTimeSeries(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         [FromQuery] int windowMinutes = 60,
         CancellationToken cancellationToken = default
     )
@@ -116,6 +119,7 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
         var series = await telemetryQueryService.GetTimeSeriesAsync(
             applicationId,
             windowMinutes,
+            applicationIds,
             cancellationToken
         );
         return Ok(series);

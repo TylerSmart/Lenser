@@ -1,6 +1,7 @@
 using App.Core.Applications;
 using App.Core.Exceptions;
 using App.Core.Ingestion;
+using App.Core.LiveTail;
 using App.Core.Observability;
 using App.Data;
 using App.Data.Entities;
@@ -202,5 +203,92 @@ public sealed class IngestionAndRetentionServiceTests
             .OrderBy(m => m)
             .ToListAsync();
         CollectionAssert.AreEqual(new[] { "fresh-default", "fresh-short" }, remainingLogs);
+    }
+
+    [TestMethod]
+    public async Task IngestWithKeyAsync_PublishesDashboardRefreshSignalForStandardAndWebVitalsBatches()
+    {
+        var broadcaster = new RecordingTelemetryStreamBroadcaster();
+        var sourceMapService = new SourceMapService(_dbContext, new ConfigurationBuilder().Build());
+        var ingestionWithBroadcaster = new IngestionService(
+            _dbContext,
+            _memoryCache,
+            sourceMapService,
+            broadcaster
+        );
+
+        var app = await _appService.CreateApplicationAsync(
+            new CreateApplicationRequest("Live Dashboard App", ApplicationEnvironment.Production)
+        );
+        var key = await _appService.CreateIngestionKeyAsync(
+            app.Id,
+            new CreateIngestionKeyRequest("Live Key", IngestionKeyType.BackendOrRelay)
+        );
+
+        await ingestionWithBroadcaster.IngestWithKeyAsync(
+            key.PlaintextKey,
+            null,
+            "127.0.0.1",
+            new IngestBatchRequest(
+                Requests:
+                [
+                    new IngestInboundRequestItem(
+                        W3cTraceHelper.NewTraceId(),
+                        W3cTraceHelper.NewSpanId(),
+                        null,
+                        DateTimeOffset.UtcNow,
+                        "GET",
+                        "/api/health",
+                        "/api/health",
+                        null,
+                        200,
+                        12.0
+                    ),
+                ],
+                Metrics:
+                [
+                    new IngestMetricSampleItem(DateTimeOffset.UtcNow, 25.0, 10.0, 1024, 4096, 25.0),
+                ]
+            )
+        );
+
+        await ingestionWithBroadcaster.IngestWithKeyAsync(
+            key.PlaintextKey,
+            null,
+            "127.0.0.1",
+            new IngestBatchRequest(
+                WebVitals: [new IngestWebVitalsItem(980, 32, 0.01, "/dashboard")]
+            )
+        );
+
+        Assert.HasCount(2, broadcaster.DashboardRefreshSignals);
+        Assert.IsTrue(
+            broadcaster.DashboardRefreshSignals.All(s => s.ApplicationId == app.Id),
+            "Expected all dashboard refresh signals to be scoped to the ingested application."
+        );
+    }
+
+    private sealed class RecordingTelemetryStreamBroadcaster : ITelemetryStreamBroadcaster
+    {
+        public List<IReadOnlyList<LiveTelemetryEventDto>> Batches { get; } = [];
+        public List<LiveDashboardRefreshSignalDto> DashboardRefreshSignals { get; } = [];
+
+        public Task PublishBatchAsync(
+            IReadOnlyList<LiveTelemetryEventDto> events,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Batches.Add(events);
+            return Task.CompletedTask;
+        }
+
+        public Task PublishDashboardRefreshSignalAsync(
+            LiveDashboardRefreshSignalDto signal,
+            CancellationToken cancellationToken = default
+        )
+        {
+            DashboardRefreshSignals.Add(signal);
+            return Task.CompletedTask;
+        }
     }
 }

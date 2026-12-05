@@ -35,12 +35,12 @@ export class LiveTailPageComponent implements OnInit {
   protected readonly searchTerm = signal('');
 
   protected readonly filteredEvents = computed(() => {
-    const appId = this.contextService.selectedApplicationId();
+    const appIds = this.contextService.selectedApplicationIds();
     const kind = this.kindFilter();
     const term = this.searchTerm().trim().toLowerCase();
 
     return this.liveTailService.events().filter((evt) => {
-      if (appId && evt.applicationId !== appId) {
+      if (appIds.length > 0 && (!evt.applicationId || !appIds.includes(evt.applicationId))) {
         return false;
       }
       if (kind !== null && Number(evt.kind) !== kind && evt.kind !== this.kindName(kind)) {

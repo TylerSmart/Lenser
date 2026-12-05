@@ -125,6 +125,7 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         await Page.ReloadAsync();
         await Page.Locator("#shell-app-select").ClickAsync();
         await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
         var overviewCard = Page.GetByTestId("overview-timeseries-card");
         await Expect(overviewCard).ToBeVisibleAsync();
         await Expect(Page.GetByTestId("vital-lcp")).ToContainTextAsync("1,120 ms");
@@ -242,6 +243,149 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
 
         await Expect(Page.GetByTestId("gpu-device-card").First)
             .ToContainTextAsync("399", new() { Timeout = 15000 });
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task DashboardLiveSyncAndAutoRefreshControl_UpdatesChartsWithoutReload_AndPausesWhenDisabled()
+    {
+        await RegisterAndLoginAsync();
+
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest(
+                $"Live Dash {Guid.NewGuid():N}"[..20],
+                ApplicationEnvironment.Production
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Live Dash E2E Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        // Reload once so the shell application selector includes the newly created app, then stay on /dashboard
+        await Page.ReloadAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        var syncBadge = Page.GetByTestId("dashboard-live-sync-badge");
+        await Expect(syncBadge).ToContainTextAsync("Live Sync", new() { Timeout = 15000 });
+        await Expect(Page.GetByTestId("dashboard-refresh-btn")).ToBeVisibleAsync();
+        await Expect(Page.GetByTestId("dashboard-refresh-menu-btn")).ToBeVisibleAsync();
+
+        var overviewCard = Page.GetByTestId("overview-timeseries-card");
+        await Expect(overviewCard)
+            .ToContainTextAsync("No metric rollup buckets recorded yet in the selected window.");
+
+        // 1. Ingest telemetry while staying on /dashboard -> charts & Web Vitals appear automatically without reload
+        var ingest1 = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/live-dash-1",
+                            "/api/live-dash-1",
+                            null,
+                            200,
+                            45.0
+                        ),
+                    ],
+                    WebVitals: [new IngestWebVitalsItem(940, 25, 0.01, "/dashboard")],
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(
+                            DateTimeOffset.UtcNow,
+                            41.5,
+                            14.0,
+                            4096,
+                            16384,
+                            25.0
+                        ),
+                    ]
+                )
+            ),
+        };
+        ingest1.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var resp1 = await httpClient.SendAsync(ingest1);
+        Assert.AreEqual(HttpStatusCode.Accepted, resp1.StatusCode);
+
+        await Expect(overviewCard.GetByTestId("telemetry-chart-canvas"))
+            .ToHaveCountAsync(4, new() { Timeout = 15000 });
+        await Expect(Page.GetByTestId("vital-lcp"))
+            .ToContainTextAsync("940 ms", new() { Timeout = 15000 });
+
+        // 2. Disable auto-refresh (Manual / Off) -> badge switches to Auto-Refresh Off & ignores live pushes
+        await Page.GetByTestId("dashboard-refresh-menu-btn").ClickAsync();
+        await Page.GetByTestId("refresh-interval-0").ClickAsync();
+        await Expect(syncBadge).ToContainTextAsync("Auto-Refresh Off");
+
+        var ingest2 = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/live-dash-2",
+                            "/api/live-dash-2",
+                            null,
+                            200,
+                            65.0
+                        ),
+                    ],
+                    WebVitals: [new IngestWebVitalsItem(1860, 40, 0.02, "/dashboard")]
+                )
+            ),
+        };
+        ingest2.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var resp2 = await httpClient.SendAsync(ingest2);
+        Assert.AreEqual(HttpStatusCode.Accepted, resp2.StatusCode);
+
+        await Task.Delay(1500);
+        await Expect(Page.GetByTestId("vital-lcp")).ToContainTextAsync("940 ms");
+
+        // 3. Re-enable 15s auto-refresh -> immediately syncs missed telemetry & returns to Live Sync
+        await Page.GetByTestId("dashboard-refresh-menu-btn").ClickAsync();
+        await Page.GetByTestId("refresh-interval-15").ClickAsync();
+        await Expect(syncBadge).ToContainTextAsync("Live Sync");
+        await Expect(Page.GetByTestId("vital-lcp"))
+            .ToContainTextAsync("1,400 ms", new() { Timeout = 15000 });
+
+        // 4. Verify 360px mobile viewport renders zero horizontal overflow on /dashboard
+        await Page.SetViewportSizeAsync(360, 640);
+        var hasOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(hasOverflow, "/dashboard overflowed horizontally at 360px width.");
     }
 
     [TestMethod]

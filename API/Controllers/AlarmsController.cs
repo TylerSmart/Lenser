@@ -14,10 +14,15 @@ public sealed class AlarmsController(IAlarmService alarmService) : ControllerBas
     [ProducesResponseType(typeof(IReadOnlyList<AlarmRuleDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRules(
         [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
         CancellationToken cancellationToken = default
     )
     {
-        var rules = await alarmService.GetRulesAsync(applicationId, cancellationToken);
+        var rules = await alarmService.GetRulesAsync(
+            applicationId,
+            applicationIds,
+            cancellationToken
+        );
         return Ok(rules);
     }
 

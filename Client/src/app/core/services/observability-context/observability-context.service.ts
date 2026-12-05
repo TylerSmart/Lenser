@@ -1,4 +1,4 @@
-import { Service, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { catchError, of, tap } from 'rxjs';
 import { ApplicationDto, TimeRangePreset } from '../../models/observability.models';
 import { ApplicationService } from '../application/application.service';
@@ -18,7 +18,11 @@ export class ObservabilityContextService {
   private readonly applicationService = inject(ApplicationService);
 
   readonly applications = signal<ApplicationDto[]>([]);
-  readonly selectedApplicationId = signal<string | null>(null);
+  readonly selectedApplicationIds = signal<readonly string[]>([]);
+  readonly selectedApplicationId = computed<string | null>(() => {
+    const ids = this.selectedApplicationIds();
+    return ids.length === 1 ? ids[0] : null;
+  });
   readonly selectedEnvironment = signal<number | null>(null);
   readonly selectedTimeRange = signal<TimeRangePreset>('24h');
 
@@ -26,14 +30,38 @@ export class ObservabilityContextService {
     this.applicationService
       .getApplications()
       .pipe(
-        tap((apps) => this.applications.set(apps)),
+        tap((apps) => {
+          this.applications.set(apps);
+          const valid = new Set(apps.map((a) => a.id));
+          const curr = this.selectedApplicationIds();
+          if (curr.some((id) => !valid.has(id))) {
+            this.setApplications(curr.filter((id) => valid.has(id)));
+          }
+        }),
         catchError(() => of([])),
       )
       .subscribe();
   }
 
+  setApplications(ids: readonly string[] | null | undefined): void {
+    const next = Array.from(new Set((ids ?? []).map((x) => x.trim()).filter(Boolean)));
+    const curr = this.selectedApplicationIds();
+    if (curr.length === next.length && curr.every((v, i) => v === next[i])) {
+      return;
+    }
+    this.selectedApplicationIds.set(next);
+  }
+
   setApplication(id: string | null): void {
-    this.selectedApplicationId.set(id || null);
+    this.setApplications(id ? [id] : []);
+  }
+
+  matchesApplication(applicationId: string | null | undefined): boolean {
+    const ids = this.selectedApplicationIds();
+    if (ids.length === 0) {
+      return true;
+    }
+    return !!applicationId && ids.includes(applicationId);
   }
 
   setEnvironment(env: number | null): void {
