@@ -14,49 +14,148 @@
     </a>
 
     <nav class="desktop-nav" aria-label="Main Navigation">
-      <a mat-button routerLink="/dashboard" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>monitoring</mat-icon>
-        <span>Overview</span>
+      <a
+        routerLink="/dashboard"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Overview"
+        matTooltip="Overview"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">monitoring</mat-icon>
+        <span class="nav-label">Overview</span>
       </a>
-      <a mat-button routerLink="/issues" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>bug_report</mat-icon>
-        <span>Issues</span>
+      <a
+        routerLink="/issues"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Issues"
+        matTooltip="Issues"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">bug_report</mat-icon>
+        <span class="nav-label">Issues</span>
       </a>
-      <a mat-button routerLink="/explorer" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>manage_search</mat-icon>
-        <span>Explorer</span>
+      <a
+        routerLink="/explorer"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Explorer"
+        matTooltip="Explorer"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">manage_search</mat-icon>
+        <span class="nav-label">Explorer</span>
       </a>
-      <a mat-button routerLink="/traces" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>account_tree</mat-icon>
-        <span>Traces</span>
+      <a
+        routerLink="/traces"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Traces"
+        matTooltip="Traces"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">account_tree</mat-icon>
+        <span class="nav-label">Traces</span>
       </a>
-      <a mat-button routerLink="/hosts" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>dns</mat-icon>
-        <span>Hosts</span>
+      <a
+        routerLink="/hosts"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Hosts"
+        matTooltip="Hosts"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">dns</mat-icon>
+        <span class="nav-label">Hosts</span>
       </a>
-      <a mat-button routerLink="/live-tail" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>sensors</mat-icon>
-        <span>Live Tail</span>
+      <a
+        routerLink="/live-tail"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Live Tail"
+        matTooltip="Live Tail"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">sensors</mat-icon>
+        <span class="nav-label">Live Tail</span>
       </a>
-      <a mat-button routerLink="/security" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>shield</mat-icon>
-        <span>Security</span>
+      <a
+        routerLink="/security"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Security"
+        matTooltip="Security"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">shield</mat-icon>
+        <span class="nav-label">Security</span>
       </a>
-      <a mat-button routerLink="/alarms" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>notifications_active</mat-icon>
-        <span>Alarms</span>
+      <a
+        routerLink="/alarms"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Alarms"
+        matTooltip="Alarms"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">notifications_active</mat-icon>
+        <span class="nav-label">Alarms</span>
       </a>
-      <a mat-button routerLink="/applications" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>apps</mat-icon>
-        <span>Applications</span>
+      <a
+        routerLink="/applications"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Applications"
+        matTooltip="Applications"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">apps</mat-icon>
+        <span class="nav-label">Applications</span>
       </a>
-      <a mat-button routerLink="/settings" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>tune</mat-icon>
-        <span>Settings</span>
+      <a
+        routerLink="/settings"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Settings"
+        matTooltip="Settings"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">tune</mat-icon>
+        <span class="nav-label">Settings</span>
       </a>
     </nav>
 
     <div class="top-actions">
+      <button
+        type="button"
+        mat-icon-button
+        class="mobile-more-btn"
+        [matMenuTriggerFor]="mobileMoreMenu"
+        aria-label="More pages"
+        matTooltip="More pages"
+      >
+        <mat-icon>more_horiz</mat-icon>
+      </button>
+      <mat-menu #mobileMoreMenu="matMenu">
+        <a mat-menu-item routerLink="/traces">
+          <mat-icon>account_tree</mat-icon>
+          <span>Traces</span>
+        </a>
+        <a mat-menu-item routerLink="/live-tail">
+          <mat-icon>sensors</mat-icon>
+          <span>Live Tail</span>
+        </a>
+        <a mat-menu-item routerLink="/security">
+          <mat-icon>shield</mat-icon>
+          <span>Security Radar</span>
+        </a>
+        <a mat-menu-item routerLink="/applications">
+          <mat-icon>apps</mat-icon>
+          <span>Applications &amp; Keys</span>
+        </a>
+      </mat-menu>
+
       <button
         type="button"
         mat-icon-button

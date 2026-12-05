@@ -188,4 +188,17 @@ describe('AppShellComponent', () => {
     updateBtnAgain?.click();
     expect(mockPwaService.applyUpdate).toHaveBeenCalledTimes(1);
   });
+
+  it('renders accessible main navigation pills and a mobile overflow menu trigger', () => {
+    const navLinks = fixture.nativeElement.querySelectorAll(
+      'nav[aria-label="Main Navigation"] a.nav-link',
+    ) as NodeListOf<HTMLAnchorElement>;
+    expect(navLinks.length).toBe(10);
+    for (const link of Array.from(navLinks)) {
+      expect(link.getAttribute('aria-label')).toBeTruthy();
+    }
+
+    const mobileMoreBtn = fixture.nativeElement.querySelector('button.mobile-more-btn');
+    expect(mobileMoreBtn).toBeTruthy();
+  });
 });
