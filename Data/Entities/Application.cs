@@ -44,4 +44,9 @@ public sealed class Application : IAuditable
     public ICollection<DependencySpan> DependencySpans { get; set; } = new List<DependencySpan>();
 
     public ICollection<LogEntry> LogEntries { get; set; } = new List<LogEntry>();
+
+    public ICollection<ExceptionIssue> ExceptionIssues { get; set; } = new List<ExceptionIssue>();
+
+    public ICollection<SourceMapArtifact> SourceMapArtifacts { get; set; } =
+        new List<SourceMapArtifact>();
 }

@@ -98,6 +98,7 @@ describe('AppShellComponent', () => {
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(APP_NAME);
     expect(text).toContain('Overview');
+    expect(text).toContain('Issues');
     expect(text).toContain('Explorer');
     expect(text).toContain('Traces');
     expect(text).toContain('Applications');

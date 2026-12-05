@@ -138,6 +138,17 @@ public sealed class McpServerIntegrationTests
                             TraceId: traceId,
                             SpanId: rootSpanId
                         ),
+                    ],
+                    Exceptions:
+                    [
+                        new IngestExceptionItem(
+                            "InvalidOperationException",
+                            "MCP searchable order failure",
+                            "at App.OrdersController.Create() in OrdersController.cs:line 42",
+                            TraceId: traceId,
+                            InboundRequestSpanId: rootSpanId,
+                            AppVersion: "1.2.3"
+                        ),
                     ]
                 )
             ),
@@ -167,6 +178,9 @@ public sealed class McpServerIntegrationTests
         var toolNames = tools.Select(t => t.Name).ToHashSet();
         Assert.Contains("list_applications", toolNames);
         Assert.Contains("get_application_health", toolNames);
+        Assert.Contains("list_exception_issues", toolNames);
+        Assert.Contains("get_exception_issue_detail", toolNames);
+        Assert.Contains("update_issue_status", toolNames);
         Assert.Contains("search_logs", toolNames);
         Assert.Contains("search_inbound_requests", toolNames);
         Assert.Contains("get_trace_waterfall", toolNames);
@@ -207,6 +221,38 @@ public sealed class McpServerIntegrationTests
         var traceJson = ((TextContentBlock)traceResult.Content[0]).Text;
         StringAssert.Contains(traceJson, traceId);
         StringAssert.Contains(traceJson, "/api/orders");
+
+        var issuesResult = await mcpClient.CallToolAsync(
+            "list_exception_issues",
+            new Dictionary<string, object?> { ["applicationId"] = app.Id }
+        );
+        Assert.AreNotEqual(true, issuesResult.IsError);
+        var issuesJson = ((TextContentBlock)issuesResult.Content[0]).Text;
+        StringAssert.Contains(issuesJson, "MCP searchable order failure");
+        using var issuesDoc = JsonDocument.Parse(issuesJson);
+        var issueId = issuesDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        var detailResult = await mcpClient.CallToolAsync(
+            "get_exception_issue_detail",
+            new Dictionary<string, object?> { ["issueId"] = issueId }
+        );
+        Assert.AreNotEqual(true, detailResult.IsError);
+        StringAssert.Contains(
+            ((TextContentBlock)detailResult.Content[0]).Text,
+            "OrdersController.cs"
+        );
+
+        var updateResult = await mcpClient.CallToolAsync(
+            "update_issue_status",
+            new Dictionary<string, object?>
+            {
+                ["issueId"] = issueId,
+                ["status"] = "Resolved",
+                ["resolvedInVersion"] = "1.2.4",
+            }
+        );
+        Assert.AreNotEqual(true, updateResult.IsError);
+        StringAssert.Contains(((TextContentBlock)updateResult.Content[0]).Text, "Resolved");
     }
 
     private async Task<AuthResponse> RegisterAndAuthorizeAsync(

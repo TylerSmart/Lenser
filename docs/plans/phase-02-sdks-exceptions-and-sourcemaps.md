@@ -1,7 +1,7 @@
 # Phase 02: Zero-Touch .NET & Angular SDKs, Issue Grouping & Source Maps
 
 > **Branch:** `feature/phase-02-sdks-exceptions-and-sourcemaps`
-> **Status:** `[~]` In Progress (`[ ]` Not Started | `[~]` In Progress | `[x]` Completed)
+> **Status:** `[x]` Completed (`[ ]` Not Started | `[~]` In Progress | `[x]` Completed)
 > **PRD Reference:** `docs/prd.md` — Sections 2, 3, 4.1, 4.2, 4.6, 5, 6 (Milestone 2)
 
 ---
@@ -17,7 +17,7 @@
 
 ## 2. Step-by-Step Execution Checklist
 
-- [ ] **Task 1: `.NET` SDK Packages (`Lenser.Protocol` & `Lenser.AspNetCore`)**
-- [ ] **Task 2: Angular SDK Package (`@tylersmart/lenser-angular`) + `ng-packagr`**
-- [ ] **Task 3: Backend Issues, Source Maps, EF Migration, Dogfooding & MCP Tools**
-- [ ] **Task 4: Angular Issues UI, Pack Scripts, Unit/Integration/Playwright E2E Tests & Local Main Merge**
+- [x] **Task 1: `.NET` SDK Packages (`Lenser.Protocol` & `Lenser.AspNetCore`)**
+- [x] **Task 2: Angular SDK Package (`@tylersmart/lenser-angular`) + `ng-packagr`**
+- [x] **Task 3: Backend Issues, Source Maps, EF Migration, Dogfooding & MCP Tools**
+- [x] **Task 4: Angular Issues UI, Pack Scripts, Unit/Integration/Playwright E2E Tests & Local Main Merge**

@@ -1,0 +1,132 @@
+<div class="issues-page">
+  <div class="page-header">
+    <div>
+      <h1>Exception Issues</h1>
+      <p class="subtitle">
+        Deduplicated runtime exceptions with regression tracking and Angular source map resolution.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        mat-stroked-button
+        data-testid="manage-sourcemaps-btn"
+        (click)="openSourceMapsDialog()"
+      >
+        <mat-icon>code</mat-icon>
+        <span>Manage Source Maps</span>
+      </button>
+      <button type="button" mat-flat-button (click)="loadIssues()">
+        <mat-icon>refresh</mat-icon>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </div>
+
+  <mat-card class="filter-card">
+    <div class="filter-row">
+      <mat-form-field appearance="outline" class="search-field">
+        <mat-label>Search exception type, message, or culprit</mat-label>
+        <input
+          matInput
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          (keyup.enter)="loadIssues()"
+        />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="status-field">
+        <mat-label>Status</mat-label>
+        <mat-select
+          [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event); loadIssues()"
+        >
+          <mat-option [value]="0">Open</mat-option>
+          <mat-option [value]="null">All Statuses</mat-option>
+          <mat-option [value]="1">Resolved</mat-option>
+          <mat-option [value]="2">Ignored</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-checkbox
+        [ngModel]="regressedOnly()"
+        (ngModelChange)="regressedOnly.set($event); loadIssues()"
+      >
+        Regressed Only
+      </mat-checkbox>
+    </div>
+  </mat-card>
+
+  @if (isLoading()) {
+    <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (issues().length === 0) {
+    <p class="empty-state">No exception issues match the current filters.</p>
+  } @else {
+    <div class="issues-list">
+      @for (issue of issues(); track issue.id) {
+        <a class="issue-link" [routerLink]="['/issues', issue.id]" data-testid="issue-card-link">
+          <mat-card class="issue-card">
+            <div class="issue-top">
+              <div class="issue-title-wrap">
+                <strong>{{ issue.title }}</strong>
+                <span
+                  class="status-pill"
+                  [class.open]="formatStatus(issue.status) === 'Open'"
+                  [class.resolved]="formatStatus(issue.status) === 'Resolved'"
+                >
+                  {{ formatStatus(issue.status) }}
+                </span>
+                @if (issue.isRegressed) {
+                  <span class="regressed-pill" data-testid="regressed-badge">
+                    Regressed ({{ issue.regressionCount }})
+                  </span>
+                }
+              </div>
+              <span class="occ-badge">{{ issue.occurrenceCount }} events</span>
+            </div>
+
+            @if (issue.culprit) {
+              <div class="culprit-line">
+                <code>{{ issue.culprit }}</code>
+              </div>
+            }
+
+            <div class="issue-bottom">
+              <div class="issue-meta">
+                <span>{{ issue.applicationName }}</span>
+                @if (issue.lastSeenVersion) {
+                  <span>v{{ issue.lastSeenVersion }}</span>
+                }
+                <span>Last seen {{ issue.lastSeenAt | date: 'short' }}</span>
+              </div>
+
+              <div class="issue-actions">
+                @if (formatStatus(issue.status) !== 'Resolved') {
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    data-testid="resolve-issue-btn"
+                    (click)="setStatus(issue, 1, $event)"
+                  >
+                    Resolve
+                  </button>
+                }
+                @if (formatStatus(issue.status) !== 'Ignored') {
+                  <button type="button" mat-button (click)="setStatus(issue, 2, $event)">
+                    Ignore
+                  </button>
+                }
+                @if (formatStatus(issue.status) !== 'Open') {
+                  <button type="button" mat-stroked-button (click)="setStatus(issue, 0, $event)">
+                    Reopen
+                  </button>
+                }
+              </div>
+            </div>
+          </mat-card>
+        </a>
+      }
+    </div>
+  }
+</div>

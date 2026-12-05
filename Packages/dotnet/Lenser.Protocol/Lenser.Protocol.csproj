@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>true</IsPackable>
+    <PackageId>TylerSmart.Lenser.Protocol</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>TylerSmart</Authors>
+    <Description>Zero-dependency wire DTOs, W3C traceparent helpers, privacy redaction, stack-frame fingerprinting, and passive threat-tagger primitives for Lenser.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/TylerSmart/Lenser</RepositoryUrl>
+  </PropertyGroup>
+</Project>

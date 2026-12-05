@@ -394,4 +394,3 @@ Packages/**/obj/
 Packages/**/dist/
 Packages/**/node_modules/
 Packages/**/*.tgz
-data/

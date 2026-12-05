@@ -32,17 +32,25 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         var totalRequests = await dbContext.InboundRequestEvents.LongCountAsync(cancellationToken);
         var totalSpans = await dbContext.DependencySpans.LongCountAsync(cancellationToken);
         var totalLogs = await dbContext.LogEntries.LongCountAsync(cancellationToken);
+        var totalOccurrences = await dbContext.ExceptionOccurrences.LongCountAsync(
+            cancellationToken
+        );
+        var totalIssues = await dbContext.ExceptionIssues.LongCountAsync(cancellationToken);
 
         long expiredRequests = 0;
         long expiredSpans = 0;
         long expiredLogs = 0;
+        long expiredOccurrences = 0;
+        long expiredIssues = 0;
 
         foreach (var app in apps)
         {
             var reqDays = app.RequestRetentionDays ?? settings.RequestRetentionDays;
             var logDays = app.LogRetentionDays ?? settings.LogRetentionDays;
+            var issueDays = app.IssueRetentionDays ?? settings.IssueRetentionDays;
             var reqCutoff = now.AddDays(-reqDays);
             var logCutoff = now.AddDays(-logDays);
+            var issueCutoff = now.AddDays(-issueDays);
 
             expiredRequests += await dbContext
                 .InboundRequestEvents.AsNoTracking()
@@ -60,6 +68,18 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 .LogEntries.AsNoTracking()
                 .LongCountAsync(
                     l => l.ApplicationId == app.Id && l.Timestamp < logCutoff,
+                    cancellationToken
+                );
+            expiredOccurrences += await dbContext
+                .ExceptionOccurrences.AsNoTracking()
+                .LongCountAsync(
+                    o => o.ApplicationId == app.Id && o.Timestamp < reqCutoff,
+                    cancellationToken
+                );
+            expiredIssues += await dbContext
+                .ExceptionIssues.AsNoTracking()
+                .LongCountAsync(
+                    i => i.ApplicationId == app.Id && i.LastSeenAt < issueCutoff,
                     cancellationToken
                 );
         }
@@ -87,6 +107,20 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 expiredLogs,
                 $"{settings.LogRetentionDays}d default TTL"
             ),
+            new(
+                "ExceptionOccurrences",
+                "Exception Events",
+                totalOccurrences,
+                expiredOccurrences,
+                $"{settings.RequestRetentionDays}d default TTL"
+            ),
+            new(
+                "ExceptionIssues",
+                "Grouped Issues",
+                totalIssues,
+                expiredIssues,
+                $"{settings.IssueRetentionDays}d default TTL"
+            ),
         };
 
         var overrides = apps.Where(a =>
@@ -105,8 +139,8 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
 
         return new StorageInspectionDto(
             ToDto(settings),
-            totalRequests + totalSpans + totalLogs,
-            expiredRequests + expiredSpans + expiredLogs,
+            totalRequests + totalSpans + totalLogs + totalOccurrences + totalIssues,
+            expiredRequests + expiredSpans + expiredLogs + expiredOccurrences + expiredIssues,
             tables,
             overrides
         );
@@ -142,12 +176,15 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 a.Id,
                 a.LogRetentionDays,
                 a.RequestRetentionDays,
+                a.IssueRetentionDays,
             })
             .ToListAsync(cancellationToken);
 
         long deletedLogs = 0;
         long deletedSpans = 0;
         long deletedRequests = 0;
+        long deletedOccurrences = 0;
+        long deletedIssues = 0;
 
         foreach (var app in apps)
         {
@@ -155,6 +192,7 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
             var reqCutoff = now.AddDays(
                 -(app.RequestRetentionDays ?? settings.RequestRetentionDays)
             );
+            var issueCutoff = now.AddDays(-(app.IssueRetentionDays ?? settings.IssueRetentionDays));
 
             deletedLogs += await DeleteInChunksAsync(
                 dbContext.LogEntries.Where(l =>
@@ -172,6 +210,54 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 cancellationToken
             );
 
+            deletedOccurrences += await DeleteInChunksAsync(
+                dbContext.ExceptionOccurrences.Where(o =>
+                    o.ApplicationId == app.Id && o.Timestamp < reqCutoff
+                ),
+                o => o.Id,
+                cancellationToken
+            );
+
+            // Detach any remaining occurrence FK links to expired requests before deleting requests
+            if (dbContext.Database.IsRelational())
+            {
+                await dbContext
+                    .ExceptionOccurrences.Where(o =>
+                        o.ApplicationId == app.Id
+                        && o.InboundRequestId != null
+                        && o.InboundRequest!.Timestamp < reqCutoff
+                    )
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(o => o.InboundRequestId, (Guid?)null),
+                        cancellationToken
+                    );
+            }
+            else
+            {
+                var expiredReqIds = await dbContext
+                    .InboundRequestEvents.AsNoTracking()
+                    .Where(r => r.ApplicationId == app.Id && r.Timestamp < reqCutoff)
+                    .Select(r => r.Id)
+                    .ToListAsync(cancellationToken);
+                if (expiredReqIds.Count > 0)
+                {
+                    var linkedOccs = await dbContext
+                        .ExceptionOccurrences.Where(o =>
+                            o.InboundRequestId.HasValue
+                            && expiredReqIds.Contains(o.InboundRequestId.Value)
+                        )
+                        .ToListAsync(cancellationToken);
+                    foreach (var occ in linkedOccs)
+                    {
+                        occ.InboundRequestId = null;
+                    }
+                    if (linkedOccs.Count > 0)
+                    {
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                    }
+                }
+            }
+
             deletedRequests += await DeleteInChunksAsync(
                 dbContext.InboundRequestEvents.Where(r =>
                     r.ApplicationId == app.Id && r.Timestamp < reqCutoff
@@ -179,9 +265,18 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 r => r.Id,
                 cancellationToken
             );
+
+            deletedIssues += await DeleteInChunksAsync(
+                dbContext.ExceptionIssues.Where(i =>
+                    i.ApplicationId == app.Id && i.LastSeenAt < issueCutoff
+                ),
+                i => i.Id,
+                cancellationToken
+            );
         }
 
-        var totalDeleted = deletedLogs + deletedSpans + deletedRequests;
+        var totalDeleted =
+            deletedLogs + deletedSpans + deletedRequests + deletedOccurrences + deletedIssues;
         settings.LastPurgeAt = now;
         settings.LastPurgeDeletedRows = totalDeleted;
         await dbContext.SaveChangesAsync(cancellationToken);

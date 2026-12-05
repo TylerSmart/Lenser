@@ -27,6 +27,22 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'issues',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/issues/issues-page/issues-page.component').then(
+            (m) => m.IssuesPageComponent,
+          ),
+      },
+      {
+        path: 'issues/:id',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/issues/issue-detail-page/issue-detail-page.component').then(
+            (m) => m.IssueDetailPageComponent,
+          ),
+      },
+      {
         path: 'explorer',
         data: { fullWidth: true },
         loadComponent: () =>

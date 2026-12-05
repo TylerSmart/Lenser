@@ -67,12 +67,40 @@ public sealed record IngestLogEntryItem(
     DateTimeOffset? Timestamp = null
 );
 
+public sealed record IngestExceptionItem(
+    string ExceptionType,
+    string Message,
+    string? StackTrace = null,
+    string? InnerExceptionsJson = null,
+    string? BreadcrumbsJson = null,
+    TelemetrySourceRole SourceRole = TelemetrySourceRole.DotNetApi,
+    string? TraceId = null,
+    string? SpanId = null,
+    string? InboundRequestSpanId = null,
+    string? RequestPath = null,
+    string? BrowserUrl = null,
+    string? ClientIp = null,
+    string? UserAgent = null,
+    string? AppVersion = null,
+    DateTimeOffset? Timestamp = null
+);
+
+public sealed record IngestWebVitalsItem(
+    double? LcpMs = null,
+    double? InpMs = null,
+    double? ClsScore = null,
+    string? RoutePath = null,
+    DateTimeOffset? Timestamp = null
+);
+
 public sealed record IngestBatchRequest(
     string? AppVersion = null,
     IngestHostDescriptor? Host = null,
     IReadOnlyList<IngestInboundRequestItem>? Requests = null,
     IReadOnlyList<IngestDependencySpanItem>? Spans = null,
-    IReadOnlyList<IngestLogEntryItem>? Logs = null
+    IReadOnlyList<IngestLogEntryItem>? Logs = null,
+    IReadOnlyList<IngestExceptionItem>? Exceptions = null,
+    IReadOnlyList<IngestWebVitalsItem>? WebVitals = null
 );
 
 public sealed record IngestBatchResultDto(
@@ -80,5 +108,6 @@ public sealed record IngestBatchResultDto(
     int AcceptedRequests,
     int AcceptedSpans,
     int AcceptedLogs,
-    DateTimeOffset ProcessedAt
+    DateTimeOffset ProcessedAt,
+    int AcceptedExceptions = 0
 );

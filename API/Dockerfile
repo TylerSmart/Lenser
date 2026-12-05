@@ -3,6 +3,7 @@ FROM --platform=$BUILDPLATFORM node:22-alpine AS client-build
 WORKDIR /src/Client
 COPY Client/package*.json ./
 RUN npm ci --ignore-scripts
+COPY Packages/angular /src/Packages/angular
 COPY Client/ .
 RUN npm run build:production
 
@@ -14,6 +15,8 @@ COPY API/App.API.csproj API/
 COPY Core/App.Core.csproj Core/
 COPY Data/App.Data.csproj Data/
 COPY Infrastructure/App.Infrastructure.csproj Infrastructure/
+COPY Packages/dotnet/Lenser.Protocol/Lenser.Protocol.csproj Packages/dotnet/Lenser.Protocol/
+COPY Packages/dotnet/Lenser.AspNetCore/Lenser.AspNetCore.csproj Packages/dotnet/Lenser.AspNetCore/
 
 RUN dotnet restore API/App.API.csproj -a $TARGETARCH
 

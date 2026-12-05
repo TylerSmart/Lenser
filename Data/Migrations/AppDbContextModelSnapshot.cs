@@ -149,6 +149,170 @@ namespace App.Data.Migrations
                     b.ToTable("DependencySpans", (string)null);
                 });
 
+            modelBuilder.Entity("App.Data.Entities.ExceptionIssue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Culprit")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ExceptionType")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("FingerprintHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FirstSeenVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsRegressed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastSeenVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("OccurrenceCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RegressionCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResolvedInVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SourceRole")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "FingerprintHash")
+                        .IsUnique();
+
+                    b.HasIndex("ApplicationId", "Status", "LastSeenAt");
+
+                    b.ToTable("ExceptionIssues", (string)null);
+                });
+
+            modelBuilder.Entity("App.Data.Entities.ExceptionOccurrence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BreadcrumbsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BrowserUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("ClientIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ExceptionIssueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExceptionType")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<Guid?>("InboundRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("InnerExceptionsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RequestPath")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("ResolvedFramesJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SourceRole")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StackTrace")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InboundRequestId");
+
+                    b.HasIndex("TraceId");
+
+                    b.HasIndex("ApplicationId", "Timestamp");
+
+                    b.HasIndex("ExceptionIssueId", "Timestamp");
+
+                    b.ToTable("ExceptionOccurrences", (string)null);
+                });
+
             modelBuilder.Entity("App.Data.Entities.HostNode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -518,6 +682,64 @@ namespace App.Data.Migrations
                     b.ToTable("PersonalAccessTokens", (string)null);
                 });
 
+            modelBuilder.Entity("App.Data.Entities.SourceMapArtifact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AppVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("MinifiedFilePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Sha256Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "AppVersion", "MinifiedFilePath")
+                        .IsUnique();
+
+                    b.ToTable("SourceMapArtifacts", (string)null);
+                });
+
             modelBuilder.Entity("App.Data.Entities.SystemRetentionSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -640,6 +862,43 @@ namespace App.Data.Migrations
                     b.Navigation("Application");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.ExceptionIssue", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany("ExceptionIssues")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.ExceptionOccurrence", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.ExceptionIssue", "ExceptionIssue")
+                        .WithMany("Occurrences")
+                        .HasForeignKey("ExceptionIssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("App.Data.Entities.InboundRequestEvent", "InboundRequest")
+                        .WithMany()
+                        .HasForeignKey("InboundRequestId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("ExceptionIssue");
+
+                    b.Navigation("InboundRequest");
+                });
+
             modelBuilder.Entity("App.Data.Entities.HostNode", b =>
                 {
                     b.HasOne("App.Data.Entities.Application", "Application")
@@ -708,9 +967,22 @@ namespace App.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.SourceMapArtifact", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany("SourceMapArtifacts")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("App.Data.Entities.Application", b =>
                 {
                     b.Navigation("DependencySpans");
+
+                    b.Navigation("ExceptionIssues");
 
                     b.Navigation("HostNodes");
 
@@ -719,6 +991,13 @@ namespace App.Data.Migrations
                     b.Navigation("IngestionKeys");
 
                     b.Navigation("LogEntries");
+
+                    b.Navigation("SourceMapArtifacts");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.ExceptionIssue", b =>
+                {
+                    b.Navigation("Occurrences");
                 });
 
             modelBuilder.Entity("App.Data.Entities.User", b =>

@@ -18,6 +18,10 @@
         <mat-icon>monitoring</mat-icon>
         <span>Overview</span>
       </a>
+      <a mat-button routerLink="/issues" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>bug_report</mat-icon>
+        <span>Issues</span>
+      </a>
       <a mat-button routerLink="/explorer" routerLinkActive="active-nav-link" class="nav-link">
         <mat-icon>manage_search</mat-icon>
         <span>Explorer</span>
@@ -224,6 +228,15 @@
     >
       <mat-icon>monitoring</mat-icon>
       <span>Overview</span>
+    </a>
+    <a
+      routerLink="/issues"
+      routerLinkActive="mobile-active"
+      class="mobile-nav-item"
+      aria-label="Issues"
+    >
+      <mat-icon>bug_report</mat-icon>
+      <span>Issues</span>
     </a>
     <a
       routerLink="/explorer"

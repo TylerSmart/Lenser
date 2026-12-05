@@ -1,15 +1,20 @@
 using App.Core.Applications;
 using App.Core.Exceptions;
 using App.Core.Ingestion;
+using App.Core.Issues;
 using App.Core.Observability;
+using App.Core.SourceMaps;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace App.Data.Services;
 
-public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memoryCache)
-    : IIngestionService
+public sealed class IngestionService(
+    AppDbContext dbContext,
+    IMemoryCache memoryCache,
+    ISourceMapService sourceMapService
+) : IIngestionService
 {
     public async Task<IngestBatchResultDto> IngestWithKeyAsync(
         string? rawKey,
@@ -61,6 +66,31 @@ public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memory
             now,
             cancellationToken
         );
+    }
+
+    public async Task<Guid> ValidateKeyAndGetApplicationIdAsync(
+        string? rawKey,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!IngestionKeyGenerator.IsWellFormedKey(rawKey))
+        {
+            throw new UnauthorizedIngestionException(
+                "Missing or malformed X-Lenser-Key ingestion key."
+            );
+        }
+
+        var keyHash = IngestionKeyGenerator.ComputeSha256Hex(rawKey!);
+        var key = await dbContext
+            .IngestionKeys.AsNoTracking()
+            .FirstOrDefaultAsync(k => k.KeyHash == keyHash, cancellationToken);
+
+        if (key is null || key.RevokedAt is not null)
+        {
+            throw new UnauthorizedIngestionException("Invalid or revoked Lenser ingestion key.");
+        }
+
+        return key.ApplicationId;
     }
 
     public async Task<IngestBatchResultDto> IngestSelfMonitorBatchAsync(
@@ -157,6 +187,7 @@ public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memory
         var acceptedRequests = 0;
         var hasCriticalOrServerError = false;
         var appVersion = Truncate(request.AppVersion, 100);
+        var batchRequestsBySpan = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
 
         if (request.Requests is { Count: > 0 })
         {
@@ -192,10 +223,13 @@ public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memory
                     hasCriticalOrServerError = true;
                 }
 
+                var reqId = Guid.NewGuid();
+                batchRequestsBySpan[$"{traceId}:{spanId}"] = reqId;
+
                 reqEntities.Add(
                     new InboundRequestEvent
                     {
-                        Id = Guid.NewGuid(),
+                        Id = reqId,
                         TraceId = traceId,
                         SpanId = spanId,
                         ParentSpanId = parentSpanId,
@@ -329,6 +363,157 @@ public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memory
             acceptedLogs = logEntities.Count;
         }
 
+        var acceptedExceptions = 0;
+        if (request.Exceptions is { Count: > 0 })
+        {
+            var pendingIssuesByFp = new Dictionary<string, ExceptionIssue>(StringComparer.Ordinal);
+            foreach (var item in request.Exceptions)
+            {
+                var occVersion = Truncate(item.AppVersion ?? appVersion, 100);
+                var occTs = item.Timestamp ?? now;
+                var exType = Truncate(
+                    string.IsNullOrWhiteSpace(item.ExceptionType)
+                        ? "Exception"
+                        : item.ExceptionType.Trim(),
+                    300
+                )!;
+                var exMsg = string.IsNullOrWhiteSpace(item.Message) ? exType : item.Message.Trim();
+
+                var (resolvedFrames, resolvedFramesJson) =
+                    await sourceMapService.ResolveStackTraceAsync(
+                        application.Id,
+                        occVersion,
+                        item.StackTrace,
+                        cancellationToken
+                    );
+
+                var fingerprint = ExceptionFingerprinter.ComputeFingerprint(
+                    exType,
+                    item.StackTrace,
+                    exMsg,
+                    resolvedFrames
+                );
+                var culprit = Truncate(ExceptionFingerprinter.ExtractCulprit(resolvedFrames), 500);
+
+                if (!pendingIssuesByFp.TryGetValue(fingerprint, out var issue))
+                {
+                    issue = await dbContext.ExceptionIssues.FirstOrDefaultAsync(
+                        i => i.ApplicationId == application.Id && i.FingerprintHash == fingerprint,
+                        cancellationToken
+                    );
+
+                    if (issue is null)
+                    {
+                        var title = Truncate($"{exType}: {exMsg}", 1000)!;
+                        issue = new ExceptionIssue
+                        {
+                            Id = Guid.NewGuid(),
+                            ApplicationId = application.Id,
+                            FingerprintHash = fingerprint,
+                            ExceptionType = exType,
+                            Title = title,
+                            Culprit = culprit,
+                            SourceRole = item.SourceRole,
+                            Status = ExceptionIssueStatus.Open,
+                            IsRegressed = false,
+                            RegressionCount = 0,
+                            OccurrenceCount = 0,
+                            FirstSeenVersion = occVersion,
+                            LastSeenVersion = occVersion,
+                            FirstSeenAt = occTs,
+                            LastSeenAt = occTs,
+                        };
+                        dbContext.ExceptionIssues.Add(issue);
+                    }
+
+                    pendingIssuesByFp[fingerprint] = issue;
+                }
+
+                if (
+                    issue.Status == ExceptionIssueStatus.Resolved
+                    && ExceptionFingerprinter.IsVersionRegression(
+                        issue.ResolvedInVersion,
+                        occVersion
+                    )
+                )
+                {
+                    issue.Status = ExceptionIssueStatus.Open;
+                    issue.IsRegressed = true;
+                    issue.RegressionCount++;
+                }
+
+                issue.OccurrenceCount++;
+                if (occTs > issue.LastSeenAt)
+                {
+                    issue.LastSeenAt = occTs;
+                }
+                if (!string.IsNullOrWhiteSpace(occVersion))
+                {
+                    issue.LastSeenVersion = occVersion;
+                }
+                if (string.IsNullOrWhiteSpace(issue.Culprit) && culprit is not null)
+                {
+                    issue.Culprit = culprit;
+                }
+
+                if (issue.Status == ExceptionIssueStatus.Open)
+                {
+                    hasCriticalOrServerError = true;
+                }
+
+                var normTrace = string.IsNullOrWhiteSpace(item.TraceId)
+                    ? null
+                    : W3cTraceHelper.NormalizeTraceId(item.TraceId);
+                var normSpan = W3cTraceHelper.NormalizeOptionalSpanId(item.InboundRequestSpanId);
+                Guid? inboundRequestId = null;
+                if (normTrace is not null && normSpan is not null)
+                {
+                    if (
+                        batchRequestsBySpan.TryGetValue(
+                            $"{normTrace}:{normSpan}",
+                            out var mappedReqId
+                        )
+                    )
+                    {
+                        inboundRequestId = mappedReqId;
+                    }
+                    else
+                    {
+                        inboundRequestId = await dbContext
+                            .InboundRequestEvents.AsNoTracking()
+                            .Where(r => r.TraceId == normTrace && r.SpanId == normSpan)
+                            .Select(r => (Guid?)r.Id)
+                            .FirstOrDefaultAsync(cancellationToken);
+                    }
+                }
+
+                dbContext.ExceptionOccurrences.Add(
+                    new ExceptionOccurrence
+                    {
+                        Id = Guid.NewGuid(),
+                        ExceptionIssueId = issue.Id,
+                        ApplicationId = application.Id,
+                        TraceId = normTrace,
+                        InboundRequestId = inboundRequestId,
+                        SourceRole = item.SourceRole,
+                        ExceptionType = exType,
+                        Message = exMsg,
+                        StackTrace = item.StackTrace,
+                        ResolvedFramesJson = resolvedFramesJson,
+                        InnerExceptionsJson = item.InnerExceptionsJson,
+                        BreadcrumbsJson = item.BreadcrumbsJson,
+                        RequestPath = Truncate(item.RequestPath, 2048),
+                        BrowserUrl = Truncate(item.BrowserUrl, 2048),
+                        ClientIp = Truncate(item.ClientIp ?? fallbackClientIp, 64),
+                        UserAgent = Truncate(item.UserAgent, 1024),
+                        AppVersion = occVersion,
+                        Timestamp = occTs,
+                    }
+                );
+                acceptedExceptions++;
+            }
+        }
+
         if (hasCriticalOrServerError)
         {
             application.HealthStatus = ApplicationHealthStatus.Warning;
@@ -345,7 +530,8 @@ public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memory
             acceptedRequests,
             acceptedSpans,
             acceptedLogs,
-            now
+            now,
+            acceptedExceptions
         );
     }
 

@@ -13,8 +13,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Serilog;
-using Serilog.Core;
 using Serilog.Events;
+using TylerSmart.Lenser.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -170,10 +170,12 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddDataServices(builder.Configuration);
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppMcpServer(builder.Configuration);
-builder.Services.AddSingleton<SelfMonitorTelemetryBuffer>();
-builder.Services.AddSingleton<ILogEventSink, SelfMonitoringSerilogSink>();
-builder.Services.AddSingleton<SelfMonitorBackgroundService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<SelfMonitorBackgroundService>());
+builder.Services.AddSingleton<ILenserTransport, InProcessSelfMonitorLenserTransport>();
+builder.AddLenser(options =>
+{
+    options.UseCustomTransport = true;
+    options.AppVersion = ApiBuildVersion.Info.Version;
+});
 builder.Services.AddHostedService<RetentionPurgeBackgroundService>();
 
 // Every other Angular asset is content-hashed and safe to cache forever, while index.html,
@@ -232,7 +234,6 @@ app.UseSerilogRequestLogging(options =>
 });
 
 app.UseMiddleware<ApiVersionHeaderMiddleware>();
-app.UseMiddleware<SelfMonitoringMiddleware>();
 app.UseExceptionHandler();
 
 var hasHttpsUrl =

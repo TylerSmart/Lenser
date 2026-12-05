@@ -297,6 +297,100 @@ export function formatLogLevelLabel(value: number | string): string {
   }
 }
 
+export type ExceptionIssueStatus = 'Open' | 'Resolved' | 'Ignored' | 0 | 1 | 2;
+
+export interface ResolvedStackFrameDto {
+  readonly rawFrame: string;
+  readonly functionName: string | null;
+  readonly filePath: string | null;
+  readonly lineNumber: number | null;
+  readonly columnNumber: number | null;
+  readonly isResolved: boolean;
+  readonly isInApp: boolean;
+  readonly preContext: readonly string[] | null;
+  readonly contextLine: string | null;
+  readonly postContext: readonly string[] | null;
+}
+
+export interface SourceMapArtifactDto {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly applicationName: string;
+  readonly appVersion: string;
+  readonly minifiedFilePath: string;
+  readonly sha256Hash: string;
+  readonly fileSizeBytes: number;
+  readonly uploadedAt: string;
+}
+
+export interface UploadSourceMapRequest {
+  readonly applicationId: string;
+  readonly appVersion: string;
+  readonly minifiedFilePath: string;
+  readonly sourceMapJson: string;
+}
+
+export interface ExceptionIssueSummaryDto {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly applicationName: string;
+  readonly fingerprintHash: string;
+  readonly exceptionType: string;
+  readonly title: string;
+  readonly culprit: string | null;
+  readonly sourceRole: number | string;
+  readonly status: number | string;
+  readonly isRegressed: boolean;
+  readonly regressionCount: number;
+  readonly occurrenceCount: number;
+  readonly resolvedInVersion: string | null;
+  readonly lastSeenVersion: string | null;
+  readonly firstSeenAt: string;
+  readonly lastSeenAt: string;
+}
+
+export interface ExceptionOccurrenceDto {
+  readonly id: string;
+  readonly exceptionIssueId: string;
+  readonly traceId: string | null;
+  readonly inboundRequestId: string | null;
+  readonly sourceRole: number | string;
+  readonly exceptionType: string;
+  readonly message: string;
+  readonly stackTrace: string | null;
+  readonly frames: readonly ResolvedStackFrameDto[];
+  readonly innerExceptionsJson: string | null;
+  readonly breadcrumbsJson: string | null;
+  readonly requestPath: string | null;
+  readonly browserUrl: string | null;
+  readonly clientIp: string | null;
+  readonly userAgent: string | null;
+  readonly appVersion: string | null;
+  readonly timestamp: string;
+}
+
+export interface ExceptionIssueDetailDto {
+  readonly issue: ExceptionIssueSummaryDto;
+  readonly latestOccurrence: ExceptionOccurrenceDto | null;
+  readonly recentOccurrences: readonly ExceptionOccurrenceDto[];
+}
+
+export function formatIssueStatusLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'Open':
+      return 'Open';
+    case 1:
+    case 'Resolved':
+      return 'Resolved';
+    case 2:
+    case 'Ignored':
+      return 'Ignored';
+    default:
+      return String(value);
+  }
+}
+
 export function formatKeyTypeLabel(value: number | string): string {
   switch (value) {
     case 0:
