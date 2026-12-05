@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
@@ -57,5 +58,94 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
         await Page.Locator("button[role='menuitem']", new() { HasText = "Log Out" }).ClickAsync();
         await Expect(Page).ToHaveURLAsync(new Regex(".*/login.*"));
         await Expect(Page.Locator("h1")).ToContainTextAsync("Welcome to Lenser");
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task MainNavigation_HasNoInternalOrPageScrollbars_AndDoesNotClipActivePill_AcrossViewports()
+    {
+        await RegisterAndLoginAsync();
+
+        foreach (var width in new[] { 1440, 1280, 1024, 800 })
+        {
+            await Page.SetViewportSizeAsync(width, 720);
+            var nav = Page.Locator("nav[aria-label='Main Navigation']");
+            await Expect(nav).ToBeVisibleAsync();
+
+            var navMetrics = await Page.EvaluateAsync<JsonElement>(
+                """
+                () => {
+                    const navEl = document.querySelector("nav[aria-label='Main Navigation']");
+                    const style = getComputedStyle(navEl);
+                    return {
+                        scrollWidth: navEl.scrollWidth,
+                        clientWidth: navEl.clientWidth,
+                        scrollHeight: navEl.scrollHeight,
+                        clientHeight: navEl.clientHeight,
+                        overflowX: style.overflowX,
+                        overflowY: style.overflowY,
+                        docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+                    };
+                }
+                """
+            );
+
+            Assert.AreEqual(
+                "visible",
+                navMetrics.GetProperty("overflowX").GetString(),
+                $"Main Navigation should not scroll horizontally at {width}px."
+            );
+            Assert.AreEqual(
+                "visible",
+                navMetrics.GetProperty("overflowY").GetString(),
+                $"Main Navigation should not scroll vertically at {width}px."
+            );
+            Assert.IsLessThanOrEqualTo(
+                navMetrics.GetProperty("clientWidth").GetInt32() + 1,
+                navMetrics.GetProperty("scrollWidth").GetInt32(),
+                $"Main Navigation overflowed horizontally at {width}px."
+            );
+            Assert.IsLessThanOrEqualTo(
+                navMetrics.GetProperty("clientHeight").GetInt32() + 1,
+                navMetrics.GetProperty("scrollHeight").GetInt32(),
+                $"Main Navigation overflowed vertically at {width}px."
+            );
+            Assert.IsFalse(
+                navMetrics.GetProperty("docOverflow").GetBoolean(),
+                $"Document overflowed horizontally at {width}px."
+            );
+
+            var topBarBox = await Page.Locator("header.top-bar").BoundingBoxAsync();
+            var activeBox = await Page.Locator(
+                    "nav[aria-label='Main Navigation'] a.active-nav-link"
+                )
+                .BoundingBoxAsync();
+            Assert.IsNotNull(topBarBox);
+            Assert.IsNotNull(activeBox);
+            Assert.IsGreaterThanOrEqualTo(
+                topBarBox.Y + 4,
+                activeBox.Y,
+                $"Active nav highlight clipped on top at {width}px."
+            );
+            Assert.IsLessThanOrEqualTo(
+                topBarBox.Y + topBarBox.Height - 4,
+                activeBox.Y + activeBox.Height,
+                $"Active nav highlight clipped on bottom at {width}px."
+            );
+        }
+
+        foreach (var mobileWidth in new[] { 768, 360 })
+        {
+            await Page.SetViewportSizeAsync(mobileWidth, 640);
+            await Expect(Page.GetByTestId("mobile-bottom-nav")).ToBeVisibleAsync();
+
+            var docOverflow = await Page.EvaluateAsync<bool>(
+                "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+            );
+            Assert.IsFalse(
+                docOverflow,
+                $"Mobile shell overflowed horizontally at {mobileWidth}px."
+            );
+        }
     }
 }
