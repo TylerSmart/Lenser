@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -8,10 +8,12 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { RouterLink } from '@angular/router';
+import { MatTableModule } from '@angular/material/table';
+import { Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ExceptionIssueSummaryDto,
@@ -32,8 +34,10 @@ import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatTableModule,
   ],
   selector: 'app-issues-page',
   templateUrl: './issues-page.component.html',
@@ -42,23 +46,53 @@ import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog
 export class IssuesPageComponent {
   private readonly issueService = inject(IssueService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatStatus = formatIssueStatusLabel;
+  protected readonly displayedColumns = [
+    'issue',
+    'status',
+    'application',
+    'events',
+    'lastSeenAt',
+    'actions',
+  ] as const;
+  protected readonly pageSizeOptions = [10, 25, 50, 100];
 
   protected readonly statusFilter = signal<number | null>(0);
   protected readonly regressedOnly = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly issues = signal<ExceptionIssueSummaryDto[]>([]);
   protected readonly totalCount = signal(0);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(25);
   protected readonly isLoading = signal(true);
 
   constructor() {
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
-      this.loadIssues(appId);
+      untracked(() => {
+        this.pageIndex.set(0);
+        this.loadIssues(appId);
+      });
     });
+  }
+
+  applyFilters(): void {
+    this.pageIndex.set(0);
+    this.loadIssues();
+  }
+
+  onPageChange(event: PageEvent): void {
+    this.pageIndex.set(event.pageIndex);
+    this.pageSize.set(event.pageSize);
+    this.loadIssues();
+  }
+
+  openIssue(issue: ExceptionIssueSummaryDto): void {
+    void this.router.navigate(['/issues', issue.id]);
   }
 
   loadIssues(appId = this.contextService.selectedApplicationId()): void {
@@ -69,8 +103,8 @@ export class IssuesPageComponent {
         status: this.statusFilter(),
         regressedOnly: this.regressedOnly(),
         search: this.searchQuery().trim() || null,
-        page: 1,
-        pageSize: 50,
+        page: this.pageIndex() + 1,
+        pageSize: this.pageSize(),
       })
       .subscribe({
         next: (page) => {

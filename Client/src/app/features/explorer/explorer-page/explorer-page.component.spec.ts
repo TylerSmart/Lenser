@@ -80,5 +80,29 @@ describe('ExplorerPageComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('/.env');
     expect(fixture.nativeElement.textContent).toContain('DotEnvProbe');
+    expect(fixture.nativeElement.querySelector('table[mat-table]')).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="explorer-requests-paginator"]'),
+    ).not.toBeNull();
+
+    fixture.componentInstance.onRequestsPageChange({
+      pageIndex: 1,
+      pageSize: 10,
+      length: 30,
+      previousPageIndex: 0,
+    });
+    expect(mockTelemetry.searchRequests).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2, pageSize: 10 }),
+    );
+
+    fixture.componentInstance.onLogsPageChange({
+      pageIndex: 2,
+      pageSize: 25,
+      length: 80,
+      previousPageIndex: 1,
+    });
+    expect(mockTelemetry.searchLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 3, pageSize: 25 }),
+    );
   });
 });

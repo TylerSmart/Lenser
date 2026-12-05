@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -8,9 +8,11 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
@@ -35,8 +37,10 @@ import { RequestDetailDialogComponent } from '../request-detail-dialog/request-d
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatTableModule,
     MatTabsModule,
   ],
   selector: 'app-explorer-page',
@@ -50,6 +54,24 @@ export class ExplorerPageComponent {
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatLevel = formatLogLevelLabel;
+  protected readonly pageSizeOptions = [10, 25, 50, 100];
+  protected readonly requestColumns = [
+    'timestamp',
+    'request',
+    'statusCode',
+    'applicationName',
+    'clientIp',
+    'durationMs',
+    'trace',
+  ] as const;
+  protected readonly logColumns = [
+    'timestamp',
+    'level',
+    'applicationName',
+    'category',
+    'message',
+    'trace',
+  ] as const;
 
   protected readonly activeTabIndex = signal(0);
   protected readonly searchQuery = signal('');
@@ -59,20 +81,54 @@ export class ExplorerPageComponent {
 
   protected readonly requests = signal<InboundRequestSummaryDto[]>([]);
   protected readonly requestsTotal = signal(0);
+  protected readonly requestsPageIndex = signal(0);
+  protected readonly requestsPageSize = signal(25);
+
   protected readonly logs = signal<LogEntryDto[]>([]);
   protected readonly logsTotal = signal(0);
+  protected readonly logsPageIndex = signal(0);
+  protected readonly logsPageSize = signal(25);
+
   protected readonly isLoading = signal(true);
+  protected readonly isLoadingLogs = signal(false);
 
   constructor() {
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       const range = this.contextService.selectedTimeRange();
       void range;
-      this.loadAll(appId);
+      untracked(() => {
+        this.requestsPageIndex.set(0);
+        this.logsPageIndex.set(0);
+        this.loadAll(appId);
+      });
     });
   }
 
+  applyFilters(): void {
+    this.requestsPageIndex.set(0);
+    this.logsPageIndex.set(0);
+    this.loadAll();
+  }
+
+  onRequestsPageChange(event: PageEvent): void {
+    this.requestsPageIndex.set(event.pageIndex);
+    this.requestsPageSize.set(event.pageSize);
+    this.loadRequests();
+  }
+
+  onLogsPageChange(event: PageEvent): void {
+    this.logsPageIndex.set(event.pageIndex);
+    this.logsPageSize.set(event.pageSize);
+    this.loadLogs();
+  }
+
   loadAll(appId = this.contextService.selectedApplicationId()): void {
+    this.loadRequests(appId);
+    this.loadLogs(appId);
+  }
+
+  loadRequests(appId = this.contextService.selectedApplicationId()): void {
     this.isLoading.set(true);
     const { from, to } = this.contextService.getTimeWindow();
 
@@ -84,8 +140,8 @@ export class ExplorerPageComponent {
         statusGroup: this.statusGroup() || null,
         threatOnly: this.threatOnly(),
         search: this.searchQuery().trim() || null,
-        page: 1,
-        pageSize: 50,
+        page: this.requestsPageIndex() + 1,
+        pageSize: this.requestsPageSize(),
       })
       .subscribe({
         next: (page) => {
@@ -100,6 +156,11 @@ export class ExplorerPageComponent {
           });
         },
       });
+  }
+
+  loadLogs(appId = this.contextService.selectedApplicationId()): void {
+    this.isLoadingLogs.set(true);
+    const { from, to } = this.contextService.getTimeWindow();
 
     this.telemetryService
       .searchLogs({
@@ -108,15 +169,17 @@ export class ExplorerPageComponent {
         to,
         minLevel: this.minLogLevel(),
         search: this.searchQuery().trim() || null,
-        page: 1,
-        pageSize: 50,
+        page: this.logsPageIndex() + 1,
+        pageSize: this.logsPageSize(),
       })
       .subscribe({
         next: (page) => {
           this.logs.set(page.items);
           this.logsTotal.set(page.totalCount);
+          this.isLoadingLogs.set(false);
         },
         error: () => {
+          this.isLoadingLogs.set(false);
           // Request call surfaces errors
         },
       });

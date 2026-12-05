@@ -432,7 +432,7 @@ public sealed class TelemetryQueryService(
 
         var candidateRequests = await reqQuery
             .OrderByDescending(r => r.Timestamp)
-            .Take(500)
+            .Take(2000)
             .Select(r => new
             {
                 r.TraceId,

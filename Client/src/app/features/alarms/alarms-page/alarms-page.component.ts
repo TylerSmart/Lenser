@@ -1,13 +1,15 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
@@ -37,8 +39,10 @@ type AlarmsTab = 'incidents' | 'rules' | 'channels';
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
+    MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatTableModule,
     MatTabsModule,
   ],
   selector: 'app-alarms-page',
@@ -58,6 +62,31 @@ export class AlarmsPageComponent {
   protected readonly formatRuleType = formatAlarmRuleTypeLabel;
   protected readonly formatChannelType = formatNotificationChannelTypeLabel;
 
+  protected readonly pageSizeOptions = [10, 25, 50, 100];
+  protected readonly incidentColumns = [
+    'severity',
+    'incident',
+    'scope',
+    'status',
+    'triggeredAt',
+    'actions',
+  ] as const;
+  protected readonly ruleColumns = [
+    'name',
+    'ruleType',
+    'severity',
+    'thresholds',
+    'state',
+    'actions',
+  ] as const;
+  protected readonly deliveryColumns = [
+    'subject',
+    'channelName',
+    'status',
+    'responseSummary',
+    'deliveredAt',
+  ] as const;
+
   protected readonly activeTab = signal<AlarmsTab>('incidents');
   protected readonly activeTabIndex = computed(() => {
     const t = this.activeTab();
@@ -69,9 +98,20 @@ export class AlarmsPageComponent {
   protected readonly isEvaluating = signal(false);
 
   protected readonly incidents = signal<readonly AlarmIncidentDto[]>([]);
+  protected readonly incidentsTotal = signal(0);
+  protected readonly incidentsPageIndex = signal(0);
+  protected readonly incidentsPageSize = signal(25);
+
   protected readonly rules = signal<readonly AlarmRuleDto[]>([]);
   protected readonly channels = signal<readonly NotificationChannelDto[]>([]);
+
   protected readonly deliveryLogs = signal<readonly NotificationDeliveryLogDto[]>([]);
+  protected readonly deliveryPageIndex = signal(0);
+  protected readonly deliveryPageSize = signal(10);
+  protected readonly pagedDeliveryLogs = computed(() => {
+    const start = this.deliveryPageIndex() * this.deliveryPageSize();
+    return this.deliveryLogs().slice(start, start + this.deliveryPageSize());
+  });
 
   constructor() {
     this.route.queryParamMap.subscribe((params) => {
@@ -85,7 +125,10 @@ export class AlarmsPageComponent {
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       const status = this.statusFilter();
-      this.loadAll(appId, status);
+      untracked(() => {
+        this.incidentsPageIndex.set(0);
+        this.loadAll(appId, status);
+      });
     });
   }
 
@@ -97,18 +140,33 @@ export class AlarmsPageComponent {
     this.activeTab.set(index === 1 ? 'rules' : index === 2 ? 'channels' : 'incidents');
   }
 
-  onStatusFilterChange(event: Event): void {
-    const raw = (event.target as HTMLSelectElement).value;
-    this.statusFilter.set(raw === '' ? null : Number(raw));
+  onIncidentsPageChange(event: PageEvent): void {
+    this.incidentsPageIndex.set(event.pageIndex);
+    this.incidentsPageSize.set(event.pageSize);
+    this.loadIncidents();
   }
 
-  loadAll(appId = this.contextService.selectedApplicationId(), status = this.statusFilter()): void {
+  onDeliveryPageChange(event: PageEvent): void {
+    this.deliveryPageIndex.set(event.pageIndex);
+    this.deliveryPageSize.set(event.pageSize);
+  }
+
+  loadIncidents(
+    appId = this.contextService.selectedApplicationId(),
+    status = this.statusFilter(),
+  ): void {
     this.isLoading.set(true);
     this.alarmService
-      .searchIncidents({ applicationId: appId, status, page: 1, pageSize: 50 })
+      .searchIncidents({
+        applicationId: appId,
+        status,
+        page: this.incidentsPageIndex() + 1,
+        pageSize: this.incidentsPageSize(),
+      })
       .subscribe({
         next: (res) => {
           this.incidents.set(res.items);
+          this.incidentsTotal.set(res.totalCount);
           this.isLoading.set(false);
         },
         error: (err) => {
@@ -118,6 +176,10 @@ export class AlarmsPageComponent {
           });
         },
       });
+  }
+
+  loadAll(appId = this.contextService.selectedApplicationId(), status = this.statusFilter()): void {
+    this.loadIncidents(appId, status);
 
     this.alarmService.getRules(appId).subscribe({
       next: (rules) => this.rules.set(rules),
@@ -127,8 +189,11 @@ export class AlarmsPageComponent {
       next: (channels) => this.channels.set(channels),
     });
 
-    this.channelService.getDeliveryLogs(null, 30).subscribe({
-      next: (logs) => this.deliveryLogs.set(logs),
+    this.channelService.getDeliveryLogs(null, 50).subscribe({
+      next: (logs) => {
+        this.deliveryLogs.set(logs);
+        this.deliveryPageIndex.set(0);
+      },
     });
   }
 

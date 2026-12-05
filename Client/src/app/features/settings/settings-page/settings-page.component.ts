@@ -8,6 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
 import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
@@ -26,6 +27,7 @@ import { RetentionService } from '../../../core/services/retention/retention.ser
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    MatTableModule,
   ],
   selector: 'app-settings-page',
   templateUrl: './settings-page.component.html',
@@ -35,6 +37,20 @@ export class SettingsPageComponent {
   private readonly fb = inject(FormBuilder);
   private readonly retentionService = inject(RetentionService);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly storageColumns = [
+    'tableName',
+    'category',
+    'retentionPolicySummary',
+    'totalRows',
+    'expiredRows',
+  ] as const;
+  protected readonly overrideColumns = [
+    'applicationName',
+    'logRetentionDays',
+    'requestRetentionDays',
+    'issueRetentionDays',
+  ] as const;
 
   protected readonly inspection = signal<StorageInspectionDto | null>(null);
   protected readonly lastPurgeResult = signal<RetentionPurgeResultDto | null>(null);

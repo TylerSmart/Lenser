@@ -337,4 +337,115 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
             Assert.IsFalse(hasOverflow, $"Route '{route}' overflowed horizontally at 360px width.");
         }
     }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task MaterialTablesAndPagination_ExplorerAndTracesPageCleanlyAcrossPages()
+    {
+        await RegisterAndLoginAsync();
+
+        // 1. Register dedicated app & mint ingestion key
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Applications");
+
+        var appName = $"Paged App {Guid.NewGuid():N}"[..20];
+        await Page.GetByTestId("apps-register-btn").ClickAsync();
+        var appDialog = Page.Locator("app-application-dialog");
+        await appDialog.Locator("input[formcontrolname='name']").FillAsync(appName);
+        await appDialog.Locator("button[type='submit']").ClickAsync();
+        await Expect(appDialog).Not.ToBeVisibleAsync();
+
+        await Page.GetByTestId("create-key-btn").ClickAsync();
+        var keyDialog = Page.Locator("app-ingestion-key-dialog");
+        await keyDialog.Locator("input[formcontrolname='name']").FillAsync("Pagination Key");
+        await keyDialog.GetByTestId("create-key-submit").ClickAsync();
+        var plaintextKey = (
+            await keyDialog.GetByTestId("created-ingestion-key").InnerTextAsync()
+        ).Trim();
+        await keyDialog.Locator("button", new() { HasText = "Done" }).ClickAsync();
+        await Expect(keyDialog).Not.ToBeVisibleAsync();
+
+        // 2. Ingest 15 distinct requests/traces
+        var now = DateTimeOffset.UtcNow;
+        var requests = Enumerable
+            .Range(1, 15)
+            .Select(i => new IngestInboundRequestItem(
+                TraceId: W3cTraceHelper.NewTraceId(),
+                SpanId: W3cTraceHelper.NewSpanId(),
+                ParentSpanId: null,
+                Timestamp: now.AddSeconds(-15 + i),
+                Method: "GET",
+                RouteTemplate: $"/api/paged-item-{i:D2}",
+                Path: $"/api/paged-item-{i:D2}",
+                QueryString: null,
+                StatusCode: 200,
+                DurationMs: 12.0 + i
+            ))
+            .ToList();
+
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(new IngestBatchRequest(Requests: requests)),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", plaintextKey);
+        var ingestResp = await httpClient.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        // Isolate global application filter to the newly created app
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = appName }).ClickAsync();
+
+        // 3. Verify Explorer renders mat-table + mat-paginator and pages 10 + 5
+        await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.Locator("table.mat-mdc-table").First).ToBeVisibleAsync();
+
+        var explorerPaginator = Page.GetByTestId("explorer-requests-paginator");
+        await Expect(explorerPaginator).ToBeVisibleAsync();
+        await explorerPaginator.Locator(".mat-mdc-paginator-page-size-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = "10" }).First.ClickAsync();
+
+        var explorerRows = Page.GetByTestId("explorer-request-row");
+        await Expect(explorerRows).ToHaveCountAsync(10);
+        await explorerPaginator.Locator("button.mat-mdc-paginator-navigation-next").ClickAsync();
+        await Expect(explorerRows).ToHaveCountAsync(5);
+
+        // 4. Verify Traces renders mat-table + mat-paginator and pages 10 + 5
+        await Page.Locator("a[routerlink='/traces']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Distributed Traces");
+        await Expect(Page.Locator("table.mat-mdc-table").First).ToBeVisibleAsync();
+
+        var tracesPaginator = Page.GetByTestId("traces-paginator");
+        await Expect(tracesPaginator).ToBeVisibleAsync();
+        await tracesPaginator.Locator(".mat-mdc-paginator-page-size-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = "10" }).First.ClickAsync();
+
+        var traceRows = Page.GetByTestId("trace-table-row");
+        await Expect(traceRows).ToHaveCountAsync(10);
+        await tracesPaginator.Locator("button.mat-mdc-paginator-navigation-next").ClickAsync();
+        await Expect(traceRows).ToHaveCountAsync(5);
+
+        // 5. Verify 360px mobile viewport has zero horizontal overflow with mat-table + mat-paginator
+        await Page.SetViewportSizeAsync(360, 640);
+        await Expect(Page.GetByTestId("mobile-bottom-nav")).ToBeVisibleAsync();
+        var overflowTraces = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(
+            overflowTraces,
+            "/traces mat-table/paginator overflowed horizontally at 360px."
+        );
+
+        await Page.GotoAsync($"{ServerUrl}/explorer");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.GetByTestId("explorer-request-row").First).ToBeVisibleAsync();
+        var overflowExplorer = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(
+            overflowExplorer,
+            "/explorer mat-table/paginator overflowed horizontally at 360px."
+        );
+    }
 }

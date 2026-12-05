@@ -65,5 +65,17 @@ describe('TracesPageComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('GET /api/items');
     expect(fixture.nativeElement.textContent).toContain('3 spans');
+    expect(fixture.nativeElement.querySelector('table[mat-table]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('mat-paginator')).not.toBeNull();
+
+    fixture.componentInstance.onPageChange({
+      pageIndex: 1,
+      pageSize: 10,
+      length: 30,
+      previousPageIndex: 0,
+    });
+    expect(mockTelemetry.searchTraces).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2, pageSize: 10 }),
+    );
   });
 });

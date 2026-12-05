@@ -158,11 +158,37 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
-.delivery-row {
-  padding: 0.65rem 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--mat-sys-surface-container-low);
+.incident-cell,
+.rule-name-cell {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
+  min-width: 180px;
+}
+
+.table-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.nowrap-cell {
+  white-space: nowrap;
+}
+
+.logs-table-header {
+  padding: 0.9rem 1rem 0.4rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+}
+
+.empty-delivery-note {
+  margin: 0;
+  padding: 0 1rem 1rem;
+  font-size: 0.84rem;
+  color: var(--mat-sys-on-surface-variant);
 }

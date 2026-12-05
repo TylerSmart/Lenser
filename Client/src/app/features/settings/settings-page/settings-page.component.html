@@ -69,7 +69,7 @@
       </form>
     </mat-card>
 
-    <mat-card class="storage-card">
+    <mat-card class="app-table-card">
       <div class="storage-header">
         <h2>Storage Inspector</h2>
         <div class="storage-totals">
@@ -82,37 +82,96 @@
         </div>
       </div>
 
-      <div class="table-cards">
-        @for (table of data.tables; track table.tableName) {
-          <div class="table-stat-row">
-            <div>
+      <div class="app-table-scroll">
+        <table
+          mat-table
+          [dataSource]="data.tables"
+          class="app-data-table"
+          aria-label="Storage inspector tables"
+        >
+          <ng-container matColumnDef="tableName">
+            <th mat-header-cell *matHeaderCellDef>Table</th>
+            <td mat-cell *matCellDef="let table">
               <strong>{{ table.tableName }}</strong>
-              <div class="table-cat">{{ table.category }} · {{ table.retentionPolicySummary }}</div>
-            </div>
-            <div class="table-counts">
-              <span>{{ table.totalRows }} total</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="category">
+            <th mat-header-cell *matHeaderCellDef>Category</th>
+            <td mat-cell *matCellDef="let table" class="muted-cell">{{ table.category }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="retentionPolicySummary">
+            <th mat-header-cell *matHeaderCellDef>Retention Policy</th>
+            <td mat-cell *matCellDef="let table" class="muted-cell">
+              {{ table.retentionPolicySummary }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="totalRows">
+            <th mat-header-cell *matHeaderCellDef class="num-col">Total Rows</th>
+            <td mat-cell *matCellDef="let table" class="num-col">{{ table.totalRows }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="expiredRows">
+            <th mat-header-cell *matHeaderCellDef class="num-col">Expired</th>
+            <td mat-cell *matCellDef="let table" class="num-col">
               <span class="expired-badge" [class.has-expired]="table.expiredRows > 0">
                 {{ table.expiredRows }} expired
               </span>
-            </div>
-          </div>
-        }
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="storageColumns"></tr>
+          <tr mat-row *matRowDef="let table; columns: storageColumns"></tr>
+        </table>
       </div>
     </mat-card>
 
     @if (data.applicationOverrides.length > 0) {
-      <mat-card class="storage-card">
-        <h2>Per-Application Retention Overrides</h2>
-        <div class="table-cards">
-          @for (ov of data.applicationOverrides; track ov.applicationId) {
-            <div class="table-stat-row">
-              <strong>{{ ov.applicationName }}</strong>
-              <div class="table-counts">
-                <span>Logs: {{ ov.logRetentionDays ?? 'Global' }}d</span>
-                <span>Requests: {{ ov.requestRetentionDays ?? 'Global' }}d</span>
-              </div>
-            </div>
-          }
+      <mat-card class="app-table-card">
+        <div class="storage-header">
+          <h2>Per-Application Retention Overrides</h2>
+        </div>
+
+        <div class="app-table-scroll">
+          <table
+            mat-table
+            [dataSource]="data.applicationOverrides"
+            class="app-data-table"
+            aria-label="Per-application retention overrides"
+          >
+            <ng-container matColumnDef="applicationName">
+              <th mat-header-cell *matHeaderCellDef>Application</th>
+              <td mat-cell *matCellDef="let ov">
+                <strong>{{ ov.applicationName }}</strong>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="logRetentionDays">
+              <th mat-header-cell *matHeaderCellDef class="num-col">Logs TTL</th>
+              <td mat-cell *matCellDef="let ov" class="num-col">
+                {{ ov.logRetentionDays ?? 'Global' }}d
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="requestRetentionDays">
+              <th mat-header-cell *matHeaderCellDef class="num-col">Requests TTL</th>
+              <td mat-cell *matCellDef="let ov" class="num-col">
+                {{ ov.requestRetentionDays ?? 'Global' }}d
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="issueRetentionDays">
+              <th mat-header-cell *matHeaderCellDef class="num-col">Issues TTL</th>
+              <td mat-cell *matCellDef="let ov" class="num-col">
+                {{ ov.issueRetentionDays ?? 'Global' }}d
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="overrideColumns"></tr>
+            <tr mat-row *matRowDef="let ov; columns: overrideColumns"></tr>
+          </table>
         </div>
       </mat-card>
     }

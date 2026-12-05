@@ -422,6 +422,143 @@ textarea,
   }
 }
 
+/* Shared Material 3 Table & Paginator Layout */
+.app-table-card {
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+table.mat-mdc-table.app-data-table {
+  width: 100%;
+  background: transparent;
+
+  .mat-mdc-header-row {
+    height: auto;
+  }
+
+  .mat-mdc-row {
+    height: auto;
+  }
+
+  .mat-mdc-header-cell {
+    background: var(--mat-sys-surface-container-high);
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border-bottom-color: var(--mat-sys-outline-variant);
+    padding: 0.65rem 0.9rem;
+  }
+
+  .mat-mdc-cell {
+    padding: 0.7rem 0.9rem;
+    border-bottom-color: var(--mat-sys-outline-variant);
+    vertical-align: middle;
+    font-size: 0.85rem;
+  }
+
+  tr.mat-mdc-row:last-child .mat-mdc-cell {
+    border-bottom: none;
+  }
+
+  tr.mat-mdc-row.clickable-row {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--mat-sys-surface-container-high);
+      outline: none;
+    }
+  }
+
+  tr.mat-mdc-row.highlighted-row {
+    background: color-mix(in srgb, var(--mat-sys-primary-container) 35%, transparent);
+  }
+
+  .row-primary-link {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--mat-sys-primary);
+      text-decoration: underline;
+    }
+  }
+
+  .muted-cell {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.8rem;
+  }
+
+  .num-col {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .actions-col {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.app-table-card .mat-mdc-paginator {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+}
+
+.mat-mdc-paginator,
+.mat-mdc-paginator-outer-container,
+.mat-mdc-paginator-container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .mat-mdc-paginator .mat-mdc-paginator-container {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 0.5rem;
+    padding: 0.35rem 0.5rem;
+    min-height: auto;
+  }
+
+  .mat-mdc-paginator .mat-mdc-paginator-page-size {
+    margin-right: 0;
+  }
+
+  .mat-mdc-paginator .mat-mdc-paginator-range-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .mat-mdc-paginator .mat-mdc-paginator-range-label {
+    margin: 0 0.5rem;
+  }
+
+  .mat-mdc-paginator .mat-mdc-icon-button.mat-mdc-button-base {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
