@@ -32,36 +32,50 @@
     </div>
   </div>
 
-  <div class="filters-bar">
-    <label class="filter-field" for="live-tail-kind">
-      <span>Kind</span>
-      <select
-        id="live-tail-kind"
-        aria-label="Filter stream by event kind"
-        [value]="kindFilter()?.toString() ?? ''"
-        (change)="onKindChange($event)"
-      >
-        <option value="">All Events</option>
-        <option value="0">Logs</option>
-        <option value="1">HTTP Requests</option>
-        <option value="2">Exceptions</option>
-        <option value="3">Host Metrics</option>
-        <option value="4">Alarms</option>
-      </select>
-    </label>
+  <mat-card class="filter-card">
+    <div class="filter-row">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="kind-field">
+        <mat-label>Event Kind</mat-label>
+        <mat-select
+          id="live-tail-kind"
+          aria-label="Filter stream by event kind"
+          [value]="kindFilter()"
+          (selectionChange)="kindFilter.set($event.value)"
+        >
+          <mat-option [value]="null">All Events</mat-option>
+          <mat-option [value]="0">Logs</mat-option>
+          <mat-option [value]="1">HTTP Requests</mat-option>
+          <mat-option [value]="2">Exceptions</mat-option>
+          <mat-option [value]="3">Host Metrics</mat-option>
+          <mat-option [value]="4">Alarms</mat-option>
+        </mat-select>
+      </mat-form-field>
 
-    <label class="search-field" for="live-tail-search">
-      <mat-icon aria-hidden="true">search</mat-icon>
-      <input
-        id="live-tail-search"
-        type="search"
-        placeholder="Filter live stream (path, message, TraceId)..."
-        aria-label="Search live stream"
-        [value]="searchTerm()"
-        (input)="onSearchInput($event)"
-      />
-    </label>
-  </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+        <mat-label>Filter live stream (path, message, TraceId)</mat-label>
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+        <input
+          matInput
+          id="live-tail-search"
+          type="search"
+          aria-label="Search live stream"
+          [value]="searchTerm()"
+          (input)="onSearchInput($event)"
+        />
+        @if (searchTerm()) {
+          <button
+            type="button"
+            matSuffix
+            mat-icon-button
+            aria-label="Clear live stream filter"
+            (click)="searchTerm.set('')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </mat-form-field>
+    </div>
+  </mat-card>
 
   @if (filteredEvents().length === 0) {
     <mat-card class="empty-card">

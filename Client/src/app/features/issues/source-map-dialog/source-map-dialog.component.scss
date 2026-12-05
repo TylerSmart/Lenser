@@ -25,14 +25,14 @@ h2[mat-dialog-title] {
 
 .file-picker-wrap {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.25rem;
+  align-items: flex-start;
+  min-width: 0;
 }
 
-.file-picker-label {
-  font-size: 0.8rem;
-  color: var(--mat-sys-on-surface-variant);
+.file-picker-btn {
+  height: 56px;
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .upload-actions {

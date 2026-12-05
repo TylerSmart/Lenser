@@ -2,14 +2,26 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { formatLiveEventKindLabel } from '../../../core/models/observability.models';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 
 @Component({
-  imports: [DatePipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule],
+  imports: [
+    DatePipe,
+    RouterLink,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   selector: 'app-live-tail-page',
   templateUrl: './live-tail-page.component.html',
   styleUrl: './live-tail-page.component.scss',
@@ -47,11 +59,6 @@ export class LiveTailPageComponent implements OnInit {
 
   ngOnInit(): void {
     void this.liveTailService.connect();
-  }
-
-  onKindChange(event: Event): void {
-    const raw = (event.target as HTMLSelectElement).value;
-    this.kindFilter.set(raw === '' ? null : Number(raw));
   }
 
   onSearchInput(event: Event): void {

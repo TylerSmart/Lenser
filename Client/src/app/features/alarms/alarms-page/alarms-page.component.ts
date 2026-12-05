@@ -1,11 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
@@ -28,7 +31,16 @@ import { NotificationChannelDialogComponent } from '../notification-channel-dial
 type AlarmsTab = 'incidents' | 'rules' | 'channels';
 
 @Component({
-  imports: [DatePipe, MatButtonModule, MatCardModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [
+    DatePipe,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatProgressSpinnerModule,
+    MatSelectModule,
+    MatTabsModule,
+  ],
   selector: 'app-alarms-page',
   templateUrl: './alarms-page.component.html',
   styleUrl: './alarms-page.component.scss',
@@ -47,6 +59,10 @@ export class AlarmsPageComponent {
   protected readonly formatChannelType = formatNotificationChannelTypeLabel;
 
   protected readonly activeTab = signal<AlarmsTab>('incidents');
+  protected readonly activeTabIndex = computed(() => {
+    const t = this.activeTab();
+    return t === 'rules' ? 1 : t === 'channels' ? 2 : 0;
+  });
   protected readonly highlightedIncidentId = signal<string | null>(null);
   protected readonly statusFilter = signal<number | null>(null);
   protected readonly isLoading = signal(true);
@@ -75,6 +91,10 @@ export class AlarmsPageComponent {
 
   setTab(tab: AlarmsTab): void {
     this.activeTab.set(tab);
+  }
+
+  onTabIndexChange(index: number): void {
+    this.activeTab.set(index === 1 ? 'rules' : index === 2 ? 'channels' : 'incidents');
   }
 
   onStatusFilterChange(event: Event): void {

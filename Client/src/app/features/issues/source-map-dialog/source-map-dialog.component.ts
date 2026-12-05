@@ -53,6 +53,7 @@ export class SourceMapDialogComponent {
   protected readonly artifacts = signal<SourceMapArtifactDto[]>([]);
   protected readonly isUploading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly selectedFileName = signal<string | null>(null);
 
   protected readonly form = this.fb.nonNullable.group({
     applicationId: [this.data?.applicationId ?? '', [Validators.required]],
@@ -84,6 +85,7 @@ export class SourceMapDialogComponent {
     const file = input.files?.[0];
     if (!file) return;
 
+    this.selectedFileName.set(file.name);
     const text = await file.text();
     const inferredMinified = file.name.endsWith('.map') ? file.name.slice(0, -4) : file.name;
     this.form.patchValue({
@@ -114,6 +116,7 @@ export class SourceMapDialogComponent {
         next: () => {
           this.snackBar.open('Source map uploaded and applied.', 'Close', { duration: 2500 });
           this.form.patchValue({ sourceMapJson: '' });
+          this.selectedFileName.set(null);
           this.loadArtifacts();
         },
         error: (err) => this.errorMessage.set(apiErrorMessage(err, 'Failed to upload source map.')),

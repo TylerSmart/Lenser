@@ -5,23 +5,8 @@
   min-width: min(520px, 80vw);
 }
 
-.search-input-box {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background: var(--mat-sys-surface-container-low);
-
-  input {
-    border: none;
-    outline: none;
-    width: 100%;
-    background: transparent;
-    color: var(--mat-sys-on-surface);
-    font-size: 0.95rem;
-  }
+.search-field {
+  width: 100%;
 }
 
 .empty-note {

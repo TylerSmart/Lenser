@@ -26,8 +26,9 @@
 
   <mat-card class="filter-card">
     <div class="filter-row">
-      <mat-form-field appearance="outline" class="search-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
         <mat-label>Search exception type, message, or culprit</mat-label>
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
         <input
           matInput
           [ngModel]="searchQuery()"
@@ -36,7 +37,7 @@
         />
       </mat-form-field>
 
-      <mat-form-field appearance="outline" class="status-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status-field">
         <mat-label>Status</mat-label>
         <mat-select
           [ngModel]="statusFilter()"
