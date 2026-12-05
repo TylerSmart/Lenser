@@ -37,4 +37,16 @@ public interface ITelemetryQueryService
         string traceId,
         CancellationToken cancellationToken = default
     );
+
+    Task<TelemetryTimeSeriesDto> GetTimeSeriesAsync(
+        Guid? applicationId = null,
+        int windowMinutes = 60,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<GlobalSearchResultDto> GlobalSearchAsync(
+        string query,
+        int limit = 20,
+        CancellationToken cancellationToken = default
+    );
 }

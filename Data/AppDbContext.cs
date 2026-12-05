@@ -27,6 +27,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<SourceMapArtifact> SourceMapArtifacts => Set<SourceMapArtifact>();
 
+    public DbSet<MetricSample> MetricSamples => Set<MetricSample>();
+
+    public DbSet<MetricRollup> MetricRollups => Set<MetricRollup>();
+
     public DbSet<SystemRetentionSettings> SystemRetentionSettings => Set<SystemRetentionSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

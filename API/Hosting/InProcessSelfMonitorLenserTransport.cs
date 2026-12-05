@@ -119,6 +119,25 @@ public sealed class InProcessSelfMonitorLenserTransport(IServiceScopeFactory sco
                     v.RoutePath,
                     v.Timestamp
                 ))
+                .ToList(),
+            Metrics: batch
+                .Metrics?.Select(m => new IngestMetricSampleItem(
+                    m.Timestamp,
+                    m.CpuPercent,
+                    m.ProcessCpuPercent,
+                    m.RamUsedMb,
+                    m.RamTotalMb,
+                    m.RamPercent,
+                    m.ContainerMemoryLimitMb,
+                    m.ContainerCpuLimitCores,
+                    m.GcHeapMb,
+                    m.Gen0Collections,
+                    m.Gen1Collections,
+                    m.Gen2Collections,
+                    m.ThreadPoolQueueLength,
+                    m.DiskUsedPercent,
+                    m.GpuMetricsJson
+                ))
                 .ToList()
         );
 

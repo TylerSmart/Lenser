@@ -72,3 +72,9 @@ public enum ExceptionIssueStatus
     Resolved = 1,
     Ignored = 2,
 }
+
+public enum MetricRollupGranularity
+{
+    OneMinute = 0,
+    OneHour = 1,
+}

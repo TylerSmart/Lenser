@@ -2,6 +2,7 @@ using App.Core.Applications;
 using App.Core.Exceptions;
 using App.Core.Ingestion;
 using App.Core.Issues;
+using App.Core.LiveTail;
 using App.Core.Observability;
 using App.Core.SourceMaps;
 using App.Data.Entities;
@@ -13,9 +14,13 @@ namespace App.Data.Services;
 public sealed class IngestionService(
     AppDbContext dbContext,
     IMemoryCache memoryCache,
-    ISourceMapService sourceMapService
+    ISourceMapService sourceMapService,
+    ITelemetryStreamBroadcaster? streamBroadcaster = null
 ) : IIngestionService
 {
+    private readonly ITelemetryStreamBroadcaster _broadcaster =
+        streamBroadcaster ?? NoOpTelemetryStreamBroadcaster.Instance;
+
     public async Task<IngestBatchResultDto> IngestWithKeyAsync(
         string? rawKey,
         string? originHeader,
@@ -188,6 +193,7 @@ public sealed class IngestionService(
         var hasCriticalOrServerError = false;
         var appVersion = Truncate(request.AppVersion, 100);
         var batchRequestsBySpan = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var liveEvents = new List<LiveTelemetryEventDto>();
 
         if (request.Requests is { Count: > 0 })
         {
@@ -277,6 +283,31 @@ public sealed class IngestionService(
 
             dbContext.InboundRequestEvents.AddRange(reqEntities);
             acceptedRequests = reqEntities.Count;
+
+            foreach (var reqEntity in reqEntities.Take(25))
+            {
+                liveEvents.Add(
+                    new LiveTelemetryEventDto(
+                        Id: $"req-{reqEntity.Id}",
+                        Kind: LiveTelemetryEventKind.Request,
+                        ApplicationId: application.Id,
+                        ApplicationName: application.Name,
+                        Timestamp: reqEntity.Timestamp,
+                        Severity: reqEntity.StatusCode >= 500 ? "error"
+                            : reqEntity.StatusCode >= 400 ? "warning"
+                            : "info",
+                        Title: $"{reqEntity.Method} {reqEntity.Path} ({reqEntity.StatusCode})",
+                        Summary: $"{reqEntity.DurationMs:0.##} ms"
+                            + (
+                                reqEntity.ThreatTags != ThreatTagFlags.None
+                                    ? $" · Threats: {string.Join(", ", ThreatTagClassifier.ToTagNames(reqEntity.ThreatTags))}"
+                                    : string.Empty
+                            ),
+                        TraceId: reqEntity.TraceId,
+                        HostNodeId: hostNodeId
+                    )
+                );
+            }
         }
 
         var acceptedSpans = 0;
@@ -361,6 +392,27 @@ public sealed class IngestionService(
 
             dbContext.LogEntries.AddRange(logEntities);
             acceptedLogs = logEntities.Count;
+
+            foreach (var logEntity in logEntities.Take(25))
+            {
+                liveEvents.Add(
+                    new LiveTelemetryEventDto(
+                        Id: $"log-{logEntity.Id}",
+                        Kind: LiveTelemetryEventKind.Log,
+                        ApplicationId: application.Id,
+                        ApplicationName: application.Name,
+                        Timestamp: logEntity.Timestamp,
+                        Severity: logEntity.Level >= TelemetryLogLevel.Error ? "error"
+                            : logEntity.Level == TelemetryLogLevel.Warning ? "warning"
+                            : "info",
+                        Title: $"[{logEntity.Level}] {logEntity.Category}",
+                        Summary: Truncate(logEntity.Message, 240) ?? string.Empty,
+                        TraceId: logEntity.TraceId,
+                        HostNodeId: hostNodeId,
+                        LogLevel: logEntity.Level
+                    )
+                );
+            }
         }
 
         var acceptedExceptions = 0;
@@ -511,7 +563,94 @@ public sealed class IngestionService(
                     }
                 );
                 acceptedExceptions++;
+
+                if (liveEvents.Count < 50)
+                {
+                    liveEvents.Add(
+                        new LiveTelemetryEventDto(
+                            Id: $"exc-{issue.Id}-{acceptedExceptions}",
+                            Kind: LiveTelemetryEventKind.Exception,
+                            ApplicationId: application.Id,
+                            ApplicationName: application.Name,
+                            Timestamp: occTs,
+                            Severity: "error",
+                            Title: issue.Title,
+                            Summary: Truncate(exMsg, 240) ?? exType,
+                            TraceId: normTrace,
+                            IssueId: issue.Id,
+                            HostNodeId: hostNodeId
+                        )
+                    );
+                }
             }
+        }
+
+        var acceptedMetrics = 0;
+        if (request.Metrics is { Count: > 0 })
+        {
+            var metricEntities = new List<MetricSample>(request.Metrics.Count);
+            foreach (var item in request.Metrics)
+            {
+                var ts = item.Timestamp ?? now;
+                metricEntities.Add(
+                    new MetricSample
+                    {
+                        Id = Guid.NewGuid(),
+                        ApplicationId = application.Id,
+                        HostNodeId = hostNodeId,
+                        Timestamp = ts,
+                        CpuPercent = Math.Clamp(item.CpuPercent, 0, 100),
+                        ProcessCpuPercent = item.ProcessCpuPercent.HasValue
+                            ? Math.Clamp(item.ProcessCpuPercent.Value, 0, 100)
+                            : null,
+                        RamUsedMb = Math.Max(0, item.RamUsedMb),
+                        RamTotalMb = Math.Max(0, item.RamTotalMb),
+                        RamPercent = Math.Clamp(item.RamPercent, 0, 100),
+                        ContainerMemoryLimitMb = item.ContainerMemoryLimitMb,
+                        ContainerCpuLimitCores = item.ContainerCpuLimitCores,
+                        GcHeapMb = item.GcHeapMb,
+                        Gen0Collections = item.Gen0Collections,
+                        Gen1Collections = item.Gen1Collections,
+                        Gen2Collections = item.Gen2Collections,
+                        ThreadPoolQueueLength = item.ThreadPoolQueueLength,
+                        DiskUsedPercent = item.DiskUsedPercent.HasValue
+                            ? Math.Clamp(item.DiskUsedPercent.Value, 0, 100)
+                            : null,
+                        GpuMetricsJson = item.GpuMetricsJson,
+                    }
+                );
+            }
+
+            dbContext.MetricSamples.AddRange(metricEntities);
+            acceptedMetrics = metricEntities.Count;
+
+            var latestMetric = metricEntities[^1];
+            if (liveEvents.Count < 50 && request.Host is not null)
+            {
+                liveEvents.Add(
+                    new LiveTelemetryEventDto(
+                        Id: $"metric-{latestMetric.Id}",
+                        Kind: LiveTelemetryEventKind.HostMetric,
+                        ApplicationId: application.Id,
+                        ApplicationName: application.Name,
+                        Timestamp: latestMetric.Timestamp,
+                        Severity: "info",
+                        Title: $"Host {request.Host.HostName}",
+                        Summary: $"CPU {latestMetric.CpuPercent:0.#}% · RAM {latestMetric.RamPercent:0.#}%",
+                        HostNodeId: hostNodeId
+                    )
+                );
+            }
+        }
+
+        if (request.WebVitals is { Count: > 0 })
+        {
+            await RecordWebVitalsRollupsAsync(
+                application.Id,
+                request.WebVitals,
+                now,
+                cancellationToken
+            );
         }
 
         if (hasCriticalOrServerError)
@@ -525,14 +664,95 @@ public sealed class IngestionService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        if (liveEvents.Count > 0)
+        {
+            try
+            {
+                await _broadcaster.PublishBatchAsync(liveEvents, cancellationToken);
+            }
+            catch
+            {
+                // Live stream broadcast failures must never block telemetry ingestion
+            }
+        }
+
         return new IngestBatchResultDto(
             application.Id,
             acceptedRequests,
             acceptedSpans,
             acceptedLogs,
             now,
-            acceptedExceptions
+            acceptedExceptions,
+            acceptedMetrics
         );
+    }
+
+    private async Task RecordWebVitalsRollupsAsync(
+        Guid applicationId,
+        IReadOnlyList<IngestWebVitalsItem> vitals,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (
+            var gran in new[] { MetricRollupGranularity.OneMinute, MetricRollupGranularity.OneHour }
+        )
+        {
+            var groups = vitals.GroupBy(v =>
+                MetricRollupService.FloorToBucket(v.Timestamp ?? now, gran)
+            );
+            foreach (var g in groups)
+            {
+                var rollup = await dbContext.MetricRollups.FirstOrDefaultAsync(
+                    r =>
+                        r.ApplicationId == applicationId
+                        && r.HostNodeId == null
+                        && r.Granularity == gran
+                        && r.BucketStart == g.Key,
+                    cancellationToken
+                );
+
+                if (rollup is null)
+                {
+                    rollup = new MetricRollup
+                    {
+                        Id = Guid.NewGuid(),
+                        ApplicationId = applicationId,
+                        HostNodeId = null,
+                        Granularity = gran,
+                        BucketStart = g.Key,
+                    };
+                    dbContext.MetricRollups.Add(rollup);
+                }
+
+                foreach (var item in g)
+                {
+                    var prev = rollup.WebVitalSampleCount;
+                    var next = prev + 1;
+                    rollup.AvgLcpMs = UpdateRollingAvg(rollup.AvgLcpMs, item.LcpMs, prev);
+                    rollup.AvgInpMs = UpdateRollingAvg(rollup.AvgInpMs, item.InpMs, prev);
+                    rollup.AvgClsScore = UpdateRollingAvg(rollup.AvgClsScore, item.ClsScore, prev);
+                    rollup.WebVitalSampleCount = next;
+                }
+
+                rollup.UpdatedAt = now;
+            }
+        }
+    }
+
+    private static double? UpdateRollingAvg(double? existingAvg, double? incoming, int prevCount)
+    {
+        if (!incoming.HasValue)
+        {
+            return existingAvg;
+        }
+
+        if (!existingAvg.HasValue || prevCount <= 0)
+        {
+            return Math.Round(incoming.Value, 4);
+        }
+
+        return Math.Round((existingAvg.Value * prevCount + incoming.Value) / (prevCount + 1), 4);
     }
 
     private void EnforceRateLimit(Guid keyId, int rateLimitRps)

@@ -1,0 +1,294 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using App.Core.Applications;
+using App.Core.Ingestion;
+using App.Core.Observability;
+using Microsoft.Playwright;
+
+namespace App.Client.E2ETests;
+
+[TestClass]
+public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
+{
+    private const string DualGpuJson = """
+        [
+          {
+            "index": 0,
+            "name": "NVIDIA RTX 4090",
+            "vendor": "NVIDIA",
+            "utilizationPercent": 88.5,
+            "vramUsedMb": 18432,
+            "vramTotalMb": 24576,
+            "vramPercent": 75.0,
+            "temperatureC": 68,
+            "powerDrawWatts": 355.0
+          },
+          {
+            "index": 1,
+            "name": "NVIDIA RTX 4090 #2",
+            "vendor": "NVIDIA",
+            "utilizationPercent": 42.0,
+            "vramUsedMb": 8192,
+            "vramTotalMb": 24576,
+            "vramPercent": 33.3,
+            "temperatureC": 55,
+            "powerDrawWatts": 210.0
+          }
+        ]
+        """;
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task HostsAndGpuFleet_And_OverviewRollupCharts_RenderEndToEnd()
+    {
+        await RegisterAndLoginAsync();
+
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("Inference Cluster", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Ollama Host Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "0.1.0",
+                    Host: new IngestHostDescriptor(
+                        HostName: "gpu-ollama-box",
+                        InstanceId: "e2e-agent-gpu",
+                        Role: HostRole.HostAgent,
+                        OsDescription: "Ubuntu 24.04 LTS",
+                        Architecture: "X64",
+                        CpuModel: "AMD EPYC 7543",
+                        LogicalCores: 32,
+                        TotalMemoryMb: 131072,
+                        GpuSummaryJson: DualGpuJson,
+                        SdkVersion: "lenser-agent/0.1.0"
+                    ),
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "POST",
+                            "/api/generate",
+                            "/api/generate",
+                            null,
+                            200,
+                            185.0
+                        ),
+                    ],
+                    WebVitals: [new IngestWebVitalsItem(1120, 45, 0.015, "/dashboard")],
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(
+                            Timestamp: DateTimeOffset.UtcNow,
+                            CpuPercent: 48.5,
+                            ProcessCpuPercent: 18.2,
+                            RamUsedMb: 52428,
+                            RamTotalMb: 131072,
+                            RamPercent: 40.0,
+                            DiskUsedPercent: 35.4,
+                            GpuMetricsJson: DualGpuJson
+                        ),
+                    ]
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await httpClient.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        // 1. Verify /dashboard rollup charts + Web Vitals scoped to Inference Cluster
+        await Page.ReloadAsync();
+        await Page.Locator("#shell-app-select").SelectOptionAsync(app.Id.ToString());
+        await Expect(Page.GetByTestId("overview-timeseries-card")).ToBeVisibleAsync();
+        await Expect(Page.GetByTestId("vital-lcp")).ToContainTextAsync("1,120 ms");
+
+        // 2. Navigate to /hosts and verify Host & GPU fleet
+        await Page.Locator("a[routerlink='/hosts']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Hosts & GPU Fleet");
+
+        var hostCard = Page.GetByTestId("host-card-link")
+            .Filter(new() { HasText = "gpu-ollama-box" })
+            .First;
+        await Expect(hostCard).ToBeVisibleAsync();
+        await Expect(hostCard.GetByTestId("host-gpu-badge")).ToContainTextAsync("2 GPU");
+
+        await Page.GetByTestId("toggle-agent-setup-btn").ClickAsync();
+        await Expect(Page.GetByTestId("agent-setup-card")).ToBeVisibleAsync();
+
+        // 3. Open Host Detail and verify multi-GPU telemetry cards
+        await hostCard.ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new Regex(".*/hosts/.*"));
+        await Expect(Page.Locator("h1")).ToContainTextAsync("gpu-ollama-box");
+        await Expect(Page.GetByTestId("gpu-device-card")).ToHaveCountAsync(2);
+        await Expect(Page.GetByTestId("gpu-device-card").First)
+            .ToContainTextAsync("NVIDIA RTX 4090");
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task SignalRLiveTail_StreamsRealTimeEvents_PauseResumeAndNavigateToTrace()
+    {
+        await RegisterAndLoginAsync();
+
+        await Page.Locator("a[routerlink='/live-tail']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Live Telemetry Tail");
+        await Expect(Page.GetByTestId("live-tail-status"))
+            .ToContainTextAsync("Connected", new() { Timeout = 15000 });
+
+        var traceId = W3cTraceHelper.NewTraceId();
+        var markerMsg = $"LiveSignalR_{Guid.NewGuid():N}"[..18];
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        var relayResp = await httpClient.PostAsJsonAsync(
+            "/api/_lenser/ingest",
+            new
+            {
+                appVersion = "0.1.0",
+                logs = new[]
+                {
+                    new
+                    {
+                        sourceRole = 0,
+                        level = 2,
+                        category = "LiveTailE2E",
+                        message = markerMsg,
+                        traceId,
+                    },
+                },
+            }
+        );
+        Assert.AreEqual(HttpStatusCode.Accepted, relayResp.StatusCode);
+
+        var row = Page.GetByTestId("live-tail-row").Filter(new() { HasText = markerMsg }).First;
+        await Expect(row).ToBeVisibleAsync(new() { Timeout = 15000 });
+
+        // Test Pause/Resume toggle
+        var pauseBtn = Page.GetByTestId("live-tail-pause-btn");
+        await pauseBtn.ClickAsync();
+        await Expect(pauseBtn).ToContainTextAsync("Resume");
+        await pauseBtn.ClickAsync();
+        await Expect(pauseBtn).ToContainTextAsync("Pause");
+
+        // Click Trace link on streamed row
+        await row.Locator("a", new() { HasText = "Trace" }).ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new Regex($".*/traces/{traceId}.*"));
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task GlobalSearchShortcut_And_Mobile360pxViewport_ZeroOverflow()
+    {
+        await RegisterAndLoginAsync();
+
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("Search Target Cluster", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Search Seed Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var seedReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "0.1.0",
+                    Host: new IngestHostDescriptor(
+                        HostName: "gpu-search-node",
+                        InstanceId: "search-inst-01",
+                        Role: HostRole.HostAgent
+                    )
+                )
+            ),
+        };
+        seedReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var seedResp = await httpClient.SendAsync(seedReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, seedResp.StatusCode);
+
+        await Page.Keyboard.PressAsync("Control+k");
+        var searchDialog = Page.Locator("app-global-search-dialog");
+        await Expect(searchDialog).ToBeVisibleAsync();
+
+        await searchDialog.GetByTestId("global-search-input").FillAsync("gpu-search-node");
+        var hit = searchDialog
+            .GetByTestId("global-search-hit")
+            .Filter(new() { HasText = "gpu-search-node" })
+            .First;
+        await Expect(hit).ToBeVisibleAsync();
+        await hit.ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(new Regex(".*/hosts/.*"));
+        var detailPath = Page.Url;
+
+        await Page.SetViewportSizeAsync(360, 640);
+        foreach (var url in new[] { $"{ServerUrl}/hosts", detailPath, $"{ServerUrl}/live-tail" })
+        {
+            await Page.GotoAsync(url);
+            await Expect(Page.Locator("h1")).ToBeVisibleAsync();
+            await Expect(Page.GetByTestId("mobile-bottom-nav")).ToBeVisibleAsync();
+
+            var overflow = await Page.EvaluateAsync<bool>(
+                "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+            );
+            Assert.IsFalse(overflow, $"URL '{url}' overflowed horizontally at 360px width.");
+        }
+    }
+
+    private async Task<string> GetAccessTokenAsync()
+    {
+        var token = await Page.EvaluateAsync<string?>(
+            """
+            () => {
+                for (let i = 0; i < window.localStorage.length; i++) {
+                    const k = window.localStorage.key(i);
+                    if (k && k.endsWith('-token')) return window.localStorage.getItem(k);
+                }
+                return null;
+            }
+            """
+        );
+        Assert.IsFalse(
+            string.IsNullOrWhiteSpace(token),
+            "Expected auth JWT token in localStorage."
+        );
+        return token!;
+    }
+}

@@ -11,6 +11,7 @@ public sealed class LenserTelemetryQueue
     private readonly Channel<LenserLogPayload> _logs;
     private readonly Channel<LenserExceptionPayload> _exceptions;
     private readonly Channel<LenserWebVitalsPayload> _webVitals;
+    private readonly Channel<LenserMetricSamplePayload> _metrics;
 
     public LenserTelemetryQueue(IOptions<LenserOptions> options)
     {
@@ -20,6 +21,7 @@ public sealed class LenserTelemetryQueue
         _logs = CreateChannel<LenserLogPayload>(capacity);
         _exceptions = CreateChannel<LenserExceptionPayload>(capacity);
         _webVitals = CreateChannel<LenserWebVitalsPayload>(capacity);
+        _metrics = CreateChannel<LenserMetricSamplePayload>(capacity);
     }
 
     public bool HasPending =>
@@ -27,7 +29,8 @@ public sealed class LenserTelemetryQueue
         || _spans.Reader.Count > 0
         || _logs.Reader.Count > 0
         || _exceptions.Reader.Count > 0
-        || _webVitals.Reader.Count > 0;
+        || _webVitals.Reader.Count > 0
+        || _metrics.Reader.Count > 0;
 
     public void EnqueueRequest(LenserRequestPayload item) => _requests.Writer.TryWrite(item);
 
@@ -38,6 +41,8 @@ public sealed class LenserTelemetryQueue
     public void EnqueueException(LenserExceptionPayload item) => _exceptions.Writer.TryWrite(item);
 
     public void EnqueueWebVitals(LenserWebVitalsPayload item) => _webVitals.Writer.TryWrite(item);
+
+    public void EnqueueMetric(LenserMetricSamplePayload item) => _metrics.Writer.TryWrite(item);
 
     public LenserBatchPayload? DrainBatch(
         int maxPerKind,
@@ -50,6 +55,7 @@ public sealed class LenserTelemetryQueue
         var logs = Drain(_logs.Reader, maxPerKind);
         var exceptions = Drain(_exceptions.Reader, maxPerKind);
         var vitals = Drain(_webVitals.Reader, maxPerKind);
+        var metrics = Drain(_metrics.Reader, maxPerKind);
 
         if (
             reqs.Count == 0
@@ -57,6 +63,7 @@ public sealed class LenserTelemetryQueue
             && logs.Count == 0
             && exceptions.Count == 0
             && vitals.Count == 0
+            && metrics.Count == 0
         )
         {
             return null;
@@ -69,7 +76,8 @@ public sealed class LenserTelemetryQueue
             Spans: spans.Count > 0 ? spans : null,
             Logs: logs.Count > 0 ? logs : null,
             Exceptions: exceptions.Count > 0 ? exceptions : null,
-            WebVitals: vitals.Count > 0 ? vitals : null
+            WebVitals: vitals.Count > 0 ? vitals : null,
+            Metrics: metrics.Count > 0 ? metrics : null
         );
     }
 

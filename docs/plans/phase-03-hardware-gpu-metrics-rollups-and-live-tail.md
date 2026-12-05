@@ -1,7 +1,7 @@
 # Phase 03: Hardware & GPU Telemetry, Standalone `Lenser.Agent`, Rollups & Live Tail
 
 > **Branch:** `feature/phase-03-hardware-gpu-metrics-rollups-and-live-tail`
-> **Status:** `[~]` In Progress (`[ ]` Not Started | `[~]` In Progress | `[x]` Completed)
+> **Status:** `[x]` Completed (`[ ]` Not Started | `[~]` In Progress | `[x]` Completed)
 > **PRD Reference:** `docs/prd.md` — Sections 2, 3, 4.3, 4.5, 4.6, 5, 6 (Milestone 3)
 
 ---
@@ -17,8 +17,8 @@
 
 ## 2. Step-by-Step Execution Checklist
 
-- [ ] **Task 1: Cross-Platform Hardware, Container cgroup v2 & Multi-Vendor GPU Sampler + `Lenser.Agent`**
-- [ ] **Task 2: Backend Entities (`MetricSample`, `MetricRollup`), EF Migration, Rollups, Hosts API, Global Search, SignalR Hub & MCP**
-- [ ] **Task 3: Angular Overview Rollup Charts, Hosts & GPU Fleet UI, SignalR Live Tail & `Cmd/Ctrl+K` Global Search**
-- [ ] **Task 4: Unit, Integration, Angular & Playwright E2E Verification + Pack All 4 SDKs**
-- [ ] **Task 5: Local `main` Merge & Phase 04 Hand-Off**
+- [x] **Task 1: Cross-Platform Hardware, Container cgroup v2 & Multi-Vendor GPU Sampler + `Lenser.Agent`**
+- [x] **Task 2: Backend Entities (`MetricSample`, `MetricRollup`), EF Migration, Rollups, Hosts API, Global Search, SignalR Hub & MCP**
+- [x] **Task 3: Angular Overview Rollup Charts, Hosts & GPU Fleet UI, SignalR Live Tail & `Cmd/Ctrl+K` Global Search**
+- [x] **Task 4: Unit, Integration, Angular & Playwright E2E Verification + Pack All 4 SDKs**
+- [x] **Task 5: Local `main` Merge & Phase 04 Hand-Off**

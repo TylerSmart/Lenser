@@ -3,10 +3,12 @@ import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
 import {
+  GlobalSearchResultDto,
   InboundRequestDetailDto,
   InboundRequestSummaryDto,
   LogEntryDto,
   ObservabilityOverviewDto,
+  TelemetryTimeSeriesDto,
   TraceSummaryDto,
   TraceWaterfallDto,
 } from '../../models/observability.models';
@@ -90,6 +92,19 @@ export class TelemetryService {
     return this.http.get<TraceWaterfallDto>(
       apiUrl(`/telemetry/traces/${encodeURIComponent(traceId)}`),
     );
+  }
+
+  getTimeSeries(filters?: {
+    applicationId?: string | null;
+    windowMinutes?: number | null;
+  }): Observable<TelemetryTimeSeriesDto> {
+    const params = this.buildParams(filters ?? {});
+    return this.http.get<TelemetryTimeSeriesDto>(apiUrl('/telemetry/timeseries'), { params });
+  }
+
+  globalSearch(q: string, limit = 20): Observable<GlobalSearchResultDto> {
+    const params = this.buildParams({ q, limit });
+    return this.http.get<GlobalSearchResultDto>(apiUrl('/telemetry/search'), { params });
   }
 
   private buildParams(obj: object): HttpParams {

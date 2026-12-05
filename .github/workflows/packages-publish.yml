@@ -22,6 +22,7 @@ jobs:
         run: |
           dotnet pack Packages/dotnet/Lenser.Protocol/Lenser.Protocol.csproj -c Release -o ./artifacts/packages
           dotnet pack Packages/dotnet/Lenser.AspNetCore/Lenser.AspNetCore.csproj -c Release -o ./artifacts/packages
+          dotnet pack Packages/dotnet/Lenser.Agent/Lenser.Agent.csproj -c Release -o ./artifacts/packages
       - name: Push NuGet packages to GitHub Packages
         run: |
           dotnet nuget push "./artifacts/packages/*.nupkg" \

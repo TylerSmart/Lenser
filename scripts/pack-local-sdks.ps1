@@ -13,7 +13,8 @@ New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 Write-Host "Packing .NET SDKs ($Configuration) -> $outputDir" -ForegroundColor Cyan
 $dotnetProjects = @(
     (Join-Path $repoRoot 'Packages\dotnet\Lenser.Protocol\Lenser.Protocol.csproj'),
-    (Join-Path $repoRoot 'Packages\dotnet\Lenser.AspNetCore\Lenser.AspNetCore.csproj')
+    (Join-Path $repoRoot 'Packages\dotnet\Lenser.AspNetCore\Lenser.AspNetCore.csproj'),
+    (Join-Path $repoRoot 'Packages\dotnet\Lenser.Agent\Lenser.Agent.csproj')
 )
 
 foreach ($proj in $dotnetProjects) {

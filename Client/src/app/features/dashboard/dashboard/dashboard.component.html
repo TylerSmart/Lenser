@@ -50,6 +50,103 @@
       </mat-card>
     </section>
 
+    <mat-card class="timeseries-card" data-testid="overview-timeseries-card">
+      <div class="section-header">
+        <div>
+          <h2>Time-Series Rollups &amp; Core Web Vitals</h2>
+          <p class="subtitle">
+            Pre-aggregated 1m/1h throughput, P50/P95 latency, host saturation, and browser Core Web
+            Vitals.
+          </p>
+        </div>
+        <div class="vitals-badges">
+          <span class="pill env-pill" data-testid="vital-lcp">
+            LCP:
+            {{
+              webVitalsSummary().lcp !== null
+                ? (webVitalsSummary().lcp | number: '1.0-0') + ' ms'
+                : '—'
+            }}
+          </span>
+          <span class="pill env-pill" data-testid="vital-inp">
+            INP:
+            {{
+              webVitalsSummary().inp !== null
+                ? (webVitalsSummary().inp | number: '1.0-0') + ' ms'
+                : '—'
+            }}
+          </span>
+          <span class="pill env-pill" data-testid="vital-cls">
+            CLS:
+            {{ webVitalsSummary().cls !== null ? (webVitalsSummary().cls | number: '1.0-3') : '—' }}
+          </span>
+        </div>
+      </div>
+
+      @if (!timeSeries() || timeSeries()!.points.length === 0) {
+        <p class="empty-note">No metric rollup buckets recorded yet in the selected window.</p>
+      } @else {
+        <div class="charts-grid">
+          <div class="chart-box">
+            <span class="chart-title">HTTP Throughput &amp; 5xx</span>
+            <svg
+              viewBox="0 0 320 90"
+              class="rollup-svg"
+              role="img"
+              aria-label="HTTP throughput chart"
+            >
+              @for (bar of throughputBars(); track bar.x) {
+                <rect
+                  [attr.x]="bar.x"
+                  [attr.y]="bar.y"
+                  [attr.width]="bar.w"
+                  [attr.height]="bar.h"
+                  class="bar-ok"
+                >
+                  <title>{{ bar.title }}</title>
+                </rect>
+                @if (bar.errH > 0) {
+                  <rect
+                    [attr.x]="bar.x"
+                    [attr.y]="bar.errY"
+                    [attr.width]="bar.w"
+                    [attr.height]="bar.errH"
+                    class="bar-err"
+                  />
+                }
+              }
+            </svg>
+          </div>
+
+          <div class="chart-box">
+            <span class="chart-title">Latency (P95 solid / P50 muted)</span>
+            <svg
+              viewBox="0 0 320 90"
+              class="rollup-svg"
+              role="img"
+              aria-label="Latency percentiles chart"
+            >
+              <polyline [attr.points]="p50Polyline()" class="line-secondary"></polyline>
+              <polyline [attr.points]="p95Polyline()" class="line-primary"></polyline>
+            </svg>
+          </div>
+
+          <div class="chart-box">
+            <span class="chart-title">Host CPU &amp; RAM %</span>
+            <svg
+              viewBox="0 0 320 90"
+              class="rollup-svg"
+              role="img"
+              aria-label="Host CPU and RAM chart"
+            >
+              <polyline [attr.points]="ramPolyline()" class="line-secondary"></polyline>
+              <polyline [attr.points]="cpuPolyline()" class="line-primary"></polyline>
+            </svg>
+          </div>
+        </div>
+      }
+    </mat-card>
+
     <section class="section-block" aria-label="Monitored Applications">
       <div class="section-header">
         <h2>Monitored Applications</h2>
