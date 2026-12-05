@@ -1,75 +1,65 @@
-# FullStackTemplate (.NET 10 + Angular 22)
+# Lenser (.NET 10 + Angular 22)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Publish Docker](https://github.com/TylerSmart/FullStackTemplate/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/TylerSmart/FullStackTemplate/actions/workflows/docker-publish.yml)
+[![Publish Docker](https://github.com/TylerSmart/Lenser/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/TylerSmart/Lenser/actions/workflows/docker-publish.yml)
 
-**FullStackTemplate** is a production-ready, self-hostable full-stack starter template built with **ASP.NET Core 10**, **Entity Framework Core (SQL Server)**, and **Angular 22 (Material 3)**. It provides persistent authentication (local JWT + external OIDC/SSO with JWKS validation), account settings, Personal Access Tokens & an embedded MCP server, database-persisted Material 3 theming, installable PWA support, automatic database migrations, entity auditing, multi-arch Docker packaging, and NAS/homelab deployment guides out of the box.
+**Lenser** is a self-hosted **Application Insights & Sentry-style observability platform** built with **ASP.NET Core 10**, **Entity Framework Core 10 (SQL Server)**, and **Angular 22 (Material 3)**, paired with zero-touch telemetry SDKs for **.NET** (`TylerSmart.Lenser.AspNetCore`), **Angular** (`@tylersmart/lenser-angular`), and a standalone **Host/GPU Metrics Agent** (`Lenser.Agent`).
 
-> [!IMPORTANT]
-> **Starting a new project from this template (or syncing an existing fork)?**
-> Follow the **[Template Usage & Project Rename Guide](docs/template-usage.md)** and **[Upstream Template Sync Guide](docs/template-sync.md)** — generic `App.*` project folders/namespaces stay intact while branding lives in `Client/src/app/app.branding.ts`, `API/appsettings*.json`, and `docker-compose.yml` so upstream template improvements merge cleanly via `.\scripts\merge-template.ps1`.
+See the **[Product Requirements Document (PRD)](docs/prd.md)** for the full architecture, domain model, SDK design, security radar, and 4-milestone roadmap.
 
 ---
 
-## What's Included ("The Bones")
+## Core Capabilities
 
-- **Authentication, Resilience & Single Sign-On (SSO / OIDC)**:
-  - Local email/password registration & login with PBKDF2-SHA256 password hashing and persistent JWT sessions resilient across API restarts.
-  - External OIDC / OAuth 2.0 support (Google, Authentik, Keycloak, Microsoft Entra ID) with JWKS/discovery cryptographic token validation via `DualBearerAuthenticationHandler`.
-  - Self-service **Account Settings Dialog** for updating username, email, and password (including setting a password on external-only accounts).
-- **Personal Access Tokens & Embedded MCP Server (`/api/mcp`)**:
-  - Manage SHA-256 hashed `pat_...` tokens from Account Settings with expiration and revocation controls.
-  - Stateless Streamable HTTP Model Context Protocol server (`ModelContextProtocol.AspNetCore`) authenticated via `PersonalAccessTokenAuthenticationHandler`.
-- **Installable Progressive Web App (PWA)**:
-  - Angular Service Worker (`@angular/service-worker`), `site.webmanifest`, `SpaHosting` no-cache headers for SW control files, and a cross-platform install prompt dialog.
-- **Clean Architecture & EF Core Data Layer**:
-  - Generic `App.*` layout (`API/`, `Client/`, `Core/`, `Data/`, `Infrastructure/`, `Tests/`, `App.slnx`).
-  - Automatic startup database creation & schema migration (`db.Database.Migrate()`).
-  - Automatic `CreatedAt`/`CreatedBy`/`ModifiedAt`/`ModifiedBy` auditing via `IAuditable` and `AuditSaveChangesInterceptor`.
-- **Database-Synced Material 3 Theming**:
-  - Light, Dark, and System theme modes with a live **Theme Customizer Dialog** supporting custom primary/secondary/tertiary color palettes and typography persisted to `User.ThemeSettings` and `localStorage`.
-- **Sample End-to-End CRUD Vertical Slice (`TodoItem`)**:
-  - Reference implementation spanning Entity, EF Core Configuration, Core Service Interface, Data Service with ownership checks, REST Controller (`TodosController`), MCP Tools (`TodoMcpTools`), OpenAPI/Scalar docs, Angular Shell & Dashboard UI, and Unit/Integration/Playwright E2E tests.
-- **Unified Single-Container Deployment**:
-  - Multi-stage, native-platform cross-compiling `Dockerfile` (`$BUILDPLATFORM` + `ARG TARGETARCH`) publishing multi-arch (`linux/amd64`, `linux/arm64`) images to GitHub Container Registry (GHCR).
-- **Developer Experience, AI Workflows & Quality Gates**:
-  - Pre-commit hooks via Husky + `lint-staged` running ESLint, Prettier, and CSharpier automatically.
-  - Standardized AI agent rules (`.agents/rules/`) and two-phase planning/execution skills (`plan-phase` & `execute-phase`).
-  - Local SQL Server Docker container orchestration (`scripts/ensure-local-infra.ps1`).
+- **Zero-Refactor `.NET` & `Angular` Instrumentation**:
+  - Install `TylerSmart.Lenser.AspNetCore` and call `builder.AddLenser();` once—automatically captures structured logs (`Serilog` sink + `ILoggerProvider`), unhandled exceptions, inbound HTTP requests (IP, route, redacted headers & smart safe bodies), outbound `HttpClient` calls, and EF Core SQL query timings.
+  - Install `@tylersmart/lenser-angular` and add `provideLenser()` + `lenserInterceptor`—captures unhandled browser/Angular errors, console warnings/errors, router navigations, Core Web Vitals, breadcrumbs, and propagates W3C `traceparent` headers.
+  - **Hybrid Ingestion Relay**: Paired Angular SPAs automatically relay through `/api/_lenser/ingest` on their own `.NET` API (zero CORS, ad-blocker proof, single connection string), with direct-to-Lenser mode also supported for standalone SPAs.
+- **Full End-to-End W3C Trace Waterfall & Sentry-Style Issue Triage**:
+  - Correlate browser HTTP calls $\rightarrow$ `.NET` inbound requests $\rightarrow$ logs, exceptions, outbound HTTP spans, and SQL queries under one W3C `TraceId`.
+  - Fingerprint and deduplicate exceptions into `Open` / `Resolved` / `Ignored` issues with automatic regression detection and Angular Source Map (`.js.map`) unminification.
+- **Process, Container, Host & GPU Performance (`Lenser.AspNetCore` + `Lenser.Agent`)**:
+  - Track CPU, RAM, .NET GC/ThreadPool, Disk, and GPU utilization/VRAM/temperature/power inside instrumented `.NET` APIs and on non-.NET hosts (dedicated GPU/Ollama servers, TrueNAS hosts).
+- **Passive Security Radar, Default Alarms & Embedded MCP Server (`/api/mcp`)**:
+  - Pre-seeded default alarm rules for exploit/scanner probes (`.env`, `wp-admin`, traversal, SQLi/XSS), `401`/`403` brute-force bursts, `5xx` spikes, new/regressed exceptions, high P95 latency, resource saturation, and missing heartbeats (**strictly passive observation & alerting—never blocks app traffic**).
+  - Outbound notifications via **ntfy**, **Slack Webhooks**, **Pushover**, and **SMTP Email**, plus SignalR **Live Tail** and an embedded `/api/mcp` server for AI debugging workflows.
 
 ---
 
-## Tech Stack
+## Monorepo Layout
 
-| Layer | Technology |
-|---|---|
-| **Frontend** | [Angular 22](https://angular.dev/), TypeScript, Angular Material 3, Signals, PWA Service Worker |
-| **Backend** | [ASP.NET Core 10](https://dotnet.microsoft.com/), [Scalar](https://scalar.com/) OpenAPI, MCP Server, Serilog |
-| **Data & ORM** | [Microsoft SQL Server 2022](https://www.microsoft.com/sql-server), Entity Framework Core 10 |
-| **Testing** | MSTest v4 (`Microsoft.Testing.Platform`) + `WebApplicationFactory`, Vitest, Playwright E2E with failure artifact bundles |
-| **Packaging** | Docker, Docker Compose, Multi-Arch Container Images via GitHub Actions |
+| Path | Responsibility |
+| :--- | :--- |
+| [`docs/prd.md`](docs/prd.md) | **Source of Truth** for product requirements, domain model, and phased roadmap. |
+| `Core/` (`App.Core`) | Domain interfaces, immutable `record` DTOs/Requests, and `DomainExceptions`. |
+| `Data/` (`App.Data`) | `AppDbContext`, EF entities (`Entities/`), fluent configs (`Configurations/`), migrations, and data services. |
+| `Infrastructure/` (`App.Infrastructure`) | Auth tokens, OIDC, notification dispatchers, host/GPU metrics, and external integrations. |
+| `API/` (`App.API`) | Thin HTTP controllers, SignalR hubs, `/api/mcp` server, and SPA static hosting. |
+| `Client/` (`App.Client`) | Angular 22 Material 3 dashboard SPA (`src/app/app.branding.ts`, `core/`, `features/`). |
+| `Packages/` | Publishable client SDKs & host agent (`Packages/dotnet/Lenser.Protocol`, `Packages/dotnet/Lenser.AspNetCore`, `Packages/dotnet/Lenser.Agent`, `Packages/angular/lenser-angular`). |
+| `Tests/` | `Tests/Core.UnitTests`, `Tests/Infrastructure.UnitTests`, `Tests/API.IntegrationTests`, `Tests/Client.E2ETests`. |
 
 ---
 
 ## Quick Start (Docker)
 
-You can launch the full stack in seconds using Docker Compose:
+Launch the full Lenser server and SQL Server database using Docker Compose:
 
 ```yaml
-name: full-stack-template-prod
+name: lenser-prod
 
 services:
   api:
-    image: ghcr.io/tylersmart/fullstacktemplate:latest
-    container_name: full-stack-template-api
+    image: ghcr.io/tylersmart/lenser:latest
+    container_name: lenser-api
     restart: unless-stopped
     ports:
-      # Randomized host port (62949 -> 8080) to avoid port collisions across multiple apps on your NAS/server.
-      - "62949:8080"
+      # Randomized host port (58417 -> 8080) to avoid port collisions across multiple apps on your NAS/server.
+      - "58417:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: 8080
-      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=FullStackTemplate;User Id=sa;Password=YourStrongPassword123!_MustIncludeCaps;TrustServerCertificate=True;"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=Lenser;User Id=sa;Password=YourStrongPassword123!_MustIncludeCaps;TrustServerCertificate=True;"
       Authentication__Jwt__Secret: "ReplaceWithAStrongSecretKeyAtLeast32CharactersLong!"
     depends_on:
       sqlserver:
@@ -77,7 +67,7 @@ services:
 
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: full-stack-template-sqlserver
+    container_name: lenser-sqlserver
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
@@ -100,22 +90,22 @@ volumes:
   sqlserver_data:
 ```
 
-Run `docker compose up -d` and open `http://localhost:62949` in your web browser.
+Run `docker compose up -d` and open `http://localhost:58417` in your web browser.
 
 ---
 
 ## Documentation
 
-- 🧩 **[Template Usage & Project Setup Guide](docs/template-usage.md)** — How to start a new project from this template while keeping `App.*` compatibility for future template syncs.
-- 🔄 **[Upstream Template Sync Guide](docs/template-sync.md)** — How to merge upstream `FullStackTemplate` updates cleanly into downstream forks using `scripts/merge-template.ps1`.
+- 📘 **[Product Requirements Document (PRD)](docs/prd.md)** — Full Lenser architecture, SDK specifications, alarm rules, and roadmap.
 - 🐳 **[Production Docker Deployment Guide](docs/deployment/docker-deployment.md)** — Step-by-step production deployment with reverse proxies, backups, and environment configuration.
 - 🚀 **[TrueNAS Scale Deployment Guide](docs/deployment/truenas-scale.md)** — Native Docker Compose setup for TrueNAS Scale and ZFS datasets.
 - 🔐 **[OIDC & SSO Authentication Guide](docs/deployment/oidc-authentication.md)** — Configure Single Sign-On with Google OAuth 2.0, Authentik, Keycloak, or Microsoft Entra ID.
 - 🎭 **[Playwright E2E Testing & Debugging Guide](docs/e2e-testing-and-debugging.md)** — Running, visually debugging, and inspecting failure artifacts for Playwright tests.
 - 🛠️ **[Contributing & Development Guide](docs/contributing.md)** — Workstation setup, EF Core migrations, code formatting, and test execution.
+- 🔄 **[Upstream Template Sync Guide](docs/template-sync.md)** — How to merge upstream `FullStackTemplate` updates cleanly using `scripts/merge-template.ps1`.
 
 ---
 
 ## License
 
-This template is free and open-source software licensed under the **[MIT License](LICENSE)**.
+This project is free and open-source software licensed under the **[MIT License](LICENSE)**.

@@ -56,6 +56,6 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
         await Page.Locator("button.user-profile-btn").ClickAsync();
         await Page.Locator("button[role='menuitem']", new() { HasText = "Log Out" }).ClickAsync();
         await Expect(Page).ToHaveURLAsync(new Regex(".*/login.*"));
-        await Expect(Page.Locator("h1")).ToContainTextAsync("Welcome to FullStackTemplate");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Welcome to Lenser");
     }
 }

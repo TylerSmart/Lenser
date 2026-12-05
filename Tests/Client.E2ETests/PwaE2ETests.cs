@@ -21,7 +21,7 @@ public sealed class PwaE2ETests : E2ETestBase
                 .GetAttributeAsync("content")
         );
         Assert.AreEqual(
-            "FullStackTemplate",
+            "Lenser",
             await Page.Locator("meta[name='apple-mobile-web-app-title']")
                 .GetAttributeAsync("content")
         );
@@ -37,7 +37,7 @@ public sealed class PwaE2ETests : E2ETestBase
         using var manifestDoc = JsonDocument.Parse(await manifestResponse.TextAsync());
         var root = manifestDoc.RootElement;
         Assert.AreEqual("/", root.GetProperty("id").GetString());
-        Assert.AreEqual("FullStackTemplate", root.GetProperty("name").GetString());
+        Assert.AreEqual("Lenser", root.GetProperty("name").GetString());
         Assert.AreEqual("standalone", root.GetProperty("display").GetString());
 
         var icons = root.GetProperty("icons").EnumerateArray().ToList();

@@ -32,7 +32,7 @@ public sealed class OpenApiIntegrationTests
 
         var content = await response.Content.ReadAsStringAsync();
         Assert.IsFalse(string.IsNullOrWhiteSpace(content));
-        StringAssert.Contains(content, "FullStackTemplate");
+        StringAssert.Contains(content, "Lenser");
         StringAssert.Contains(content, "/todos");
         StringAssert.Contains(content, "/auth");
         StringAssert.Contains(content, "/account");

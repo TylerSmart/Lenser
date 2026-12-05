@@ -5,9 +5,10 @@
  * keep all frontend brand names, icons, and localStorage prefixes in this file so shared
  * components and services merge cleanly without conflicts.
  */
-export const APP_NAME = 'FullStackTemplate';
-export const APP_STORAGE_PREFIX = 'full-stack-template';
-export const APP_BRAND_ICON = 'checklist';
+export const APP_NAME = 'Lenser';
+export const APP_STORAGE_PREFIX = 'lenser';
+export const APP_BRAND_ICON = 'troubleshoot';
 export const APP_BRAND_MARK_SRC: string | null = null;
 export const APP_BRAND_MARK_LIGHT_SRC: string | null = null;
-export const APP_LOGIN_SUBTITLE = 'Sign in to manage your workspace and tasks';
+export const APP_LOGIN_SUBTITLE =
+  'Sign in to inspect logs, traces, exceptions, host metrics, and security alarms';
