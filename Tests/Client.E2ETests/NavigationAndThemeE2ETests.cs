@@ -132,6 +132,31 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
                 activeBox.Y + activeBox.Height,
                 $"Active nav highlight clipped on bottom at {width}px."
             );
+
+            var rangeTriggerMetricsJson = await Page.EvaluateAsync<string>(
+                @"() => {
+                    const line = document.querySelector('#shell-range-select .mat-mdc-select-min-line');
+                    if (!line) return JSON.stringify({ missing: true });
+                    return JSON.stringify({
+                        missing: false,
+                        text: (line.textContent || '').trim(),
+                        scrollWidth: Math.ceil(line.scrollWidth),
+                        clientWidth: Math.floor(line.clientWidth)
+                    });
+                }"
+            );
+            using var rangeDoc = JsonDocument.Parse(rangeTriggerMetricsJson);
+            var rangeMetrics = rangeDoc.RootElement;
+            Assert.IsFalse(
+                rangeMetrics.GetProperty("missing").GetBoolean(),
+                "Expected #shell-range-select value text element."
+            );
+            Assert.AreEqual("Last 24h", rangeMetrics.GetProperty("text").GetString());
+            Assert.IsLessThanOrEqualTo(
+                rangeMetrics.GetProperty("clientWidth").GetInt32() + 1,
+                rangeMetrics.GetProperty("scrollWidth").GetInt32(),
+                $"#shell-range-select truncated value at {width}px."
+            );
         }
 
         foreach (var mobileWidth in new[] { 768, 360 })
@@ -145,6 +170,28 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
             Assert.IsFalse(
                 docOverflow,
                 $"Mobile shell overflowed horizontally at {mobileWidth}px."
+            );
+
+            var mobileRangeMetricsJson = await Page.EvaluateAsync<string>(
+                @"() => {
+                    const line = document.querySelector('#shell-range-select .mat-mdc-select-min-line');
+                    if (!line) return JSON.stringify({ missing: true });
+                    return JSON.stringify({
+                        missing: false,
+                        text: (line.textContent || '').trim(),
+                        scrollWidth: Math.ceil(line.scrollWidth),
+                        clientWidth: Math.floor(line.clientWidth)
+                    });
+                }"
+            );
+            using var mobileRangeDoc = JsonDocument.Parse(mobileRangeMetricsJson);
+            var mobileRangeMetrics = mobileRangeDoc.RootElement;
+            Assert.IsFalse(mobileRangeMetrics.GetProperty("missing").GetBoolean());
+            Assert.AreEqual("Last 24h", mobileRangeMetrics.GetProperty("text").GetString());
+            Assert.IsLessThanOrEqualTo(
+                mobileRangeMetrics.GetProperty("clientWidth").GetInt32() + 1,
+                mobileRangeMetrics.GetProperty("scrollWidth").GetInt32(),
+                $"#shell-range-select truncated value at mobile {mobileWidth}px."
             );
         }
     }

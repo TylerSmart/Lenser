@@ -149,6 +149,11 @@ app-searchable-select,
   max-width: 100%;
 }
 
+.context-bar .context-field .mat-mdc-form-field-infix {
+  width: auto;
+  min-width: 6rem;
+}
+
 .mat-mdc-checkbox .mdc-label,
 .mat-mdc-radio-button .mdc-label,
 .mat-mdc-slide-toggle .mdc-label {
