@@ -77,7 +77,9 @@ public sealed class LenserBatchShipperService(
             LogicalCores: Environment.ProcessorCount,
             TotalMemoryMb: _cachedTotalMemoryMb,
             GpuSummaryJson: _cachedGpuSummaryJson,
-            SdkVersion: opts.AppVersion ?? "0.1.0"
+            SdkVersion: opts.AppVersion
+                ?? typeof(LenserBatchShipperService).Assembly.GetName().Version?.ToString(3)
+                ?? "1.0.0"
         );
 
         var batch = queue.DrainBatch(Math.Max(1, opts.BatchSize), opts.AppVersion, host);

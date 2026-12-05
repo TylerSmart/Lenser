@@ -41,6 +41,16 @@ See the **[Product Requirements Document (PRD)](docs/prd.md)** for the full arch
 
 ---
 
+## Published SDKs & Agent Packages (`1.0.0`)
+
+Tagging a `v*.*.*` release (see the **[Versioning & Release Guide](docs/releasing.md)**) publishes both the Lenser server container (`ghcr.io/tylersmart/lenser`) and all companion SDK/agent packages to GitHub Packages / GHCR:
+
+- **NuGet (`.NET 10`)**: `TylerSmart.Lenser.Protocol`, `TylerSmart.Lenser.AspNetCore`, `TylerSmart.Lenser.Agent` (`https://nuget.pkg.github.com/tylersmart/index.json`)
+- **npm (`Angular 22+`)**: `@tylersmart/lenser-angular` (`https://npm.pkg.github.com`)
+- **Container Image (`Host/GPU Agent`)**: `ghcr.io/tylersmart/lenser-agent:latest` (plus `1.0.0`, `1.0`, `1` on stable releases)
+
+---
+
 ## Quick Start (Docker)
 
 Launch the full Lenser server and SQL Server database using Docker Compose:

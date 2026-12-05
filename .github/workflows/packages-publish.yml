@@ -3,8 +3,12 @@ name: Publish SDK Packages
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - "v*.*.*"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   publish-dotnet-sdks:
@@ -14,19 +18,37 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: "10.0.x"
+
       - name: Pack .NET SDKs
         run: |
-          dotnet pack Packages/dotnet/Lenser.Protocol/Lenser.Protocol.csproj -c Release -o ./artifacts/packages
-          dotnet pack Packages/dotnet/Lenser.AspNetCore/Lenser.AspNetCore.csproj -c Release -o ./artifacts/packages
-          dotnet pack Packages/dotnet/Lenser.Agent/Lenser.Agent.csproj -c Release -o ./artifacts/packages
+          VERSION_ARGS=()
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            PACKAGE_VERSION="${GITHUB_REF_NAME#v}"
+            VERSION_ARGS+=("-p:Version=${PACKAGE_VERSION}")
+          fi
+
+          dotnet pack Packages/dotnet/Lenser.Protocol/Lenser.Protocol.csproj -c Release -o ./artifacts/packages "${VERSION_ARGS[@]}"
+          dotnet pack Packages/dotnet/Lenser.AspNetCore/Lenser.AspNetCore.csproj -c Release -o ./artifacts/packages "${VERSION_ARGS[@]}"
+          dotnet pack Packages/dotnet/Lenser.Agent/Lenser.Agent.csproj -c Release -o ./artifacts/packages "${VERSION_ARGS[@]}"
+
       - name: Push NuGet packages to GitHub Packages
         run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          dotnet nuget add source "https://nuget.pkg.github.com/${OWNER_LOWER}/index.json" \
+            --name github \
+            --username "${{ github.actor }}" \
+            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text
+
           dotnet nuget push "./artifacts/packages/*.nupkg" \
-            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --source github \
             --api-key "${{ secrets.GITHUB_TOKEN }}" \
             --skip-duplicate
 
@@ -36,23 +58,41 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
-          registry-url: 'https://npm.pkg.github.com'
-          scope: '@tylersmart'
+          node-version-file: ".nvmrc"
+          registry-url: "https://npm.pkg.github.com"
+          scope: "@tylersmart"
+
+      - name: Sync package version from release tag
+        if: github.ref_type == 'tag'
+        working-directory: Packages/angular/lenser-angular
+        run: |
+          PACKAGE_VERSION="${GITHUB_REF_NAME#v}"
+          npm version "${PACKAGE_VERSION}" --no-git-tag-version --allow-same-version
+
       - name: Install dependencies and build SDK
         working-directory: Client
         run: |
           npm ci --ignore-scripts
           npm run build:sdk
+
       - name: Publish npm package
         working-directory: Packages/angular/lenser-angular/dist
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm publish --access public
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if npm view "@tylersmart/lenser-angular@${PKG_VERSION}" version --registry https://npm.pkg.github.com >/dev/null 2>&1; then
+            echo "@tylersmart/lenser-angular@${PKG_VERSION} is already published to GitHub Packages; skipping."
+            exit 0
+          fi
+          npm publish --access public
 
   publish-agent-docker:
     name: Publish Lenser.Agent Docker Image to GHCR
@@ -61,24 +101,36 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/lenser-agent
+          flavor: |
+            latest=auto
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
             type=sha,format=short
+
       - name: Build and push Lenser.Agent image
         uses: docker/build-push-action@v7
         with:
@@ -88,3 +140,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

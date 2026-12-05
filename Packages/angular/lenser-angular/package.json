@@ -1,6 +1,6 @@
 {
   "name": "@tylersmart/lenser-angular",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Zero-touch Angular 22+ observability SDK for Lenser with W3C distributed tracing, error/console capture, breadcrumbs, and Core Web Vitals.",
   "license": "MIT",
   "repository": {

@@ -39,7 +39,7 @@ export const appConfig: ApplicationConfig = {
       routes,
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' }),
     ),
-    provideLenser({ appVersion: '0.1.0' }),
+    provideLenser({ appVersion: '1.0.0' }),
     provideHttpClient(withInterceptors([lenserInterceptor, authInterceptor])),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),

@@ -13,4 +13,6 @@ RUN dotnet publish -c Release -a $TARGETARCH --no-restore -o /app/publish
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
 ENTRYPOINT ["dotnet", "Lenser.Agent.dll"]

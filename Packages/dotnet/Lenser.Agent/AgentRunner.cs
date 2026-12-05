@@ -9,6 +9,41 @@ public static class AgentRunner
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    public static string ResolveAgentVersion()
+    {
+        var envVersion = Environment.GetEnvironmentVariable("APP_VERSION")?.Trim();
+        if (!string.IsNullOrWhiteSpace(envVersion) && !IsHexSha(envVersion))
+        {
+            var normalized = envVersion.TrimStart('v', 'V');
+            if (!string.IsNullOrWhiteSpace(normalized))
+            {
+                return normalized;
+            }
+        }
+
+        return typeof(AgentRunner).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+    }
+
+    private static bool IsHexSha(string value)
+    {
+        if (value.Length < 7)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            var isHex =
+                (ch is >= '0' and <= '9') || (ch is >= 'a' and <= 'f') || (ch is >= 'A' and <= 'F');
+            if (!isHex)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public static async Task<bool> RunOnceAsync(
         AgentOptions options,
         HttpClient httpClient,
@@ -27,6 +62,7 @@ public static class AgentRunner
             );
         }
 
+        var agentVersion = ResolveAgentVersion();
         var result = await sampler.SampleAsync(includeDotNetRuntime: false, cancellationToken);
         var host = new LenserHostPayload(
             HostName: options.HostName,
@@ -38,11 +74,11 @@ public static class AgentRunner
             LogicalCores: Environment.ProcessorCount,
             TotalMemoryMb: result.TotalMemoryMb,
             GpuSummaryJson: result.GpuSummaryJson,
-            SdkVersion: "lenser-agent/0.1.0"
+            SdkVersion: $"lenser-agent/{agentVersion}"
         );
 
         var batch = new LenserBatchPayload(
-            AppVersion: "0.1.0",
+            AppVersion: agentVersion,
             Host: host,
             Metrics: [result.Sample]
         );
