@@ -509,6 +509,15 @@ export interface GlobalSearchResultDto {
   readonly hits: readonly GlobalSearchHitDto[];
 }
 
+export interface LiveHostMetricUpdateDto {
+  readonly summary: HostNodeSummaryDto;
+  readonly point: HostMetricPointDto;
+  readonly gen0Collections: number | null;
+  readonly gen1Collections: number | null;
+  readonly gen2Collections: number | null;
+  readonly gpus: readonly GpuDeviceDto[];
+}
+
 export interface LiveTelemetryEventDto {
   readonly id: string;
   readonly kind: number | string;
@@ -523,6 +532,7 @@ export interface LiveTelemetryEventDto {
   readonly hostNodeId: string | null;
   readonly incidentId: string | null;
   readonly logLevel: number | string | null;
+  readonly hostMetric?: LiveHostMetricUpdateDto | null;
 }
 
 export function formatHostRoleLabel(value: number | string): string {

@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -10,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { HostNodeSummaryDto, formatHostRoleLabel } from '../../../core/models/observability.models';
 import { HostService } from '../../../core/services/host/host.service';
+import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 
 @Component({
@@ -30,6 +32,7 @@ import { ObservabilityContextService } from '../../../core/services/observabilit
 export class HostsPageComponent {
   private readonly hostService = inject(HostService);
   private readonly contextService = inject(ObservabilityContextService);
+  protected readonly liveTailService = inject(LiveTailService);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatRole = formatHostRoleLabel;
@@ -56,12 +59,48 @@ export class HostsPageComponent {
       : 'https://lenser.local';
 
   constructor() {
+    void this.liveTailService.connect();
+
+    this.liveTailService.hostMetric$.pipe(takeUntilDestroyed()).subscribe((update) => {
+      const summary = update.summary;
+      const appId = this.contextService.selectedApplicationId();
+      const role = this.roleFilter();
+      const online = this.onlineOnly();
+      const matchesFilters =
+        (!appId || summary.applicationId === appId) &&
+        (role === null || this.matchesRole(summary.role, role)) &&
+        (!online || summary.isOnline);
+
+      this.hosts.update((curr) => {
+        const idx = curr.findIndex((h) => h.id === summary.id);
+        if (idx >= 0) {
+          if (!matchesFilters) {
+            return curr.filter((h) => h.id !== summary.id);
+          }
+          const copy = [...curr];
+          copy[idx] = summary;
+          return copy;
+        }
+        if (matchesFilters && !this.isLoading()) {
+          return [summary, ...curr];
+        }
+        return curr;
+      });
+    });
+
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       const role = this.roleFilter();
       const online = this.onlineOnly();
       this.loadHosts(appId, role, online);
     });
+  }
+
+  private matchesRole(roleValue: number | string, expectedRole: number): boolean {
+    if (typeof roleValue === 'number') {
+      return roleValue === expectedRole;
+    }
+    return expectedRole === 0 ? roleValue === 'DotNetApi' : roleValue === 'HostAgent';
   }
 
   loadHosts(

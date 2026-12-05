@@ -71,6 +71,8 @@
   align-items: center;
   gap: 0.45rem;
   flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .env-pill,
@@ -98,6 +100,21 @@
 .health-pill {
   background: var(--app-success-container);
   color: var(--app-on-success-container);
+
+  &.warn-health {
+    background: var(--app-warning-container);
+    color: var(--app-on-warning-container);
+  }
+
+  &.err-health {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &.offline-health {
+    background: var(--mat-sys-surface-container-highest);
+    color: var(--mat-sys-on-surface-variant);
+  }
 }
 
 .revoked-pill {

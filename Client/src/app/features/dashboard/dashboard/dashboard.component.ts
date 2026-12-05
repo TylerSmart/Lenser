@@ -18,6 +18,10 @@ import {
 } from '../../../core/models/observability.models';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { TelemetryService } from '../../../core/services/telemetry/telemetry.service';
+import {
+  TelemetryChartComponent,
+  TelemetryChartDataset,
+} from '../../../shared/components/telemetry-chart/telemetry-chart.component';
 import { ApplicationDialogComponent } from '../../applications/application-dialog/application-dialog.component';
 
 @Component({
@@ -29,6 +33,7 @@ import { ApplicationDialogComponent } from '../../applications/application-dialo
     MatCardModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    TelemetryChartComponent,
   ],
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
@@ -48,39 +53,106 @@ export class DashboardComponent {
   protected readonly timeSeries = signal<TelemetryTimeSeriesDto | null>(null);
   protected readonly isLoading = signal(true);
 
-  protected readonly throughputBars = computed(() => {
-    const pts = this.timeSeries()?.points ?? [];
-    if (pts.length === 0) return [];
-    const maxReqs = Math.max(1, ...pts.map((p) => p.requestCount));
-    const width = 320;
-    const step = width / pts.length;
-    return pts.map((p, idx) => {
-      const h = Math.max(2, (p.requestCount / maxReqs) * 76);
-      const errH = p.http5xxCount > 0 ? Math.max(2, (p.http5xxCount / maxReqs) * 76) : 0;
-      return {
-        x: idx * step + 1,
-        w: Math.max(2, step - 2),
-        y: 84 - h,
-        h,
-        errY: 84 - errH,
-        errH,
-        title: `${new Date(p.bucketStart).toLocaleTimeString()}: ${p.requestCount} reqs, ${p.http5xxCount} 5xx`,
-      };
+  protected readonly chartLabels = computed(() => {
+    const series = this.timeSeries();
+    const pts = series?.points ?? [];
+    const showDate = (series?.windowMinutes ?? 60) > 1440;
+    return pts.map((p) => {
+      const dt = new Date(p.bucketStart);
+      if (showDate) {
+        return dt.toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      }
+      return dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
     });
   });
 
-  protected readonly p95Polyline = computed(() =>
-    this.buildPolyline((p) => p.p95DurationMs, 320, 84),
-  );
-  protected readonly p50Polyline = computed(() =>
-    this.buildPolyline((p) => p.p50DurationMs, 320, 84),
-  );
-  protected readonly cpuPolyline = computed(() =>
-    this.buildPolyline((p) => p.avgCpuPercent, 320, 84, 100),
-  );
-  protected readonly ramPolyline = computed(() =>
-    this.buildPolyline((p) => p.avgRamPercent, 320, 84, 100),
-  );
+  protected readonly throughputDatasets = computed<readonly TelemetryChartDataset[]>(() => {
+    const pts = this.timeSeries()?.points ?? [];
+    return [
+      {
+        label: 'Requests',
+        data: pts.map((p) => p.requestCount),
+        colorRole: 'primary',
+        unit: ' reqs',
+      },
+      {
+        label: '4xx',
+        data: pts.map((p) => p.http4xxCount),
+        colorRole: 'warning',
+        unit: ' 4xx',
+      },
+      {
+        label: '5xx',
+        data: pts.map((p) => p.http5xxCount),
+        colorRole: 'error',
+        unit: ' 5xx',
+      },
+    ];
+  });
+
+  protected readonly latencyDatasets = computed<readonly TelemetryChartDataset[]>(() => {
+    const pts = this.timeSeries()?.points ?? [];
+    return [
+      {
+        label: 'P95',
+        data: pts.map((p) => p.p95DurationMs),
+        colorRole: 'primary',
+        fill: true,
+        unit: ' ms',
+      },
+      {
+        label: 'P50',
+        data: pts.map((p) => p.p50DurationMs),
+        colorRole: 'tertiary',
+        dashed: true,
+        unit: ' ms',
+      },
+    ];
+  });
+
+  protected readonly cpuRamDatasets = computed<readonly TelemetryChartDataset[]>(() => {
+    const pts = this.timeSeries()?.points ?? [];
+    return [
+      {
+        label: 'CPU %',
+        data: pts.map((p) => p.avgCpuPercent),
+        colorRole: 'primary',
+        fill: true,
+        unit: '%',
+      },
+      {
+        label: 'RAM %',
+        data: pts.map((p) => p.avgRamPercent),
+        colorRole: 'tertiary',
+        dashed: true,
+        unit: '%',
+      },
+    ];
+  });
+
+  protected readonly vitalsDatasets = computed<readonly TelemetryChartDataset[]>(() => {
+    const pts = this.timeSeries()?.points ?? [];
+    return [
+      {
+        label: 'LCP',
+        data: pts.map((p) => p.avgLcpMs),
+        colorRole: 'primary',
+        unit: ' ms',
+      },
+      {
+        label: 'INP',
+        data: pts.map((p) => p.avgInpMs),
+        colorRole: 'warning',
+        dashed: true,
+        unit: ' ms',
+      },
+    ];
+  });
 
   protected readonly webVitalsSummary = computed(() => {
     const pts = this.timeSeries()?.points ?? [];
@@ -142,28 +214,5 @@ export class DashboardComponent {
         this.snackBar.open(`Registered ${created.name}.`, 'Close', { duration: 2500 });
       }
     });
-  }
-
-  private buildPolyline(
-    selector: (p: TelemetryTimeSeriesDto['points'][number]) => number,
-    width: number,
-    height: number,
-    fixedMax?: number,
-  ): string {
-    const pts = this.timeSeries()?.points ?? [];
-    if (pts.length === 0) return '';
-    const values = pts.map(selector);
-    const maxVal = fixedMax ?? Math.max(1, ...values);
-    if (pts.length === 1) {
-      const y = height - 6 - (values[0] / maxVal) * (height - 14);
-      return `4,${y.toFixed(1)} ${width - 4},${y.toFixed(1)}`;
-    }
-    return values
-      .map((v, idx) => {
-        const x = 4 + (idx / (pts.length - 1)) * (width - 8);
-        const y = height - 6 - (Math.min(maxVal, Math.max(0, v)) / maxVal) * (height - 14);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
   }
 }

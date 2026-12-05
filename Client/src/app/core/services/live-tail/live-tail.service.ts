@@ -1,7 +1,8 @@
 import { DestroyRef, Service, inject, signal } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
+import { Subject } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
-import { LiveTelemetryEventDto } from '../../models/observability.models';
+import { LiveHostMetricUpdateDto, LiveTelemetryEventDto } from '../../models/observability.models';
 import { AuthService } from '../auth/auth.service';
 
 const MAX_EVENTS = 300;
@@ -16,11 +17,13 @@ export class LiveTailService {
   private hubConnection: HubConnection | null = null;
   private startPromise: Promise<void> | null = null;
   private bufferedWhilePaused: LiveTelemetryEventDto[] = [];
+  private readonly hostMetricSubject = new Subject<LiveHostMetricUpdateDto>();
 
   readonly events = signal<readonly LiveTelemetryEventDto[]>([]);
   readonly paused = signal<boolean>(false);
   readonly connectionState = signal<LiveTailConnectionState>('Disconnected');
   readonly latestAlarms = signal<readonly LiveTelemetryEventDto[]>([]);
+  readonly hostMetric$ = this.hostMetricSubject.asObservable();
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -105,6 +108,12 @@ export class LiveTailService {
   ingestIncomingBatch(batch: readonly LiveTelemetryEventDto[]): void {
     if (!batch || batch.length === 0) {
       return;
+    }
+
+    for (const evt of batch) {
+      if ((evt.kind === 3 || evt.kind === 'HostMetric') && evt.hostMetric) {
+        this.hostMetricSubject.next(evt.hostMetric);
+      }
     }
 
     const alarms = batch.filter((e) => e.kind === 4 || e.kind === 'Alarm');

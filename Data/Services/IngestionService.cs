@@ -1,6 +1,7 @@
 using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Exceptions;
+using App.Core.Hosts;
 using App.Core.Ingestion;
 using App.Core.Issues;
 using App.Core.LiveTail;
@@ -146,6 +147,7 @@ public sealed class IngestionService(
     {
         application.LastSeenAt = now;
         Guid? hostNodeId = null;
+        HostNode? hostNode = null;
 
         if (
             request.Host is not null
@@ -156,7 +158,7 @@ public sealed class IngestionService(
             var hostName = request.Host.HostName.Trim();
             var instanceId = request.Host.InstanceId.Trim();
 
-            var hostNode = await dbContext.HostNodes.FirstOrDefaultAsync(
+            hostNode = await dbContext.HostNodes.FirstOrDefaultAsync(
                 h => h.HostName == hostName && h.InstanceId == instanceId,
                 cancellationToken
             );
@@ -631,8 +633,57 @@ public sealed class IngestionService(
             acceptedMetrics = metricEntities.Count;
 
             var latestMetric = metricEntities[^1];
-            if (liveEvents.Count < 50 && request.Host is not null)
+            if (hostNode is not null)
             {
+                var summaryGpus = HostService.ParseGpus(
+                    latestMetric.GpuMetricsJson ?? hostNode.GpuSummaryJson
+                );
+                var pointGpus = HostService.ParseGpus(latestMetric.GpuMetricsJson);
+                var hostSummary = new HostNodeSummaryDto(
+                    hostNode.Id,
+                    hostNode.ApplicationId,
+                    application.Name,
+                    hostNode.HostName,
+                    hostNode.InstanceId,
+                    hostNode.Role,
+                    hostNode.OsDescription,
+                    hostNode.Architecture,
+                    hostNode.CpuModel,
+                    hostNode.LogicalCores,
+                    hostNode.TotalMemoryMb,
+                    hostNode.SdkVersion,
+                    hostNode.LastHeartbeatAt,
+                    IsOnline: true,
+                    latestMetric.CpuPercent,
+                    latestMetric.RamPercent,
+                    latestMetric.DiskUsedPercent,
+                    summaryGpus.Count,
+                    summaryGpus.Count > 0 ? summaryGpus.Max(g => g.UtilizationPercent) : null,
+                    summaryGpus.Count > 0 ? summaryGpus.Max(g => g.VramPercent) : null
+                );
+                var metricPoint = new HostMetricPointDto(
+                    latestMetric.Timestamp,
+                    latestMetric.CpuPercent,
+                    latestMetric.ProcessCpuPercent,
+                    latestMetric.RamUsedMb,
+                    latestMetric.RamTotalMb,
+                    latestMetric.RamPercent,
+                    latestMetric.ContainerMemoryLimitMb,
+                    latestMetric.ContainerCpuLimitCores,
+                    latestMetric.GcHeapMb,
+                    latestMetric.ThreadPoolQueueLength,
+                    latestMetric.DiskUsedPercent,
+                    pointGpus
+                );
+                var liveHostUpdate = new LiveHostMetricUpdateDto(
+                    hostSummary,
+                    metricPoint,
+                    latestMetric.Gen0Collections,
+                    latestMetric.Gen1Collections,
+                    latestMetric.Gen2Collections,
+                    summaryGpus
+                );
+
                 liveEvents.Add(
                     new LiveTelemetryEventDto(
                         Id: $"metric-{latestMetric.Id}",
@@ -641,9 +692,10 @@ public sealed class IngestionService(
                         ApplicationName: application.Name,
                         Timestamp: latestMetric.Timestamp,
                         Severity: "info",
-                        Title: $"Host {request.Host.HostName}",
+                        Title: $"Host {hostNode.HostName}",
                         Summary: $"CPU {latestMetric.CpuPercent:0.#}% · RAM {latestMetric.RamPercent:0.#}%",
-                        HostNodeId: hostNodeId
+                        HostNodeId: hostNode.Id,
+                        HostMetric: liveHostUpdate
                     )
                 );
             }

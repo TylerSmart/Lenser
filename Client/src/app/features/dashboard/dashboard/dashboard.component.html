@@ -88,60 +88,51 @@
       } @else {
         <div class="charts-grid">
           <div class="chart-box">
-            <span class="chart-title">HTTP Throughput &amp; 5xx</span>
-            <svg
-              viewBox="0 0 320 90"
-              class="rollup-svg"
-              role="img"
-              aria-label="HTTP throughput chart"
-            >
-              @for (bar of throughputBars(); track bar.x) {
-                <rect
-                  [attr.x]="bar.x"
-                  [attr.y]="bar.y"
-                  [attr.width]="bar.w"
-                  [attr.height]="bar.h"
-                  class="bar-ok"
-                >
-                  <title>{{ bar.title }}</title>
-                </rect>
-                @if (bar.errH > 0) {
-                  <rect
-                    [attr.x]="bar.x"
-                    [attr.y]="bar.errY"
-                    [attr.width]="bar.w"
-                    [attr.height]="bar.errH"
-                    class="bar-err"
-                  />
-                }
-              }
-            </svg>
+            <span class="chart-title">HTTP Throughput &amp; Errors</span>
+            <app-telemetry-chart
+              type="bar"
+              [labels]="chartLabels()"
+              [datasets]="throughputDatasets()"
+              ariaLabel="HTTP throughput chart"
+              [heightPx]="170"
+            />
           </div>
 
           <div class="chart-box">
-            <span class="chart-title">Latency (P95 solid / P50 muted)</span>
-            <svg
-              viewBox="0 0 320 90"
-              class="rollup-svg"
-              role="img"
-              aria-label="Latency percentiles chart"
-            >
-              <polyline [attr.points]="p50Polyline()" class="line-secondary"></polyline>
-              <polyline [attr.points]="p95Polyline()" class="line-primary"></polyline>
-            </svg>
+            <span class="chart-title">Latency Percentiles (P95 / P50)</span>
+            <app-telemetry-chart
+              type="line"
+              [labels]="chartLabels()"
+              [datasets]="latencyDatasets()"
+              ariaLabel="Latency percentiles chart"
+              yAxisUnit=" ms"
+              [heightPx]="170"
+            />
           </div>
 
           <div class="chart-box">
-            <span class="chart-title">Host CPU &amp; RAM %</span>
-            <svg
-              viewBox="0 0 320 90"
-              class="rollup-svg"
-              role="img"
-              aria-label="Host CPU and RAM chart"
-            >
-              <polyline [attr.points]="ramPolyline()" class="line-secondary"></polyline>
-              <polyline [attr.points]="cpuPolyline()" class="line-primary"></polyline>
-            </svg>
+            <span class="chart-title">Host CPU &amp; RAM Saturation</span>
+            <app-telemetry-chart
+              type="line"
+              [labels]="chartLabels()"
+              [datasets]="cpuRamDatasets()"
+              ariaLabel="Host CPU and RAM chart"
+              yAxisUnit="%"
+              [suggestedMax]="100"
+              [heightPx]="170"
+            />
+          </div>
+
+          <div class="chart-box">
+            <span class="chart-title">Core Web Vitals Trend (LCP / INP)</span>
+            <app-telemetry-chart
+              type="line"
+              [labels]="chartLabels()"
+              [datasets]="vitalsDatasets()"
+              ariaLabel="Core Web Vitals chart"
+              yAxisUnit=" ms"
+              [heightPx]="170"
+            />
           </div>
         </div>
       }
@@ -164,7 +155,14 @@
                   <span class="pill sys-pill">System Self-Monitor</span>
                 }
               </div>
-              <span class="pill health-pill">{{ formatHealth(app.healthStatus) }}</span>
+              <span
+                class="pill health-pill"
+                [class.warn-health]="formatHealth(app.healthStatus) === 'Warning'"
+                [class.err-health]="formatHealth(app.healthStatus) === 'Critical'"
+                [class.offline-health]="formatHealth(app.healthStatus) === 'Offline'"
+              >
+                {{ formatHealth(app.healthStatus) }}
+              </span>
             </div>
 
             <div class="app-stats-row">

@@ -795,6 +795,38 @@ public sealed class TelemetryQueryService(
 
         var rawBuckets = await query.OrderBy(r => r.BucketStart).ToListAsync(cancellationToken);
 
+        // When a broad window (e.g. default 24h) only has 1-2 hourly buckets on a fresh instance,
+        // fall back to 1-minute buckets so Overview time-series charts show granular progression.
+        if (
+            gran == MetricRollupGranularity.OneHour
+            && rawBuckets.Select(b => b.BucketStart).Distinct().Count() <= 2
+        )
+        {
+            var minuteSince = now.AddMinutes(-Math.Min(clampedWindow, 360));
+            var minuteQuery = dbContext
+                .MetricRollups.AsNoTracking()
+                .Where(r =>
+                    r.Granularity == MetricRollupGranularity.OneMinute
+                    && r.BucketStart >= minuteSince
+                    && r.HostNodeId == null
+                );
+
+            if (applicationId.HasValue)
+            {
+                minuteQuery = minuteQuery.Where(r => r.ApplicationId == applicationId.Value);
+            }
+
+            var minuteBuckets = await minuteQuery
+                .OrderBy(r => r.BucketStart)
+                .ToListAsync(cancellationToken);
+
+            if (minuteBuckets.Count > 0)
+            {
+                rawBuckets = minuteBuckets;
+                gran = MetricRollupGranularity.OneMinute;
+            }
+        }
+
         var points = rawBuckets
             .GroupBy(r => r.BucketStart)
             .OrderBy(g => g.Key)

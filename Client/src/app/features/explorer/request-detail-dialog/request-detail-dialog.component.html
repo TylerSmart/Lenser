@@ -9,8 +9,9 @@
     <div><strong>Duration:</strong> {{ detail.durationMs | number: '1.0-2' }} ms</div>
     <div><strong>Timestamp:</strong> {{ detail.timestamp | date: 'medium' }}</div>
     <div><strong>Client IP:</strong> {{ detail.clientIp || 'Unknown' }}</div>
-    <div>
-      <strong>TraceId:</strong> <code>{{ detail.traceId }}</code>
+    <div class="trace-id-item">
+      <strong>TraceId:</strong>{{ ' '
+      }}<code data-testid="request-detail-trace-id">{{ detail.traceId }}</code>
     </div>
     <div><strong>Application:</strong> {{ detail.applicationName }}</div>
   </div>

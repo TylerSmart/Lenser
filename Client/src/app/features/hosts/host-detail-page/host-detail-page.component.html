@@ -10,6 +10,18 @@
 
     @if (detail(); as host) {
       <div class="header-actions">
+        <span
+          class="socket-pill"
+          [class.socket-connected]="liveTailService.connectionState() === 'Connected'"
+          data-testid="host-detail-live-socket-badge"
+        >
+          <span class="socket-dot" aria-hidden="true"></span>
+          <span>{{
+            liveTailService.connectionState() === 'Connected'
+              ? 'Live'
+              : liveTailService.connectionState()
+          }}</span>
+        </span>
         <button type="button" mat-stroked-button (click)="loadHost()">
           <mat-icon>refresh</mat-icon>
           <span>Refresh</span>
@@ -140,17 +152,31 @@
       @if (d.recentMetrics.length === 0) {
         <p class="empty-note">No metric samples stored yet for this host.</p>
       } @else {
-        <svg
-          viewBox="0 0 480 115"
-          class="history-svg"
-          role="img"
-          aria-label="Host CPU and RAM chart"
-        >
-          <polyline [attr.points]="ramPolyline()" class="line-ram"></polyline>
-          <polyline [attr.points]="cpuPolyline()" class="line-cpu"></polyline>
-        </svg>
-        <p class="chart-legend">Solid: System CPU % · Dashed: RAM %</p>
+        <app-telemetry-chart
+          type="line"
+          [labels]="chartLabels()"
+          [datasets]="cpuRamDatasets()"
+          ariaLabel="Host CPU and RAM chart"
+          yAxisUnit="%"
+          [suggestedMax]="100"
+          [heightPx]="210"
+        />
       }
     </mat-card>
+
+    @if (d.gpus.length > 0 && d.recentMetrics.length > 0) {
+      <mat-card class="history-card">
+        <h2>GPU Compute &amp; VRAM History</h2>
+        <app-telemetry-chart
+          type="line"
+          [labels]="chartLabels()"
+          [datasets]="gpuHistoryDatasets()"
+          ariaLabel="Host GPU Compute and VRAM chart"
+          yAxisUnit="%"
+          [suggestedMax]="100"
+          [heightPx]="210"
+        />
+      </mat-card>
+    }
   }
 </div>

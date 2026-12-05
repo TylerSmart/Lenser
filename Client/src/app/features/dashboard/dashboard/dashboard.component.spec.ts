@@ -93,4 +93,39 @@ describe('DashboardComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Observability Overview');
     expect(fixture.nativeElement.textContent).toContain('Lenser');
   });
+
+  it('renders interactive telemetry chart canvases when time-series points exist', () => {
+    mockTelemetryService.getTimeSeries.mockReturnValue(
+      of({
+        granularity: 0,
+        windowMinutes: 60,
+        points: [
+          {
+            bucketStart: '2026-12-05T10:00:00Z',
+            requestCount: 15,
+            http4xxCount: 1,
+            http5xxCount: 0,
+            avgDurationMs: 24,
+            p50DurationMs: 20,
+            p95DurationMs: 45,
+            p99DurationMs: 60,
+            avgCpuPercent: 32,
+            avgRamPercent: 54,
+            avgGcHeapMb: 80,
+            avgLcpMs: 900,
+            avgInpMs: 35,
+            avgClsScore: 0.01,
+          },
+        ],
+      }),
+    );
+
+    fixture.componentInstance.loadOverview();
+    fixture.detectChanges();
+
+    const canvases = fixture.nativeElement.querySelectorAll(
+      '[data-testid="telemetry-chart-canvas"]',
+    );
+    expect(canvases.length).toBe(4);
+  });
 });

@@ -9,6 +9,18 @@
     </div>
 
     <div class="header-actions">
+      <span
+        class="socket-pill"
+        [class.socket-connected]="liveTailService.connectionState() === 'Connected'"
+        data-testid="hosts-live-socket-badge"
+      >
+        <span class="socket-dot" aria-hidden="true"></span>
+        <span>{{
+          liveTailService.connectionState() === 'Connected'
+            ? 'Live'
+            : liveTailService.connectionState()
+        }}</span>
+      </span>
       <button
         type="button"
         mat-stroked-button
