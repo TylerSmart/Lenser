@@ -385,3 +385,13 @@ test-results/
 .agents/mcp.json
 *.mcp.local.json
 mcp-config*.json
+
+# Monorepo publishable SDKs under Packages/
+!Packages/
+!Packages/**
+Packages/**/bin/
+Packages/**/obj/
+Packages/**/dist/
+Packages/**/node_modules/
+Packages/**/*.tgz
+data/
