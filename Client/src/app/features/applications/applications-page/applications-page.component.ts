@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ApplicationDto,
@@ -14,6 +15,7 @@ import {
   formatEnvironmentLabel,
   formatHealthLabel,
   formatKeyTypeLabel,
+  healthSignalIcon,
 } from '../../../core/models/observability.models';
 import { ApplicationService } from '../../../core/services/application/application.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -24,6 +26,7 @@ import { IngestionKeyDialogComponent } from '../ingestion-key-dialog/ingestion-k
 @Component({
   imports: [
     DatePipe,
+    RouterLink,
     MatButtonModule,
     MatCardModule,
     MatIconModule,
@@ -43,6 +46,7 @@ export class ApplicationsPageComponent {
   protected readonly formatEnv = formatEnvironmentLabel;
   protected readonly formatHealth = formatHealthLabel;
   protected readonly formatKeyType = formatKeyTypeLabel;
+  protected readonly signalIcon = healthSignalIcon;
 
   protected readonly applications = signal<ApplicationDto[]>([]);
   protected readonly selectedAppId = signal<string | null>(null);
@@ -82,6 +86,10 @@ export class ApplicationsPageComponent {
         });
       },
     });
+  }
+
+  selectAppContext(id: string): void {
+    this.contextService.setApplication?.(id);
   }
 
   selectApplication(id: string): void {

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { ApplicationService } from '../../../core/services/application/application.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -42,6 +43,7 @@ describe('ApplicationsPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ApplicationsPageComponent],
       providers: [
+        provideRouter([]),
         { provide: ApplicationService, useValue: mockAppService },
         { provide: ObservabilityContextService, useValue: { applications: signal([]) } },
         { provide: MatDialog, useValue: { open: vi.fn() } },

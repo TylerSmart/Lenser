@@ -146,7 +146,11 @@
 
       <div class="apps-grid">
         @for (app of data.applications; track app.id) {
-          <mat-card class="app-card">
+          <mat-card
+            class="app-card"
+            [class.warn-card]="formatHealth(app.healthStatus) === 'Warning'"
+            [class.err-card]="formatHealth(app.healthStatus) === 'Critical'"
+          >
             <div class="app-card-top">
               <div class="app-title-group">
                 <strong>{{ app.name }}</strong>
@@ -160,21 +164,75 @@
                 [class.warn-health]="formatHealth(app.healthStatus) === 'Warning'"
                 [class.err-health]="formatHealth(app.healthStatus) === 'Critical'"
                 [class.offline-health]="formatHealth(app.healthStatus) === 'Offline'"
+                [matTooltip]="app.healthSummary || ''"
               >
                 {{ formatHealth(app.healthStatus) }}
               </span>
             </div>
 
+            @if ((app.healthSignals?.length ?? 0) > 0) {
+              <div
+                class="app-health-callout"
+                [class.critical-callout]="formatHealth(app.healthStatus) === 'Critical'"
+                [class.offline-callout]="formatHealth(app.healthStatus) === 'Offline'"
+                data-testid="app-health-callout"
+              >
+                <div class="health-reason-line" data-testid="app-health-reason">
+                  <mat-icon class="health-reason-icon" aria-hidden="true">
+                    {{
+                      formatHealth(app.healthStatus) === 'Critical'
+                        ? 'error'
+                        : formatHealth(app.healthStatus) === 'Offline'
+                          ? 'cloud_off'
+                          : 'warning'
+                    }}
+                  </mat-icon>
+                  <span class="health-reason-text">{{ app.healthSignals![0].detail }}</span>
+                </div>
+
+                <div class="health-signal-chips">
+                  @for (sig of app.healthSignals!; track sig.code) {
+                    <a
+                      class="health-signal-chip"
+                      data-testid="app-health-signal-chip"
+                      [class.critical-chip]="sig.severity === 'critical'"
+                      [routerLink]="[sig.actionRoute]"
+                      [queryParams]="sig.actionQueryParams"
+                      [matTooltip]="sig.detail"
+                      (click)="selectAppContext(app.id)"
+                    >
+                      <mat-icon aria-hidden="true">{{ signalIcon(sig.code) }}</mat-icon>
+                      <span>{{ sig.label }}</span>
+                      <mat-icon class="chip-arrow" aria-hidden="true">arrow_forward</mat-icon>
+                    </a>
+                  }
+                </div>
+              </div>
+            }
+
             <div class="app-stats-row">
               <span>{{ app.requestCount24h }} reqs</span>
               <span>{{ app.errorCount24h }} 5xx</span>
+              @if ((app.openIssueCount ?? 0) > 0) {
+                <span>{{ app.openIssueCount }} open issues</span>
+              }
+              @if ((app.errorLogCount24h ?? 0) > 0) {
+                <span>{{ app.errorLogCount24h }} err logs</span>
+              }
               <span>P95 {{ app.p95LatencyMs24h | number: '1.0-1' }} ms</span>
               <span>{{ app.activeKeyCount }} keys</span>
             </div>
 
             <div class="app-card-actions">
               <a mat-stroked-button routerLink="/applications">Manage Keys</a>
-              <a mat-button routerLink="/explorer">Explore Telemetry</a>
+              <a
+                mat-button
+                routerLink="/explorer"
+                [queryParams]="{ appId: app.id }"
+                (click)="selectAppContext(app.id)"
+              >
+                Explore Telemetry
+              </a>
             </div>
           </mat-card>
         }

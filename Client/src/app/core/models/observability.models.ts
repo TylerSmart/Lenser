@@ -7,6 +7,15 @@ export type TelemetryLogLevel =
   'Trace' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Critical' | 0 | 1 | 2 | 3 | 4 | 5;
 export type TimeRangePreset = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | '90d';
 
+export interface ApplicationHealthSignalDto {
+  readonly code: string;
+  readonly severity: 'warning' | 'critical' | 'offline' | string;
+  readonly label: string;
+  readonly detail: string;
+  readonly actionRoute: string;
+  readonly actionQueryParams?: Readonly<Record<string, string>> | null;
+}
+
 export interface ApplicationDto {
   readonly id: string;
   readonly name: string;
@@ -26,6 +35,30 @@ export interface ApplicationDto {
   readonly p95LatencyMs24h: number;
   readonly createdAt: string;
   readonly modifiedAt: string;
+  readonly openIssueCount?: number;
+  readonly activeIncidentCount?: number;
+  readonly errorLogCount24h?: number;
+  readonly healthSummary?: string | null;
+  readonly healthSignals?: readonly ApplicationHealthSignalDto[] | null;
+}
+
+export function healthSignalIcon(code: string): string {
+  switch (code) {
+    case 'active_incidents':
+      return 'notifications_active';
+    case 'open_issues':
+      return 'bug_report';
+    case 'http_5xx':
+      return 'error';
+    case 'error_logs':
+      return 'terminal';
+    case 'high_latency':
+      return 'schedule';
+    case 'offline_hosts':
+      return 'dns';
+    default:
+      return 'warning';
+  }
 }
 
 export interface CreateApplicationRequest {

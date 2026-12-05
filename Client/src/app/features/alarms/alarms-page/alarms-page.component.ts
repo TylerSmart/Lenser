@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -114,11 +115,25 @@ export class AlarmsPageComponent {
   });
 
   constructor() {
-    this.route.queryParamMap.subscribe((params) => {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const incidentId = params.get('incidentId');
+      const appId = params.get('appId');
+      const tab = params.get('tab');
+      const statusRaw = params.get('status');
+
       if (incidentId) {
         this.highlightedIncidentId.set(incidentId);
         this.activeTab.set('incidents');
+      } else if (tab === 'incidents' || tab === 'rules' || tab === 'channels') {
+        this.activeTab.set(tab);
+      }
+
+      if (statusRaw !== null) {
+        this.statusFilter.set(statusRaw === '' || statusRaw === 'all' ? null : Number(statusRaw));
+      }
+
+      if (appId) {
+        this.contextService.setApplication?.(appId);
       }
     });
 

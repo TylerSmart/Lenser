@@ -3,6 +3,15 @@ using App.Core.Observability;
 
 namespace App.Core.Applications;
 
+public sealed record ApplicationHealthSignalDto(
+    string Code,
+    string Severity,
+    string Label,
+    string Detail,
+    string ActionRoute,
+    IReadOnlyDictionary<string, string>? ActionQueryParams = null
+);
+
 public sealed record ApplicationDto(
     Guid Id,
     string Name,
@@ -21,7 +30,12 @@ public sealed record ApplicationDto(
     double AvgLatencyMs24h,
     double P95LatencyMs24h,
     DateTimeOffset CreatedAt,
-    DateTimeOffset ModifiedAt
+    DateTimeOffset ModifiedAt,
+    int OpenIssueCount = 0,
+    int ActiveIncidentCount = 0,
+    long ErrorLogCount24h = 0,
+    string? HealthSummary = null,
+    IReadOnlyList<ApplicationHealthSignalDto>? HealthSignals = null
 );
 
 public sealed record CreateApplicationRequest(

@@ -448,4 +448,191 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
             "/explorer mat-table/paginator overflowed horizontally at 360px."
         );
     }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task ApplicationHealthWarning_DisplaysActionableSignalsDeepLinksAndRecoversWhenResolved()
+    {
+        await RegisterAndLoginAsync();
+
+        // 1. Register dedicated app & mint ingestion key
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Applications");
+
+        var appName = $"Payments {Guid.NewGuid():N}"[..20];
+        await Page.GetByTestId("apps-register-btn").ClickAsync();
+        var appDialog = Page.Locator("app-application-dialog");
+        await appDialog.Locator("input[formcontrolname='name']").FillAsync(appName);
+        await appDialog.Locator("button[type='submit']").ClickAsync();
+        await Expect(appDialog).Not.ToBeVisibleAsync();
+
+        await Page.GetByTestId("create-key-btn").ClickAsync();
+        var keyDialog = Page.Locator("app-ingestion-key-dialog");
+        await keyDialog.Locator("input[formcontrolname='name']").FillAsync("Payments Key");
+        await keyDialog.GetByTestId("create-key-submit").ClickAsync();
+        var plaintextKey = (
+            await keyDialog.GetByTestId("created-ingestion-key").InnerTextAsync()
+        ).Trim();
+        await keyDialog.Locator("button", new() { HasText = "Done" }).ClickAsync();
+        await Expect(keyDialog).Not.ToBeVisibleAsync();
+
+        // 2. Ingest one HTTP 500 request -> produces Warning health status with actionable HTTP 5xx diagnostic
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        var http500Req = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            TraceId: W3cTraceHelper.NewTraceId(),
+                            SpanId: W3cTraceHelper.NewSpanId(),
+                            ParentSpanId: null,
+                            Timestamp: DateTimeOffset.UtcNow,
+                            Method: "GET",
+                            RouteTemplate: "/api/payments/charge",
+                            Path: "/api/payments/charge",
+                            QueryString: null,
+                            StatusCode: 500,
+                            DurationMs: 42.5
+                        ),
+                    ]
+                )
+            ),
+        };
+        http500Req.Headers.Add("X-Lenser-Key", plaintextKey);
+        var http500Resp = await httpClient.SendAsync(http500Req);
+        Assert.AreEqual(HttpStatusCode.Accepted, http500Resp.StatusCode);
+
+        // 3. Open /dashboard -> verify Warning badge, diagnostic callout reason, and actionable 5xx deep-link chip
+        await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+
+        var paymentsCard = Page.Locator("mat-card.app-card", new() { HasText = appName });
+        await Expect(paymentsCard).ToBeVisibleAsync();
+        await Expect(paymentsCard.Locator(".health-pill")).ToHaveTextAsync("Warning");
+
+        var callout = paymentsCard.GetByTestId("app-health-callout");
+        await Expect(callout).ToBeVisibleAsync();
+        await Expect(callout).ToContainTextAsync("/api/payments/charge (500)");
+
+        var httpChip = paymentsCard
+            .GetByTestId("app-health-signal-chip")
+            .Filter(new() { HasText = "1 HTTP 5xx" });
+        await Expect(httpChip).ToBeVisibleAsync();
+
+        // Verify 360px mobile viewport renders warning callout & signal chips with zero overflow
+        await Page.SetViewportSizeAsync(360, 640);
+        var overflowAt360 = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(overflowAt360, "/dashboard warning card overflowed horizontally at 360px.");
+        await Page.SetViewportSizeAsync(1280, 800);
+
+        // 4. Click "1 HTTP 5xx" chip -> lands on /explorer pre-filtered to 5xx for Payments
+        await httpChip.ClickAsync();
+        await Expect(Page)
+            .ToHaveURLAsync(new System.Text.RegularExpressions.Regex(".*/explorer.*"));
+        await Expect(
+                Page.GetByTestId("explorer-request-row")
+                    .Filter(new() { HasText = "/api/payments/charge" })
+                    .First
+            )
+            .ToBeVisibleAsync();
+
+        // 5. Register a second app with an open exception -> triage issue + incident -> recovers to Healthy
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = "All Applications" }).ClickAsync();
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+
+        var billingApp = $"Billing {Guid.NewGuid():N}"[..19];
+        await Page.GetByTestId("apps-register-btn").ClickAsync();
+        var billingDialog = Page.Locator("app-application-dialog");
+        await billingDialog.Locator("input[formcontrolname='name']").FillAsync(billingApp);
+        await billingDialog.Locator("button[type='submit']").ClickAsync();
+        await Expect(billingDialog).Not.ToBeVisibleAsync();
+
+        var billingItemCard = Page.Locator(
+            "mat-card.app-item-card",
+            new() { HasText = billingApp }
+        );
+        await billingItemCard.ClickAsync();
+        await Page.GetByTestId("create-key-btn").ClickAsync();
+        var billingKeyDialog = Page.Locator("app-ingestion-key-dialog");
+        await billingKeyDialog.Locator("input[formcontrolname='name']").FillAsync("Billing Key");
+        await billingKeyDialog.GetByTestId("create-key-submit").ClickAsync();
+        var billingKey = (
+            await billingKeyDialog.GetByTestId("created-ingestion-key").InnerTextAsync()
+        ).Trim();
+        await billingKeyDialog.Locator("button", new() { HasText = "Done" }).ClickAsync();
+        await Expect(billingKeyDialog).Not.ToBeVisibleAsync();
+
+        var excReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Exceptions:
+                    [
+                        new IngestExceptionItem(
+                            ExceptionType: "InvalidOperationException",
+                            Message: "Billing Redis pool exhausted",
+                            StackTrace: "at BillingService.ReserveAsync() in BillingService.cs:line 42",
+                            SourceRole: TelemetrySourceRole.DotNetApi,
+                            AppVersion: "1.0.0"
+                        ),
+                    ]
+                )
+            ),
+        };
+        excReq.Headers.Add("X-Lenser-Key", billingKey);
+        var excResp = await httpClient.SendAsync(excReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, excResp.StatusCode);
+
+        await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
+        var billingCard = Page.Locator("mat-card.app-card", new() { HasText = billingApp });
+        await Expect(billingCard.GetByTestId("app-health-callout"))
+            .ToContainTextAsync("Billing Redis pool exhausted");
+
+        // Resolve the open issue via its chip deep-link
+        await billingCard
+            .GetByTestId("app-health-signal-chip")
+            .Filter(new() { HasText = "1 open issue" })
+            .ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(".*/issues.*"));
+        var issueRow = Page.GetByTestId("issue-card-link")
+            .Filter(new() { HasText = "Billing Redis pool exhausted" })
+            .First;
+        await Expect(issueRow).ToBeVisibleAsync();
+        await issueRow.GetByTestId("resolve-issue-btn").ClickAsync();
+        await Expect(issueRow).Not.ToBeVisibleAsync();
+
+        // Resolve the auto-triggered active incident via its chip deep-link -> card recovers to Healthy
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = "All Applications" }).ClickAsync();
+        await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
+        billingCard = Page.Locator("mat-card.app-card", new() { HasText = billingApp });
+        var incidentChip = billingCard
+            .GetByTestId("app-health-signal-chip")
+            .Filter(new() { HasText = "1 active incident" });
+        await Expect(incidentChip).ToBeVisibleAsync();
+        await incidentChip.ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(".*/alarms.*"));
+        var incidentRow = Page.GetByTestId("incident-card")
+            .Filter(new() { HasText = "Billing Redis pool exhausted" })
+            .First;
+        await Expect(incidentRow).ToBeVisibleAsync();
+        await incidentRow.GetByTestId("resolve-incident-btn").ClickAsync();
+        await Expect(incidentRow).ToContainTextAsync("Resolved");
+
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = "All Applications" }).ClickAsync();
+        await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
+        var recoveredCard = Page.Locator("mat-card.app-card", new() { HasText = billingApp });
+        await Expect(recoveredCard).ToBeVisibleAsync();
+        await Expect(recoveredCard.Locator(".health-pill")).ToHaveTextAsync("Healthy");
+        await Expect(recoveredCard.GetByTestId("app-health-callout")).Not.ToBeVisibleAsync();
+    }
 }
