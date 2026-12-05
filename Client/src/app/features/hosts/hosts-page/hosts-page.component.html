@@ -80,31 +80,27 @@ docker run -d --name lenser-agent --gpus all --restart unless-stopped \
     </mat-card>
   </section>
 
-  <div class="filters-bar">
-    <label class="filter-field" for="hosts-role-select">
-      <span>Role</span>
-      <select
-        id="hosts-role-select"
-        aria-label="Filter hosts by role"
-        [value]="roleFilter()?.toString() ?? ''"
-        (change)="onRoleChange($event)"
-      >
-        <option value="">All Roles</option>
-        <option value="0">.NET API</option>
-        <option value="1">Lenser.Agent</option>
-      </select>
-    </label>
+  <mat-card class="filter-card">
+    <div class="filter-row">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-field">
+        <mat-label>Host Role</mat-label>
+        <mat-select
+          id="hosts-role-select"
+          aria-label="Filter hosts by role"
+          [value]="roleFilter()"
+          (selectionChange)="roleFilter.set($event.value)"
+        >
+          <mat-option [value]="null">All Roles</mat-option>
+          <mat-option [value]="0">.NET API</mat-option>
+          <mat-option [value]="1">Lenser.Agent</mat-option>
+        </mat-select>
+      </mat-form-field>
 
-    <button
-      type="button"
-      mat-stroked-button
-      [class.active-filter]="onlineOnly()"
-      (click)="toggleOnlineOnly()"
-    >
-      <mat-icon>sensors</mat-icon>
-      <span>{{ onlineOnly() ? 'Online Only' : 'All Heartbeat States' }}</span>
-    </button>
-  </div>
+      <mat-checkbox [checked]="onlineOnly()" (change)="onlineOnly.set($event.checked)">
+        Online Hosts Only (2m Heartbeat)
+      </mat-checkbox>
+    </div>
+  </mat-card>
 
   @if (isLoading()) {
     <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>

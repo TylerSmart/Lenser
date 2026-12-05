@@ -178,40 +178,32 @@
   padding: 0.45rem var(--app-page-gutter);
   background: var(--mat-sys-surface-container-low);
   border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  --mat-form-field-container-height: 38px;
+  --mat-form-field-container-vertical-padding: 7px;
+  --mat-form-field-outlined-container-shape: 19px;
+  --mat-select-trigger-text-size: 0.84rem;
 }
 
-.context-select-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: 9999px;
-  background: var(--mat-sys-surface-container);
-  border: 1px solid var(--mat-sys-outline-variant);
-  max-width: 100%;
+.context-field {
   min-width: 0;
 
-  mat-icon {
-    font-size: 17px;
-    width: 17px;
-    height: 17px;
-    color: var(--mat-sys-on-surface-variant);
+  &.context-app-field {
+    width: 240px;
+    max-width: 100%;
   }
-}
 
-.context-select {
-  border: none;
-  background: transparent;
-  color: var(--mat-sys-on-surface);
-  font-size: 0.84rem;
-  font-weight: 500;
-  outline: none;
-  cursor: pointer;
-  max-width: 180px;
+  &.context-range-field {
+    width: 154px;
+    max-width: 100%;
+  }
 
-  option {
-    background: var(--mat-sys-surface-container);
-    color: var(--mat-sys-on-surface);
+  mat-icon[matPrefix] {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    margin-inline: 0.55rem 0.25rem;
+    color: var(--mat-sys-on-surface-variant);
   }
 }
 
@@ -411,17 +403,15 @@
 
   .context-bar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     gap: 0.45rem;
+    --mat-select-trigger-text-size: 0.8rem;
   }
 
-  .context-select {
+  .context-field.context-app-field,
+  .context-field.context-range-field {
     width: 100%;
     min-width: 0;
-    max-width: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.8rem;
   }
 
   .main-content {

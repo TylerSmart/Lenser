@@ -1,18 +1,30 @@
 <h2 mat-dialog-title>Global Search</h2>
 <mat-dialog-content class="search-dialog-content">
-  <label class="search-input-box" for="global-search-input">
-    <mat-icon aria-hidden="true">search</mat-icon>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+    <mat-label>Search TraceId, ClientIp, path, exception, or host</mat-label>
+    <mat-icon matPrefix aria-hidden="true">search</mat-icon>
     <input
+      matInput
       id="global-search-input"
       type="search"
       data-testid="global-search-input"
-      placeholder="Search TraceId, ClientIp, path, exception, or host..."
       aria-label="Global observability search"
       [value]="query()"
       (input)="onQueryInput($event)"
       (keydown.enter)="executeSearch()"
     />
-  </label>
+    @if (query()) {
+      <button
+        type="button"
+        matSuffix
+        mat-icon-button
+        aria-label="Clear search query"
+        (click)="clearQuery()"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    }
+  </mat-form-field>
 
   @if (isSearching()) {
     <mat-progress-bar mode="indeterminate"></mat-progress-bar>
@@ -24,7 +36,13 @@
 
   <div class="hits-list">
     @for (hit of hits(); track hit.kind + hit.id) {
-      <button type="button" class="hit-row" data-testid="global-search-hit" (click)="openHit(hit)">
+      <button
+        type="button"
+        matRipple
+        class="hit-row"
+        data-testid="global-search-hit"
+        (click)="openHit(hit)"
+      >
         <span class="kind-pill">{{ hit.kind }}</span>
         <div class="hit-body">
           <strong>{{ hit.title }}</strong>

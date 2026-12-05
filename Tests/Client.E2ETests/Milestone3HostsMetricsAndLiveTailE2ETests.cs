@@ -123,7 +123,8 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
 
         // 1. Verify /dashboard rollup Chart.js canvases + Web Vitals scoped to Inference Cluster
         await Page.ReloadAsync();
-        await Page.Locator("#shell-app-select").SelectOptionAsync(app.Id.ToString());
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
         var overviewCard = Page.GetByTestId("overview-timeseries-card");
         await Expect(overviewCard).ToBeVisibleAsync();
         await Expect(Page.GetByTestId("vital-lcp")).ToContainTextAsync("1,120 ms");
@@ -279,6 +280,9 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
 
         var row = Page.GetByTestId("live-tail-row").Filter(new() { HasText = markerMsg }).First;
         await Expect(row).ToBeVisibleAsync(new() { Timeout = 15000 });
+
+        await Page.Locator("#live-tail-search").FillAsync(markerMsg);
+        await Expect(row).ToBeVisibleAsync();
 
         // Test Pause/Resume toggle
         var pauseBtn = Page.GetByTestId("live-tail-pause-btn");

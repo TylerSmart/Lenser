@@ -15,8 +15,9 @@
 
   <mat-card class="filter-card">
     <div class="filter-row">
-      <mat-form-field appearance="outline" class="search-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
         <mat-label>Search path, TraceId, IP, or message</mat-label>
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
         <input
           matInput
           [ngModel]="searchQuery()"
@@ -25,7 +26,7 @@
         />
       </mat-form-field>
 
-      <mat-form-field appearance="outline" class="compact-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-field">
         <mat-label>Status</mat-label>
         <mat-select [ngModel]="statusGroup()" (ngModelChange)="statusGroup.set($event); loadAll()">
           <mat-option value="">All Statuses</mat-option>
@@ -35,7 +36,7 @@
         </mat-select>
       </mat-form-field>
 
-      <mat-form-field appearance="outline" class="compact-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-field">
         <mat-label>Min Log Level</mat-label>
         <mat-select [ngModel]="minLogLevel()" (ngModelChange)="minLogLevel.set($event); loadAll()">
           <mat-option [value]="null">All Levels</mat-option>

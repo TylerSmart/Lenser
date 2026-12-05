@@ -26,276 +26,283 @@
     </div>
   </div>
 
-  <div class="tabs-bar" role="tablist" aria-label="Alarms Sections">
-    <button
-      type="button"
-      mat-stroked-button
-      data-testid="tab-incidents"
-      [class.active-tab]="activeTab() === 'incidents'"
-      (click)="setTab('incidents')"
-    >
-      <mat-icon>warning</mat-icon>
-      <span>Incidents ({{ incidents().length }})</span>
-    </button>
-    <button
-      type="button"
-      mat-stroked-button
-      data-testid="tab-rules"
-      [class.active-tab]="activeTab() === 'rules'"
-      (click)="setTab('rules')"
-    >
-      <mat-icon>tune</mat-icon>
-      <span>Alarm Rules ({{ rules().length }})</span>
-    </button>
-    <button
-      type="button"
-      mat-stroked-button
-      data-testid="tab-channels"
-      [class.active-tab]="activeTab() === 'channels'"
-      (click)="setTab('channels')"
-    >
-      <mat-icon>send</mat-icon>
-      <span>Notification Channels ({{ channels().length }})</span>
-    </button>
-  </div>
+  <mat-tab-group
+    [selectedIndex]="activeTabIndex()"
+    (selectedIndexChange)="onTabIndexChange($event)"
+  >
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span class="tab-label-inner" data-testid="tab-incidents">
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          <span>Incidents ({{ incidents().length }})</span>
+        </span>
+      </ng-template>
 
-  @if (activeTab() === 'incidents') {
-    <div class="toolbar-row">
-      <label class="filter-field" for="incident-status-filter">
-        <span>Status</span>
-        <select
-          id="incident-status-filter"
-          aria-label="Filter incidents by status"
-          [value]="statusFilter()?.toString() ?? ''"
-          (change)="onStatusFilterChange($event)"
-        >
-          <option value="">All Incidents</option>
-          <option value="0">Triggered</option>
-          <option value="1">Acknowledged</option>
-          <option value="2">Resolved</option>
-        </select>
-      </label>
-    </div>
-
-    @if (isLoading()) {
-      <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
-    } @else if (incidents().length === 0) {
-      <mat-card class="empty-card">
-        <p>No alarm incidents recorded for the current filters.</p>
-      </mat-card>
-    } @else {
-      <div class="cards-stack">
-        @for (inc of incidents(); track inc.id) {
-          <mat-card
-            class="item-card"
-            [class.highlighted]="highlightedIncidentId() === inc.id"
-            data-testid="incident-card"
-          >
-            <div class="card-top">
-              <div class="pill-group">
-                <span class="pill severity-pill">{{ formatSeverity(inc.severity) }}</span>
-                <span class="pill status-pill">{{ formatStatus(inc.status) }}</span>
-                @if (inc.applicationName) {
-                  <span class="pill sub-pill">{{ inc.applicationName }}</span>
-                }
-                @if (inc.hostName) {
-                  <span class="pill sub-pill">{{ inc.hostName }}</span>
-                }
-              </div>
-              <span class="ts-label">{{ inc.triggeredAt | date: 'short' }}</span>
-            </div>
-
-            <strong class="item-title">{{ inc.title }}</strong>
-            <p class="item-summary">{{ inc.summary }}</p>
-
-            <div class="card-actions">
-              @if (isTriggeredOnly(inc.status)) {
-                <button
-                  type="button"
-                  mat-flat-button
-                  data-testid="ack-incident-btn"
-                  (click)="acknowledgeIncident(inc)"
-                >
-                  <mat-icon>check</mat-icon>
-                  <span>Acknowledge</span>
-                </button>
-              }
-              @if (isStatusOpenOrAck(inc.status)) {
-                <button
-                  type="button"
-                  mat-stroked-button
-                  data-testid="resolve-incident-btn"
-                  (click)="resolveIncident(inc)"
-                >
-                  <mat-icon>done_all</mat-icon>
-                  <span>Resolve</span>
-                </button>
-              }
-            </div>
-          </mat-card>
-        }
-      </div>
-    }
-  } @else if (activeTab() === 'rules') {
-    <div class="toolbar-row">
-      <button
-        type="button"
-        mat-flat-button
-        data-testid="create-rule-btn"
-        (click)="openCreateRuleDialog()"
-      >
-        <mat-icon>add</mat-icon>
-        <span>Create Alarm Rule</span>
-      </button>
-    </div>
-
-    <div class="cards-stack">
-      @for (rule of rules(); track rule.id) {
-        <mat-card class="item-card" data-testid="alarm-rule-row">
-          <div class="card-top">
-            <div class="pill-group">
-              <strong>{{ rule.name }}</strong>
-              <span class="pill sub-pill">{{ formatRuleType(rule.ruleType) }}</span>
-              <span class="pill severity-pill">{{ formatSeverity(rule.severity) }}</span>
-              @if (rule.isBuiltInDefault) {
-                <span class="pill default-pill">Built-in Default</span>
-              }
-            </div>
-            <span
-              class="pill"
-              [class.enabled-pill]="rule.isEnabled"
-              [class.disabled-pill]="!rule.isEnabled"
-            >
-              {{ rule.isEnabled ? 'Enabled' : 'Disabled' }}
-            </span>
-          </div>
-
-          <p class="item-summary">
-            Threshold: {{ rule.thresholdValue }} · Window: {{ rule.windowMinutes }}m · Cooldown:
-            {{ rule.cooldownMinutes }}m
-            @if (rule.applicationName) {
-              · App: {{ rule.applicationName }}
-            }
-          </p>
-
-          <div class="card-actions">
-            <button type="button" mat-stroked-button (click)="openEditRuleDialog(rule)">
-              <mat-icon>edit</mat-icon>
-              <span>Edit</span>
-            </button>
-            <button type="button" mat-stroked-button (click)="deleteRule(rule)">
-              <mat-icon>delete</mat-icon>
-              <span>Delete</span>
-            </button>
+      <div class="tab-pane">
+        <mat-card class="filter-card">
+          <div class="filter-row">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status-field">
+              <mat-label>Incident Status</mat-label>
+              <mat-select
+                id="incident-status-filter"
+                aria-label="Filter incidents by status"
+                [value]="statusFilter()"
+                (selectionChange)="statusFilter.set($event.value)"
+              >
+                <mat-option [value]="null">All Incidents</mat-option>
+                <mat-option [value]="0">Triggered</mat-option>
+                <mat-option [value]="1">Acknowledged</mat-option>
+                <mat-option [value]="2">Resolved</mat-option>
+              </mat-select>
+            </mat-form-field>
           </div>
         </mat-card>
-      }
-    </div>
-  } @else {
-    <div class="toolbar-row">
-      <button
-        type="button"
-        mat-flat-button
-        data-testid="add-channel-btn"
-        (click)="openAddChannelDialog()"
-      >
-        <mat-icon>add_alert</mat-icon>
-        <span>Add Notification Channel</span>
-      </button>
-      <button
-        type="button"
-        mat-stroked-button
-        data-testid="send-digest-btn"
-        (click)="sendHealthDigest()"
-      >
-        <mat-icon>summarize</mat-icon>
-        <span>Send Health Digest Now</span>
-      </button>
-    </div>
 
-    @if (channels().length === 0) {
-      <mat-card class="empty-card">
-        <p>
-          No notification channels configured yet. Add ntfy, Slack Webhook, Pushover, or SMTP Email
-          (<code>mock://...</code> supported for safe local simulation).
-        </p>
-      </mat-card>
-    } @else {
-      <div class="cards-stack">
-        @for (ch of channels(); track ch.id) {
-          <mat-card class="item-card" data-testid="channel-card">
-            <div class="card-top">
-              <div class="pill-group">
-                <strong>{{ ch.name }}</strong>
-                <span class="pill sub-pill">{{ formatChannelType(ch.channelType) }}</span>
-                <span class="pill severity-pill">Min: {{ formatSeverity(ch.minSeverity) }}</span>
-              </div>
-              <span
-                class="pill"
-                [class.enabled-pill]="ch.isEnabled"
-                [class.disabled-pill]="!ch.isEnabled"
-              >
-                {{ ch.isEnabled ? 'Enabled' : 'Disabled' }}
-              </span>
-            </div>
-
-            <p class="item-summary">
-              Target: {{ ch.endpointUrl || ch.smtpHost || ch.recipientOrUserKey || '—' }}
-              @if (ch.lastDeliveryStatus) {
-                · Last status: {{ ch.lastDeliveryStatus }}
-              }
-            </p>
-
-            <div class="card-actions">
-              <button
-                type="button"
-                mat-flat-button
-                data-testid="test-channel-btn"
-                (click)="testChannel(ch)"
-              >
-                <mat-icon>science</mat-icon>
-                <span>Test Notification</span>
-              </button>
-              <button type="button" mat-stroked-button (click)="openEditChannelDialog(ch)">
-                <mat-icon>edit</mat-icon>
-                <span>Edit</span>
-              </button>
-              <button type="button" mat-stroked-button (click)="deleteChannel(ch)">
-                <mat-icon>delete</mat-icon>
-                <span>Delete</span>
-              </button>
-            </div>
+        @if (isLoading()) {
+          <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+        } @else if (incidents().length === 0) {
+          <mat-card class="empty-card">
+            <p>No alarm incidents recorded for the current filters.</p>
           </mat-card>
+        } @else {
+          <div class="cards-stack">
+            @for (inc of incidents(); track inc.id) {
+              <mat-card
+                class="item-card"
+                [class.highlighted]="highlightedIncidentId() === inc.id"
+                data-testid="incident-card"
+              >
+                <div class="card-top">
+                  <div class="pill-group">
+                    <span class="pill severity-pill">{{ formatSeverity(inc.severity) }}</span>
+                    <span class="pill status-pill">{{ formatStatus(inc.status) }}</span>
+                    @if (inc.applicationName) {
+                      <span class="pill sub-pill">{{ inc.applicationName }}</span>
+                    }
+                    @if (inc.hostName) {
+                      <span class="pill sub-pill">{{ inc.hostName }}</span>
+                    }
+                  </div>
+                  <span class="ts-label">{{ inc.triggeredAt | date: 'short' }}</span>
+                </div>
+
+                <strong class="item-title">{{ inc.title }}</strong>
+                <p class="item-summary">{{ inc.summary }}</p>
+
+                <div class="card-actions">
+                  @if (isTriggeredOnly(inc.status)) {
+                    <button
+                      type="button"
+                      mat-flat-button
+                      data-testid="ack-incident-btn"
+                      (click)="acknowledgeIncident(inc)"
+                    >
+                      <mat-icon>check</mat-icon>
+                      <span>Acknowledge</span>
+                    </button>
+                  }
+                  @if (isStatusOpenOrAck(inc.status)) {
+                    <button
+                      type="button"
+                      mat-stroked-button
+                      data-testid="resolve-incident-btn"
+                      (click)="resolveIncident(inc)"
+                    >
+                      <mat-icon>done_all</mat-icon>
+                      <span>Resolve</span>
+                    </button>
+                  }
+                </div>
+              </mat-card>
+            }
+          </div>
         }
       </div>
-    }
+    </mat-tab>
 
-    <mat-card class="logs-card">
-      <h2>Recent Delivery Logs</h2>
-      @if (deliveryLogs().length === 0) {
-        <p class="item-summary">No notifications dispatched yet.</p>
-      } @else {
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span class="tab-label-inner" data-testid="tab-rules">
+          <mat-icon aria-hidden="true">tune</mat-icon>
+          <span>Rules ({{ rules().length }})</span>
+        </span>
+      </ng-template>
+
+      <div class="tab-pane">
+        <div class="toolbar-row">
+          <button
+            type="button"
+            mat-flat-button
+            data-testid="create-rule-btn"
+            (click)="openCreateRuleDialog()"
+          >
+            <mat-icon>add</mat-icon>
+            <span>Create Alarm Rule</span>
+          </button>
+        </div>
+
         <div class="cards-stack">
-          @for (log of deliveryLogs(); track log.id) {
-            <div class="delivery-row" data-testid="delivery-log-row">
+          @for (rule of rules(); track rule.id) {
+            <mat-card class="item-card" data-testid="alarm-rule-row">
               <div class="card-top">
-                <strong>{{ log.subject }}</strong>
+                <div class="pill-group">
+                  <strong>{{ rule.name }}</strong>
+                  <span class="pill sub-pill">{{ formatRuleType(rule.ruleType) }}</span>
+                  <span class="pill severity-pill">{{ formatSeverity(rule.severity) }}</span>
+                  @if (rule.isBuiltInDefault) {
+                    <span class="pill default-pill">Built-in Default</span>
+                  }
+                </div>
                 <span
                   class="pill"
-                  [class.enabled-pill]="log.success"
-                  [class.severity-pill]="!log.success"
+                  [class.enabled-pill]="rule.isEnabled"
+                  [class.disabled-pill]="!rule.isEnabled"
                 >
-                  {{ log.success ? 'Delivered' : 'Failed' }}
+                  {{ rule.isEnabled ? 'Enabled' : 'Disabled' }}
                 </span>
               </div>
-              <span class="item-summary">
-                {{ log.channelName }} · {{ log.responseSummary }} ·
-                {{ log.deliveredAt | date: 'short' }}
-              </span>
-            </div>
+
+              <p class="item-summary">
+                Threshold: {{ rule.thresholdValue }} · Window: {{ rule.windowMinutes }}m · Cooldown:
+                {{ rule.cooldownMinutes }}m
+                @if (rule.applicationName) {
+                  · App: {{ rule.applicationName }}
+                }
+              </p>
+
+              <div class="card-actions">
+                <button type="button" mat-stroked-button (click)="openEditRuleDialog(rule)">
+                  <mat-icon>edit</mat-icon>
+                  <span>Edit</span>
+                </button>
+                <button type="button" mat-stroked-button (click)="deleteRule(rule)">
+                  <mat-icon>delete</mat-icon>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </mat-card>
           }
         </div>
-      }
-    </mat-card>
-  }
+      </div>
+    </mat-tab>
+
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span class="tab-label-inner" data-testid="tab-channels">
+          <mat-icon aria-hidden="true">send</mat-icon>
+          <span>Channels ({{ channels().length }})</span>
+        </span>
+      </ng-template>
+
+      <div class="tab-pane">
+        <div class="toolbar-row">
+          <button
+            type="button"
+            mat-flat-button
+            data-testid="add-channel-btn"
+            (click)="openAddChannelDialog()"
+          >
+            <mat-icon>add_alert</mat-icon>
+            <span>Add Notification Channel</span>
+          </button>
+          <button
+            type="button"
+            mat-stroked-button
+            data-testid="send-digest-btn"
+            (click)="sendHealthDigest()"
+          >
+            <mat-icon>summarize</mat-icon>
+            <span>Send Health Digest Now</span>
+          </button>
+        </div>
+
+        @if (channels().length === 0) {
+          <mat-card class="empty-card">
+            <p>
+              No notification channels configured yet. Add ntfy, Slack Webhook, Pushover, or SMTP
+              Email (<code>mock://...</code> supported for safe local simulation).
+            </p>
+          </mat-card>
+        } @else {
+          <div class="cards-stack">
+            @for (ch of channels(); track ch.id) {
+              <mat-card class="item-card" data-testid="channel-card">
+                <div class="card-top">
+                  <div class="pill-group">
+                    <strong>{{ ch.name }}</strong>
+                    <span class="pill sub-pill">{{ formatChannelType(ch.channelType) }}</span>
+                    <span class="pill severity-pill"
+                      >Min: {{ formatSeverity(ch.minSeverity) }}</span
+                    >
+                  </div>
+                  <span
+                    class="pill"
+                    [class.enabled-pill]="ch.isEnabled"
+                    [class.disabled-pill]="!ch.isEnabled"
+                  >
+                    {{ ch.isEnabled ? 'Enabled' : 'Disabled' }}
+                  </span>
+                </div>
+
+                <p class="item-summary">
+                  Target: {{ ch.endpointUrl || ch.smtpHost || ch.recipientOrUserKey || '—' }}
+                  @if (ch.lastDeliveryStatus) {
+                    · Last status: {{ ch.lastDeliveryStatus }}
+                  }
+                </p>
+
+                <div class="card-actions">
+                  <button
+                    type="button"
+                    mat-flat-button
+                    data-testid="test-channel-btn"
+                    (click)="testChannel(ch)"
+                  >
+                    <mat-icon>science</mat-icon>
+                    <span>Test Notification</span>
+                  </button>
+                  <button type="button" mat-stroked-button (click)="openEditChannelDialog(ch)">
+                    <mat-icon>edit</mat-icon>
+                    <span>Edit</span>
+                  </button>
+                  <button type="button" mat-stroked-button (click)="deleteChannel(ch)">
+                    <mat-icon>delete</mat-icon>
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </mat-card>
+            }
+          </div>
+        }
+
+        <mat-card class="logs-card">
+          <h2>Recent Delivery Logs</h2>
+          @if (deliveryLogs().length === 0) {
+            <p class="item-summary">No notifications dispatched yet.</p>
+          } @else {
+            <div class="cards-stack">
+              @for (log of deliveryLogs(); track log.id) {
+                <div class="delivery-row" data-testid="delivery-log-row">
+                  <div class="card-top">
+                    <strong>{{ log.subject }}</strong>
+                    <span
+                      class="pill"
+                      [class.enabled-pill]="log.success"
+                      [class.severity-pill]="!log.success"
+                    >
+                      {{ log.success ? 'Delivered' : 'Failed' }}
+                    </span>
+                  </div>
+                  <span class="item-summary">
+                    {{ log.channelName }} · {{ log.responseSummary }} ·
+                    {{ log.deliveredAt | date: 'short' }}
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        </mat-card>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
 </div>

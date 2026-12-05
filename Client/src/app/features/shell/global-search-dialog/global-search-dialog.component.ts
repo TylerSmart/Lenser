@@ -1,14 +1,25 @@
 import { Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatRippleModule } from '@angular/material/core';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router } from '@angular/router';
 import { GlobalSearchHitDto } from '../../../core/models/observability.models';
 import { TelemetryService } from '../../../core/services/telemetry/telemetry.service';
 
 @Component({
-  imports: [MatButtonModule, MatDialogModule, MatIconModule, MatProgressBarModule],
+  imports: [
+    MatButtonModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressBarModule,
+    MatRippleModule,
+  ],
   selector: 'app-global-search-dialog',
   templateUrl: './global-search-dialog.component.html',
   styleUrl: './global-search-dialog.component.scss',
@@ -61,5 +72,15 @@ export class GlobalSearchDialogComponent {
   openHit(hit: GlobalSearchHitDto): void {
     this.dialogRef.close();
     void this.router.navigateByUrl(hit.route);
+  }
+
+  clearQuery(): void {
+    if (this.debounceTimer !== null) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    this.query.set('');
+    this.hits.set([]);
+    this.isSearching.set(false);
   }
 }

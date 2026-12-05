@@ -2,8 +2,10 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -56,8 +58,10 @@ function hasFullWidthData(route: ActivatedRouteSnapshot): boolean {
     RouterLink,
     RouterLinkActive,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
     MatMenuModule,
+    MatSelectModule,
     MatTooltipModule,
     MatDividerModule,
   ],
@@ -139,14 +143,12 @@ export class AppShellComponent {
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
   protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
 
-  onAppChange(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    this.contextService.setApplication(select.value || null);
+  onAppSelectionChange(appId: string): void {
+    this.contextService.setApplication(appId || null);
   }
 
-  onTimeRangeChange(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    this.contextService.setTimeRange(select.value as TimeRangePreset);
+  onTimeRangeSelectionChange(range: TimeRangePreset): void {
+    this.contextService.setTimeRange(range);
   }
 
   openGlobalSearch(): void {

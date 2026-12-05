@@ -32,13 +32,23 @@
       </mat-form-field>
 
       <div class="file-picker-wrap">
-        <label class="file-picker-label" for="sourcemap-file-input">Pick .js.map file</label>
         <input
+          #fileInput
           id="sourcemap-file-input"
           type="file"
           accept=".map,.json"
+          hidden
           (change)="onFileSelected($event)"
         />
+        <button
+          type="button"
+          mat-stroked-button
+          class="file-picker-btn"
+          (click)="fileInput.click()"
+        >
+          <mat-icon>upload_file</mat-icon>
+          <span>{{ selectedFileName() || 'Choose .js.map File' }}</span>
+        </button>
       </div>
     </div>
 

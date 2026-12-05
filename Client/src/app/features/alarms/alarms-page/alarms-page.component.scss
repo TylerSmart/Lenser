@@ -25,7 +25,6 @@
 }
 
 .header-actions,
-.tabs-bar,
 .toolbar-row,
 .card-actions,
 .pill-group {
@@ -35,25 +34,41 @@
   gap: 0.55rem;
 }
 
-.active-tab {
-  background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
-  font-weight: 700;
+.tab-label-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
 }
 
-.filter-field {
+.tab-pane {
   display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.85rem;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding-top: 0.9rem;
+}
 
-  select {
-    padding: 0.35rem 0.6rem;
-    border-radius: 0.45rem;
-    border: 1px solid var(--mat-sys-outline-variant);
-    background: var(--mat-sys-surface-container);
-    color: var(--mat-sys-on-surface);
-  }
+.filter-card {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.status-field {
+  flex: 0 1 240px;
+  min-width: 180px;
 }
 
 .loading-box {
