@@ -1,0 +1,123 @@
+import { DestroyRef, Service, inject, signal } from '@angular/core';
+import { HubConnection, HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
+import { apiUrl } from '../../api/api-url';
+import { LiveTelemetryEventDto } from '../../models/observability.models';
+import { AuthService } from '../auth/auth.service';
+
+const MAX_EVENTS = 300;
+
+export type LiveTailConnectionState = 'Disconnected' | 'Connecting' | 'Connected' | 'Reconnecting';
+
+@Service()
+export class LiveTailService {
+  private readonly authService = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private hubConnection: HubConnection | null = null;
+  private startPromise: Promise<void> | null = null;
+  private bufferedWhilePaused: LiveTelemetryEventDto[] = [];
+
+  readonly events = signal<readonly LiveTelemetryEventDto[]>([]);
+  readonly paused = signal<boolean>(false);
+  readonly connectionState = signal<LiveTailConnectionState>('Disconnected');
+  readonly latestAlarms = signal<readonly LiveTelemetryEventDto[]>([]);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      void this.disconnect();
+    });
+  }
+
+  async connect(): Promise<void> {
+    if (
+      this.hubConnection &&
+      (this.hubConnection.state === HubConnectionState.Connected ||
+        this.hubConnection.state === HubConnectionState.Connecting)
+    ) {
+      return this.startPromise ?? Promise.resolve();
+    }
+
+    const token = this.authService.token();
+    if (!token) {
+      return;
+    }
+
+    this.connectionState.set('Connecting');
+    const connection = new HubConnectionBuilder()
+      .withUrl(apiUrl('/hubs/telemetry'), {
+        accessTokenFactory: () => this.authService.token() ?? '',
+      })
+      .withAutomaticReconnect([1000, 3000, 5000, 10000])
+      .build();
+
+    connection.on('ReceiveTelemetryBatch', (batch: readonly LiveTelemetryEventDto[]) => {
+      this.ingestIncomingBatch(batch);
+    });
+
+    connection.onreconnecting(() => this.connectionState.set('Reconnecting'));
+    connection.onreconnected(() => this.connectionState.set('Connected'));
+    connection.onclose(() => this.connectionState.set('Disconnected'));
+
+    this.hubConnection = connection;
+    this.startPromise = connection
+      .start()
+      .then(() => {
+        this.connectionState.set('Connected');
+      })
+      .catch(() => {
+        this.connectionState.set('Disconnected');
+      })
+      .finally(() => {
+        this.startPromise = null;
+      });
+
+    await this.startPromise;
+  }
+
+  async disconnect(): Promise<void> {
+    if (this.hubConnection) {
+      const conn = this.hubConnection;
+      this.hubConnection = null;
+      try {
+        await conn.stop();
+      } catch {
+        // Ignore stop errors on teardown
+      }
+    }
+    this.connectionState.set('Disconnected');
+  }
+
+  togglePause(): void {
+    const nextPaused = !this.paused();
+    this.paused.set(nextPaused);
+    if (!nextPaused && this.bufferedWhilePaused.length > 0) {
+      const merged = [...this.bufferedWhilePaused, ...this.events()].slice(0, MAX_EVENTS);
+      this.bufferedWhilePaused = [];
+      this.events.set(merged);
+    }
+  }
+
+  clear(): void {
+    this.events.set([]);
+    this.bufferedWhilePaused = [];
+  }
+
+  ingestIncomingBatch(batch: readonly LiveTelemetryEventDto[]): void {
+    if (!batch || batch.length === 0) {
+      return;
+    }
+
+    const alarms = batch.filter((e) => e.kind === 4 || e.kind === 'Alarm');
+    if (alarms.length > 0) {
+      this.latestAlarms.update((curr) => [...alarms, ...curr].slice(0, 10));
+    }
+
+    const ordered = [...batch].reverse();
+    if (this.paused()) {
+      this.bufferedWhilePaused = [...ordered, ...this.bufferedWhilePaused].slice(0, MAX_EVENTS);
+      return;
+    }
+
+    this.events.update((curr) => [...ordered, ...curr].slice(0, MAX_EVENTS));
+  }
+}

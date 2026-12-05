@@ -403,3 +403,159 @@ export function formatKeyTypeLabel(value: number | string): string {
       return String(value);
   }
 }
+
+export type HostRole = 'DotNetApi' | 'HostAgent' | 0 | 1;
+export type MetricRollupGranularity = 'OneMinute' | 'OneHour' | 0 | 1;
+export type LiveTelemetryEventKind =
+  'Log' | 'Request' | 'Exception' | 'HostMetric' | 'Alarm' | 0 | 1 | 2 | 3 | 4;
+
+export interface GpuDeviceDto {
+  readonly index: number;
+  readonly name: string;
+  readonly vendor: string;
+  readonly utilizationPercent: number;
+  readonly vramUsedMb: number;
+  readonly vramTotalMb: number;
+  readonly vramPercent: number;
+  readonly temperatureC: number | null;
+  readonly powerDrawWatts: number | null;
+}
+
+export interface HostMetricPointDto {
+  readonly timestamp: string;
+  readonly cpuPercent: number;
+  readonly processCpuPercent: number | null;
+  readonly ramUsedMb: number;
+  readonly ramTotalMb: number;
+  readonly ramPercent: number;
+  readonly containerMemoryLimitMb: number | null;
+  readonly containerCpuLimitCores: number | null;
+  readonly gcHeapMb: number | null;
+  readonly threadPoolQueueLength: number | null;
+  readonly diskUsedPercent: number | null;
+  readonly gpus: readonly GpuDeviceDto[];
+}
+
+export interface HostNodeSummaryDto {
+  readonly id: string;
+  readonly applicationId: string | null;
+  readonly applicationName: string | null;
+  readonly hostName: string;
+  readonly instanceId: string;
+  readonly role: number | string;
+  readonly osDescription: string | null;
+  readonly architecture: string | null;
+  readonly cpuModel: string | null;
+  readonly logicalCores: number | null;
+  readonly totalMemoryMb: number | null;
+  readonly sdkVersion: string | null;
+  readonly lastHeartbeatAt: string | null;
+  readonly isOnline: boolean;
+  readonly cpuPercent: number | null;
+  readonly ramPercent: number | null;
+  readonly diskUsedPercent: number | null;
+  readonly gpuCount: number;
+  readonly maxGpuUtilizationPercent: number | null;
+  readonly maxGpuVramPercent: number | null;
+}
+
+export interface HostNodeDetailDto {
+  readonly summary: HostNodeSummaryDto;
+  readonly ramUsedMb: number | null;
+  readonly containerMemoryLimitMb: number | null;
+  readonly containerCpuLimitCores: number | null;
+  readonly gcHeapMb: number | null;
+  readonly gen0Collections: number | null;
+  readonly gen1Collections: number | null;
+  readonly gen2Collections: number | null;
+  readonly threadPoolQueueLength: number | null;
+  readonly gpus: readonly GpuDeviceDto[];
+  readonly recentMetrics: readonly HostMetricPointDto[];
+}
+
+export interface TimeSeriesPointDto {
+  readonly bucketStart: string;
+  readonly requestCount: number;
+  readonly http4xxCount: number;
+  readonly http5xxCount: number;
+  readonly avgDurationMs: number;
+  readonly p50DurationMs: number;
+  readonly p95DurationMs: number;
+  readonly p99DurationMs: number;
+  readonly avgCpuPercent: number;
+  readonly avgRamPercent: number;
+  readonly avgGcHeapMb: number;
+  readonly avgLcpMs: number | null;
+  readonly avgInpMs: number | null;
+  readonly avgClsScore: number | null;
+}
+
+export interface TelemetryTimeSeriesDto {
+  readonly granularity: number | string;
+  readonly windowMinutes: number;
+  readonly points: readonly TimeSeriesPointDto[];
+}
+
+export interface GlobalSearchHitDto {
+  readonly kind: string;
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly route: string;
+}
+
+export interface GlobalSearchResultDto {
+  readonly query: string;
+  readonly hits: readonly GlobalSearchHitDto[];
+}
+
+export interface LiveTelemetryEventDto {
+  readonly id: string;
+  readonly kind: number | string;
+  readonly applicationId: string | null;
+  readonly applicationName: string;
+  readonly timestamp: string;
+  readonly severity: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly traceId: string | null;
+  readonly issueId: string | null;
+  readonly hostNodeId: string | null;
+  readonly incidentId: string | null;
+  readonly logLevel: number | string | null;
+}
+
+export function formatHostRoleLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'DotNetApi':
+      return '.NET API';
+    case 1:
+    case 'HostAgent':
+      return 'Lenser.Agent';
+    default:
+      return String(value);
+  }
+}
+
+export function formatLiveEventKindLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'Log':
+      return 'Log';
+    case 1:
+    case 'Request':
+      return 'Request';
+    case 2:
+    case 'Exception':
+      return 'Exception';
+    case 3:
+    case 'HostMetric':
+      return 'Host Metric';
+    case 4:
+    case 'Alarm':
+      return 'Alarm';
+    default:
+      return String(value);
+  }
+}

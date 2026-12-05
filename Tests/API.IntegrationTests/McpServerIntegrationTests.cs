@@ -184,6 +184,7 @@ public sealed class McpServerIntegrationTests
         Assert.Contains("search_logs", toolNames);
         Assert.Contains("search_inbound_requests", toolNames);
         Assert.Contains("get_trace_waterfall", toolNames);
+        Assert.Contains("get_host_metrics", toolNames);
 
         var appsResult = await mcpClient.CallToolAsync("list_applications");
         Assert.AreNotEqual(true, appsResult.IsError);
@@ -253,6 +254,12 @@ public sealed class McpServerIntegrationTests
         );
         Assert.AreNotEqual(true, updateResult.IsError);
         StringAssert.Contains(((TextContentBlock)updateResult.Content[0]).Text, "Resolved");
+
+        var hostsResult = await mcpClient.CallToolAsync(
+            "get_host_metrics",
+            new Dictionary<string, object?> { ["applicationId"] = app.Id }
+        );
+        Assert.AreNotEqual(true, hostsResult.IsError);
     }
 
     private async Task<AuthResponse> RegisterAndAuthorizeAsync(

@@ -35,4 +35,18 @@ describe('TelemetryService', () => {
     traceReq.flush({ traceId: 'abc123', nodes: [], logs: [] });
     await expect(tracePromise).resolves.toEqual(expect.objectContaining({ traceId: 'abc123' }));
   });
+
+  it('fetches time-series rollups and performs global search', async () => {
+    const seriesPromise = firstValueFrom(service.getTimeSeries({ windowMinutes: 60 }));
+    const seriesReq = httpMock.expectOne('/api/telemetry/timeseries?windowMinutes=60');
+    expect(seriesReq.request.method).toBe('GET');
+    seriesReq.flush({ granularity: 0, windowMinutes: 60, points: [] });
+    await expect(seriesPromise).resolves.toEqual(expect.objectContaining({ windowMinutes: 60 }));
+
+    const searchPromise = firstValueFrom(service.globalSearch('gpu-box', 10));
+    const searchReq = httpMock.expectOne('/api/telemetry/search?q=gpu-box&limit=10');
+    expect(searchReq.request.method).toBe('GET');
+    searchReq.flush({ query: 'gpu-box', hits: [] });
+    await expect(searchPromise).resolves.toEqual(expect.objectContaining({ query: 'gpu-box' }));
+  });
 });

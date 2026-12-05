@@ -1,9 +1,11 @@
 using App.Core.Account;
 using App.Core.Applications;
 using App.Core.Authentication;
+using App.Core.Hosts;
 using App.Core.Ingestion;
 using App.Core.Issues;
 using App.Core.Retention;
+using App.Core.Rollups;
 using App.Core.SourceMaps;
 using App.Core.Telemetry;
 using App.Data.Auditing;
@@ -35,6 +37,8 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<IRetentionService, RetentionService>();
         services.AddScoped<ISourceMapService, SourceMapService>();
         services.AddScoped<IIssueService, IssueService>();
+        services.AddScoped<IHostService, HostService>();
+        services.AddScoped<IMetricRollupService, MetricRollupService>();
 
         if (
             string.Equals(

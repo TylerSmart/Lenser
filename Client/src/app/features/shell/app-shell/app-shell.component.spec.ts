@@ -101,6 +101,8 @@ describe('AppShellComponent', () => {
     expect(text).toContain('Issues');
     expect(text).toContain('Explorer');
     expect(text).toContain('Traces');
+    expect(text).toContain('Hosts');
+    expect(text).toContain('Live Tail');
     expect(text).toContain('Applications');
     expect(text).toContain('Settings');
 

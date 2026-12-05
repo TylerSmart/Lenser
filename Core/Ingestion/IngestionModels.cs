@@ -93,6 +93,24 @@ public sealed record IngestWebVitalsItem(
     DateTimeOffset? Timestamp = null
 );
 
+public sealed record IngestMetricSampleItem(
+    DateTimeOffset? Timestamp = null,
+    double CpuPercent = 0,
+    double? ProcessCpuPercent = null,
+    double RamUsedMb = 0,
+    double RamTotalMb = 0,
+    double RamPercent = 0,
+    double? ContainerMemoryLimitMb = null,
+    double? ContainerCpuLimitCores = null,
+    double? GcHeapMb = null,
+    long? Gen0Collections = null,
+    long? Gen1Collections = null,
+    long? Gen2Collections = null,
+    long? ThreadPoolQueueLength = null,
+    double? DiskUsedPercent = null,
+    string? GpuMetricsJson = null
+);
+
 public sealed record IngestBatchRequest(
     string? AppVersion = null,
     IngestHostDescriptor? Host = null,
@@ -100,7 +118,8 @@ public sealed record IngestBatchRequest(
     IReadOnlyList<IngestDependencySpanItem>? Spans = null,
     IReadOnlyList<IngestLogEntryItem>? Logs = null,
     IReadOnlyList<IngestExceptionItem>? Exceptions = null,
-    IReadOnlyList<IngestWebVitalsItem>? WebVitals = null
+    IReadOnlyList<IngestWebVitalsItem>? WebVitals = null,
+    IReadOnlyList<IngestMetricSampleItem>? Metrics = null
 );
 
 public sealed record IngestBatchResultDto(
@@ -109,5 +128,6 @@ public sealed record IngestBatchResultDto(
     int AcceptedSpans,
     int AcceptedLogs,
     DateTimeOffset ProcessedAt,
-    int AcceptedExceptions = 0
+    int AcceptedExceptions = 0,
+    int AcceptedMetrics = 0
 );

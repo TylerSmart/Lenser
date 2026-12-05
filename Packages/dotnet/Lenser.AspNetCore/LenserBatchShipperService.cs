@@ -13,6 +13,12 @@ public sealed class LenserBatchShipperService(
 {
     private static readonly string InstanceId = Guid.NewGuid().ToString("N")[..12];
 
+    private readonly LenserHardwareSampler _sampler = new();
+    private DateTimeOffset? _lastMetricSampleAt;
+    private string? _cachedCpuModel;
+    private long? _cachedTotalMemoryMb;
+    private string? _cachedGpuSummaryJson;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var delayMs = Math.Clamp(options.Value.FlushIntervalMs, 100, 60_000);
@@ -36,19 +42,41 @@ public sealed class LenserBatchShipperService(
 
     public async Task FlushNowAsync(CancellationToken cancellationToken = default)
     {
+        var opts = options.Value;
+        var now = DateTimeOffset.UtcNow;
+
+        if (
+            opts.EnableHardwareMetrics
+            && (
+                !_lastMetricSampleAt.HasValue
+                || now - _lastMetricSampleAt.Value
+                    >= TimeSpan.FromSeconds(Math.Clamp(opts.MetricsSampleIntervalSeconds, 5, 3600))
+            )
+        )
+        {
+            _lastMetricSampleAt = now;
+            var hw = await _sampler.SampleAsync(includeDotNetRuntime: true, cancellationToken);
+            _cachedCpuModel ??= hw.CpuModel;
+            _cachedTotalMemoryMb ??= hw.TotalMemoryMb;
+            _cachedGpuSummaryJson = hw.GpuSummaryJson ?? _cachedGpuSummaryJson;
+            queue.EnqueueMetric(hw.Sample);
+        }
+
         if (!queue.HasPending)
         {
             return;
         }
 
-        var opts = options.Value;
         var host = new LenserHostPayload(
             HostName: Environment.MachineName,
             InstanceId: InstanceId,
             Role: LenserHostRole.DotNetApi,
             OsDescription: RuntimeInformation.OSDescription,
             Architecture: RuntimeInformation.OSArchitecture.ToString(),
+            CpuModel: _cachedCpuModel,
             LogicalCores: Environment.ProcessorCount,
+            TotalMemoryMb: _cachedTotalMemoryMb,
+            GpuSummaryJson: _cachedGpuSummaryJson,
             SdkVersion: opts.AppVersion ?? "0.1.0"
         );
 

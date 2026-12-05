@@ -75,6 +75,30 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'hosts',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/hosts/hosts-page/hosts-page.component').then(
+            (m) => m.HostsPageComponent,
+          ),
+      },
+      {
+        path: 'hosts/:id',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/hosts/host-detail-page/host-detail-page.component').then(
+            (m) => m.HostDetailPageComponent,
+          ),
+      },
+      {
+        path: 'live-tail',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/live-tail/live-tail-page/live-tail-page.component').then(
+            (m) => m.LiveTailPageComponent,
+          ),
+      },
+      {
         path: 'settings',
         loadComponent: () =>
           import('./features/settings/settings-page/settings-page.component').then(

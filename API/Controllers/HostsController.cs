@@ -1,0 +1,52 @@
+using App.Core.Hosts;
+using App.Core.Observability;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace App.API.Controllers;
+
+[ApiController]
+[Route("hosts")]
+[Authorize]
+public sealed class HostsController(IHostService hostService) : ControllerBase
+{
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<HostNodeSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetHosts(
+        [FromQuery] Guid? applicationId,
+        [FromQuery] HostRole? role,
+        [FromQuery] bool onlineOnly = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var hosts = await hostService.GetHostsAsync(
+            applicationId,
+            role,
+            onlineOnly,
+            cancellationToken
+        );
+        return Ok(hosts);
+    }
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(HostNodeDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetHostById(
+        Guid id,
+        [FromQuery] int windowMinutes = 60,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var host = await hostService.GetHostDetailAsync(id, windowMinutes, cancellationToken);
+        return host is not null ? Ok(host) : NotFound();
+    }
+
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteHost(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await hostService.DeleteHostAsync(id, cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
+}

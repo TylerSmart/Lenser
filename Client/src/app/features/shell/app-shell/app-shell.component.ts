@@ -22,6 +22,7 @@ import { AuthService } from '../../../core/services/auth/auth.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeMode, ThemeService } from '../../../core/services/theme/theme.service';
+import { GlobalSearchDialogComponent } from '../global-search-dialog/global-search-dialog.component';
 
 const THEME_ICONS: Record<ThemeMode, string> = {
   light: 'light_mode',
@@ -80,8 +81,19 @@ export class AppShellComponent {
   protected readonly isRemountingOutlet = signal<boolean>(false);
   private remountTimerId: ReturnType<typeof setTimeout> | null = null;
 
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.openGlobalSearch();
+    }
+  };
+
   constructor() {
     this.contextService.loadApplications();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this.handleKeyDown);
+    }
 
     this.authService.backendRecovered$
       ?.pipe(takeUntilDestroyed(this.destroyRef))
@@ -92,6 +104,9 @@ export class AppShellComponent {
       });
 
     this.destroyRef.onDestroy(() => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', this.handleKeyDown);
+      }
       if (this.remountTimerId !== null) {
         clearTimeout(this.remountTimerId);
         this.remountTimerId = null;
@@ -120,6 +135,17 @@ export class AppShellComponent {
   onTimeRangeChange(event: Event): void {
     const select = event.target as HTMLSelectElement;
     this.contextService.setTimeRange(select.value as TimeRangePreset);
+  }
+
+  openGlobalSearch(): void {
+    if (
+      this.dialog.openDialogs.some(
+        (d) => d.componentInstance instanceof GlobalSearchDialogComponent,
+      )
+    ) {
+      return;
+    }
+    this.dialog.open(GlobalSearchDialogComponent, { width: '560px' });
   }
 
   onLogout(): void {

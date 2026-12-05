@@ -170,3 +170,36 @@ public sealed record TraceWaterfallDto(
     IReadOnlyList<TraceWaterfallNodeDto> Nodes,
     IReadOnlyList<LogEntryDto> Logs
 );
+
+public sealed record TimeSeriesPointDto(
+    DateTimeOffset BucketStart,
+    long RequestCount,
+    long Http4xxCount,
+    long Http5xxCount,
+    double AvgDurationMs,
+    double P50DurationMs,
+    double P95DurationMs,
+    double P99DurationMs,
+    double AvgCpuPercent,
+    double AvgRamPercent,
+    double AvgGcHeapMb,
+    double? AvgLcpMs,
+    double? AvgInpMs,
+    double? AvgClsScore
+);
+
+public sealed record TelemetryTimeSeriesDto(
+    MetricRollupGranularity Granularity,
+    int WindowMinutes,
+    IReadOnlyList<TimeSeriesPointDto> Points
+);
+
+public sealed record GlobalSearchHitDto(
+    string Kind,
+    string Id,
+    string Title,
+    string Subtitle,
+    string Route
+);
+
+public sealed record GlobalSearchResultDto(string Query, IReadOnlyList<GlobalSearchHitDto> Hits);

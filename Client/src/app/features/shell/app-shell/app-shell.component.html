@@ -30,6 +30,14 @@
         <mat-icon>account_tree</mat-icon>
         <span>Traces</span>
       </a>
+      <a mat-button routerLink="/hosts" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>dns</mat-icon>
+        <span>Hosts</span>
+      </a>
+      <a mat-button routerLink="/live-tail" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>sensors</mat-icon>
+        <span>Live Tail</span>
+      </a>
       <a mat-button routerLink="/applications" routerLinkActive="active-nav-link" class="nav-link">
         <mat-icon>apps</mat-icon>
         <span>Applications</span>
@@ -41,6 +49,17 @@
     </nav>
 
     <div class="top-actions">
+      <button
+        type="button"
+        mat-icon-button
+        data-testid="global-search-btn"
+        aria-label="Global search (Ctrl+K)"
+        matTooltip="Global Search (Ctrl+K)"
+        (click)="openGlobalSearch()"
+      >
+        <mat-icon>search</mat-icon>
+      </button>
+
       <!-- Theme Switcher -->
       <button
         mat-icon-button
@@ -248,22 +267,22 @@
       <span>Explorer</span>
     </a>
     <a
-      routerLink="/traces"
+      routerLink="/hosts"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"
-      aria-label="Traces"
+      aria-label="Hosts"
     >
-      <mat-icon>account_tree</mat-icon>
-      <span>Traces</span>
+      <mat-icon>dns</mat-icon>
+      <span>Hosts</span>
     </a>
     <a
-      routerLink="/applications"
+      routerLink="/live-tail"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"
-      aria-label="Applications"
+      aria-label="Live Tail"
     >
-      <mat-icon>apps</mat-icon>
-      <span>Apps</span>
+      <mat-icon>sensors</mat-icon>
+      <span>Live</span>
     </a>
     <a
       routerLink="/settings"

@@ -1,0 +1,156 @@
+<div class="host-detail-page">
+  <div class="page-header">
+    <div>
+      <a mat-button routerLink="/hosts" class="back-link">
+        <mat-icon>arrow_back</mat-icon>
+        <span>Hosts &amp; GPU Fleet</span>
+      </a>
+      <h1>Host Telemetry{{ detail() ? ': ' + detail()!.summary.hostName : '' }}</h1>
+    </div>
+
+    @if (detail(); as host) {
+      <div class="header-actions">
+        <button type="button" mat-stroked-button (click)="loadHost()">
+          <mat-icon>refresh</mat-icon>
+          <span>Refresh</span>
+        </button>
+        <button
+          type="button"
+          mat-stroked-button
+          data-testid="delete-host-btn"
+          (click)="deleteHost()"
+        >
+          <mat-icon>delete</mat-icon>
+          <span>Remove Host</span>
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (isLoading()) {
+    <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (detail(); as d) {
+    <mat-card class="meta-card">
+      <div class="meta-grid">
+        <div>
+          <span class="meta-label">Role</span>
+          <strong>{{ formatRole(d.summary.role) }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Status</span>
+          <strong>{{ d.summary.isOnline ? 'Online' : 'Offline' }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">CPU</span>
+          <strong>{{ d.summary.cpuModel || d.summary.architecture || '—' }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Cores / Memory</span>
+          <strong>
+            {{ d.summary.logicalCores ?? '—' }} cores ·
+            {{
+              d.summary.totalMemoryMb ? (d.summary.totalMemoryMb | number: '1.0-0') + ' MB' : '—'
+            }}
+          </strong>
+        </div>
+        <div>
+          <span class="meta-label">OS</span>
+          <strong>{{ d.summary.osDescription || '—' }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Last Heartbeat</span>
+          <strong>{{
+            d.summary.lastHeartbeatAt ? (d.summary.lastHeartbeatAt | date: 'medium') : 'Never'
+          }}</strong>
+        </div>
+      </div>
+
+      @if (d.containerMemoryLimitMb || d.containerCpuLimitCores || d.gcHeapMb !== null) {
+        <div class="runtime-pills">
+          @if (d.containerMemoryLimitMb) {
+            <span class="pill"
+              >cgroup Mem Limit: {{ d.containerMemoryLimitMb | number: '1.0-0' }} MB</span
+            >
+          }
+          @if (d.containerCpuLimitCores) {
+            <span class="pill">cgroup CPU Limit: {{ d.containerCpuLimitCores }} cores</span>
+          }
+          @if (d.gcHeapMb !== null) {
+            <span class="pill">.NET GC Heap: {{ d.gcHeapMb | number: '1.0-1' }} MB</span>
+          }
+          @if (d.gen0Collections !== null) {
+            <span class="pill"
+              >GC Gen0/1/2: {{ d.gen0Collections }}/{{ d.gen1Collections }}/{{
+                d.gen2Collections
+              }}</span
+            >
+          }
+          @if (d.threadPoolQueueLength !== null) {
+            <span class="pill">ThreadPool Queue: {{ d.threadPoolQueueLength }}</span>
+          }
+        </div>
+      }
+    </mat-card>
+
+    @if (d.gpus.length > 0) {
+      <section class="gpu-section" aria-label="Detected GPUs">
+        <h2>GPU Accelerators ({{ d.gpus.length }})</h2>
+        <div class="gpu-grid">
+          @for (gpu of d.gpus; track gpu.index) {
+            <mat-card class="gpu-card" data-testid="gpu-device-card">
+              <div class="gpu-top">
+                <strong>GPU {{ gpu.index }}: {{ gpu.name }}</strong>
+                <span class="pill">{{ gpu.vendor }}</span>
+              </div>
+
+              <div class="meter-row">
+                <span>Compute Utilization: {{ gpu.utilizationPercent | number: '1.0-1' }}%</span>
+                <mat-progress-bar
+                  mode="determinate"
+                  [value]="gpu.utilizationPercent"
+                ></mat-progress-bar>
+              </div>
+
+              <div class="meter-row">
+                <span>
+                  VRAM: {{ gpu.vramUsedMb | number: '1.0-0' }} /
+                  {{ gpu.vramTotalMb | number: '1.0-0' }} MB ({{
+                    gpu.vramPercent | number: '1.0-1'
+                  }}%)
+                </span>
+                <mat-progress-bar mode="determinate" [value]="gpu.vramPercent"></mat-progress-bar>
+              </div>
+
+              <div class="gpu-stats">
+                @if (gpu.temperatureC !== null) {
+                  <span>Temp: {{ gpu.temperatureC | number: '1.0-0' }} °C</span>
+                }
+                @if (gpu.powerDrawWatts !== null) {
+                  <span>Power: {{ gpu.powerDrawWatts | number: '1.0-1' }} W</span>
+                }
+              </div>
+            </mat-card>
+          }
+        </div>
+      </section>
+    }
+
+    <mat-card class="history-card">
+      <h2>CPU &amp; RAM Utilization History</h2>
+      @if (d.recentMetrics.length === 0) {
+        <p class="empty-note">No metric samples stored yet for this host.</p>
+      } @else {
+        <svg
+          viewBox="0 0 480 115"
+          class="history-svg"
+          role="img"
+          aria-label="Host CPU and RAM chart"
+        >
+          <polyline [attr.points]="ramPolyline()" class="line-ram"></polyline>
+          <polyline [attr.points]="cpuPolyline()" class="line-cpu"></polyline>
+        </svg>
+        <p class="chart-legend">Solid: System CPU % · Dashed: RAM %</p>
+      }
+    </mat-card>
+  }
+</div>

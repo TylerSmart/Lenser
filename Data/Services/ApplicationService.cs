@@ -174,11 +174,17 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             );
         }
 
-        // Clear ExceptionOccurrence links before removing Application/InboundRequestEvents (NoAction FK)
+        // Clear ExceptionOccurrence, MetricSample, and MetricRollup links before removing Application/InboundRequestEvents (NoAction FKs)
         if (dbContext.Database.IsRelational())
         {
             await dbContext
                 .ExceptionOccurrences.Where(o => o.ApplicationId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
+                .MetricSamples.Where(m => m.ApplicationId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
+                .MetricRollups.Where(r => r.ApplicationId == id)
                 .ExecuteDeleteAsync(cancellationToken);
         }
         else
@@ -190,6 +196,22 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             {
                 dbContext.ExceptionOccurrences.RemoveRange(occs);
                 await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var samples = await dbContext
+                .MetricSamples.Where(m => m.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            if (samples.Count > 0)
+            {
+                dbContext.MetricSamples.RemoveRange(samples);
+            }
+
+            var rollups = await dbContext
+                .MetricRollups.Where(r => r.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            if (rollups.Count > 0)
+            {
+                dbContext.MetricRollups.RemoveRange(rollups);
             }
         }
 

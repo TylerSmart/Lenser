@@ -1,0 +1,108 @@
+<div class="live-tail-page">
+  <div class="page-header">
+    <div>
+      <h1>Live Telemetry Tail</h1>
+      <p class="subtitle">
+        Real-time SignalR stream of incoming logs, HTTP requests, exceptions, host metrics, and
+        alarms.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <span
+        class="status-pill"
+        [class.connected]="liveTailService.connectionState() === 'Connected'"
+        data-testid="live-tail-status"
+      >
+        {{ liveTailService.connectionState() }}
+      </span>
+      <button
+        type="button"
+        mat-stroked-button
+        data-testid="live-tail-pause-btn"
+        (click)="liveTailService.togglePause()"
+      >
+        <mat-icon>{{ liveTailService.paused() ? 'play_arrow' : 'pause' }}</mat-icon>
+        <span>{{ liveTailService.paused() ? 'Resume' : 'Pause' }}</span>
+      </button>
+      <button type="button" mat-stroked-button (click)="liveTailService.clear()">
+        <mat-icon>clear_all</mat-icon>
+        <span>Clear</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="filters-bar">
+    <label class="filter-field" for="live-tail-kind">
+      <span>Kind</span>
+      <select
+        id="live-tail-kind"
+        aria-label="Filter stream by event kind"
+        [value]="kindFilter()?.toString() ?? ''"
+        (change)="onKindChange($event)"
+      >
+        <option value="">All Events</option>
+        <option value="0">Logs</option>
+        <option value="1">HTTP Requests</option>
+        <option value="2">Exceptions</option>
+        <option value="3">Host Metrics</option>
+        <option value="4">Alarms</option>
+      </select>
+    </label>
+
+    <label class="search-field" for="live-tail-search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        id="live-tail-search"
+        type="search"
+        placeholder="Filter live stream (path, message, TraceId)..."
+        aria-label="Search live stream"
+        [value]="searchTerm()"
+        (input)="onSearchInput($event)"
+      />
+    </label>
+  </div>
+
+  @if (filteredEvents().length === 0) {
+    <mat-card class="empty-card">
+      <p>
+        Waiting for live telemetry batches over SignalR
+        <code>/api/hubs/telemetry</code>...
+      </p>
+    </mat-card>
+  } @else {
+    <div class="stream-list" role="log" aria-live="polite">
+      @for (evt of filteredEvents(); track evt.id) {
+        <mat-card
+          class="stream-row"
+          [attr.data-severity]="evt.severity"
+          data-testid="live-tail-row"
+        >
+          <div class="row-top">
+            <div class="row-badges">
+              <span class="pill kind-pill">{{ formatKind(evt.kind) }}</span>
+              <span class="pill app-pill">{{ evt.applicationName }}</span>
+              <span class="row-ts">{{ evt.timestamp | date: 'mediumTime' }}</span>
+            </div>
+            <div class="row-links">
+              @if (evt.traceId) {
+                <a mat-button [routerLink]="['/traces', evt.traceId]">Trace</a>
+              }
+              @if (evt.issueId) {
+                <a mat-button [routerLink]="['/issues', evt.issueId]">Issue</a>
+              }
+              @if (evt.hostNodeId && !evt.traceId && !evt.issueId) {
+                <a mat-button [routerLink]="['/hosts', evt.hostNodeId]">Host</a>
+              }
+            </div>
+          </div>
+
+          <div class="row-title">{{ evt.title }}</div>
+          @if (evt.summary) {
+            <div class="row-summary">{{ evt.summary }}</div>
+          }
+        </mat-card>
+      }
+    </div>
+  }
+</div>

@@ -99,6 +99,36 @@ public sealed record LenserWebVitalsPayload(
     DateTimeOffset? Timestamp = null
 );
 
+public sealed record LenserGpuDeviceSnapshot(
+    int Index,
+    string Name,
+    string Vendor,
+    double UtilizationPercent,
+    double VramUsedMb,
+    double VramTotalMb,
+    double VramPercent,
+    double? TemperatureC = null,
+    double? PowerDrawWatts = null
+);
+
+public sealed record LenserMetricSamplePayload(
+    DateTimeOffset Timestamp,
+    double CpuPercent,
+    double? ProcessCpuPercent = null,
+    double RamUsedMb = 0,
+    double RamTotalMb = 0,
+    double RamPercent = 0,
+    double? ContainerMemoryLimitMb = null,
+    double? ContainerCpuLimitCores = null,
+    double? GcHeapMb = null,
+    long? Gen0Collections = null,
+    long? Gen1Collections = null,
+    long? Gen2Collections = null,
+    long? ThreadPoolQueueLength = null,
+    double? DiskUsedPercent = null,
+    string? GpuMetricsJson = null
+);
+
 public sealed record LenserBatchPayload(
     string? AppVersion = null,
     LenserHostPayload? Host = null,
@@ -106,5 +136,6 @@ public sealed record LenserBatchPayload(
     IReadOnlyList<LenserSpanPayload>? Spans = null,
     IReadOnlyList<LenserLogPayload>? Logs = null,
     IReadOnlyList<LenserExceptionPayload>? Exceptions = null,
-    IReadOnlyList<LenserWebVitalsPayload>? WebVitals = null
+    IReadOnlyList<LenserWebVitalsPayload>? WebVitals = null,
+    IReadOnlyList<LenserMetricSamplePayload>? Metrics = null
 );

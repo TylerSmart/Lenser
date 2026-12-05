@@ -1,10 +1,12 @@
 using App.API.Authentication;
 using App.API.Hosting;
 using App.API.Http;
+using App.API.Hubs;
 using App.API.Mcp;
 using App.Core;
 using App.Core.Applications;
 using App.Core.Authentication;
+using App.Core.LiveTail;
 using App.Core.Observability;
 using App.Data;
 using App.Infrastructure;
@@ -170,6 +172,8 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddDataServices(builder.Configuration);
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppMcpServer(builder.Configuration);
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<ITelemetryStreamBroadcaster, SignalRTelemetryStreamBroadcaster>();
 builder.Services.AddSingleton<ILenserTransport, InProcessSelfMonitorLenserTransport>();
 builder.AddLenser(options =>
 {
@@ -177,6 +181,7 @@ builder.AddLenser(options =>
     options.AppVersion = ApiBuildVersion.Info.Version;
 });
 builder.Services.AddHostedService<RetentionPurgeBackgroundService>();
+builder.Services.AddHostedService<MetricRollupBackgroundService>();
 
 // Every other Angular asset is content-hashed and safe to cache forever, while index.html,
 // the web manifest, and Angular Service Worker control files keep their names across deploys.
@@ -294,6 +299,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGroup("/api").MapControllers();
+
+app.MapHub<TelemetryHub>("/api/hubs/telemetry");
 
 app.MapGet("/version", () => Results.Ok(ApiBuildVersion.Info))
     .AllowAnonymous()

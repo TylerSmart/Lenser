@@ -1,6 +1,7 @@
 using App.Core.Applications;
 using App.Core.Common;
 using App.Core.Observability;
+using App.Core.Rollups;
 using App.Core.Telemetry;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,8 @@ namespace App.Data.Services;
 
 public sealed class TelemetryQueryService(
     AppDbContext dbContext,
-    IApplicationService applicationService
+    IApplicationService applicationService,
+    IMetricRollupService? rollupService = null
 ) : ITelemetryQueryService
 {
     public async Task<ObservabilityOverviewDto> GetOverviewAsync(
@@ -757,6 +759,211 @@ public sealed class TelemetryQueryService(
         }
 
         return result;
+    }
+
+    public async Task<TelemetryTimeSeriesDto> GetTimeSeriesAsync(
+        Guid? applicationId = null,
+        int windowMinutes = 60,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var clampedWindow = Math.Clamp(windowMinutes, 5, 60 * 24 * 90);
+        var now = DateTimeOffset.UtcNow;
+        var since = now.AddMinutes(-clampedWindow);
+        var gran =
+            clampedWindow <= 360
+                ? MetricRollupGranularity.OneMinute
+                : MetricRollupGranularity.OneHour;
+
+        if (rollupService is not null)
+        {
+            await rollupService.RefreshRollupsAsync(
+                now.AddMinutes(-Math.Min(clampedWindow, 60)),
+                now.AddMinutes(1),
+                cancellationToken
+            );
+        }
+
+        var query = dbContext
+            .MetricRollups.AsNoTracking()
+            .Where(r => r.Granularity == gran && r.BucketStart >= since && r.HostNodeId == null);
+
+        if (applicationId.HasValue)
+        {
+            query = query.Where(r => r.ApplicationId == applicationId.Value);
+        }
+
+        var rawBuckets = await query.OrderBy(r => r.BucketStart).ToListAsync(cancellationToken);
+
+        var points = rawBuckets
+            .GroupBy(r => r.BucketStart)
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var list = g.ToList();
+                var totalReqs = list.Sum(x => x.RequestCount);
+                var reqWeightSum = list.Sum(x => x.RequestCount);
+                var avgDur =
+                    reqWeightSum > 0
+                        ? list.Sum(x => x.AvgDurationMs * x.RequestCount) / reqWeightSum
+                        : 0;
+                var lcpVals = list.Where(x => x.AvgLcpMs.HasValue)
+                    .Select(x => x.AvgLcpMs!.Value)
+                    .ToList();
+                var inpVals = list.Where(x => x.AvgInpMs.HasValue)
+                    .Select(x => x.AvgInpMs!.Value)
+                    .ToList();
+                var clsVals = list.Where(x => x.AvgClsScore.HasValue)
+                    .Select(x => x.AvgClsScore!.Value)
+                    .ToList();
+                var sampleBuckets = list.Where(x => x.SampleCount > 0).ToList();
+
+                return new TimeSeriesPointDto(
+                    BucketStart: g.Key,
+                    RequestCount: totalReqs,
+                    Http4xxCount: list.Sum(x => x.Http4xxCount),
+                    Http5xxCount: list.Sum(x => x.Http5xxCount),
+                    AvgDurationMs: Math.Round(avgDur, 2),
+                    P50DurationMs: reqWeightSum > 0
+                        ? Math.Round(list.Max(x => x.P50DurationMs), 2)
+                        : 0,
+                    P95DurationMs: reqWeightSum > 0
+                        ? Math.Round(list.Max(x => x.P95DurationMs), 2)
+                        : 0,
+                    P99DurationMs: reqWeightSum > 0
+                        ? Math.Round(list.Max(x => x.P99DurationMs), 2)
+                        : 0,
+                    AvgCpuPercent: sampleBuckets.Count > 0
+                        ? Math.Round(sampleBuckets.Average(x => x.AvgCpuPercent), 2)
+                        : 0,
+                    AvgRamPercent: sampleBuckets.Count > 0
+                        ? Math.Round(sampleBuckets.Average(x => x.AvgRamPercent), 2)
+                        : 0,
+                    AvgGcHeapMb: sampleBuckets.Count > 0
+                        ? Math.Round(sampleBuckets.Average(x => x.AvgGcHeapMb), 2)
+                        : 0,
+                    AvgLcpMs: lcpVals.Count > 0 ? Math.Round(lcpVals.Average(), 2) : null,
+                    AvgInpMs: inpVals.Count > 0 ? Math.Round(inpVals.Average(), 2) : null,
+                    AvgClsScore: clsVals.Count > 0 ? Math.Round(clsVals.Average(), 4) : null
+                );
+            })
+            .ToList();
+
+        return new TelemetryTimeSeriesDto(gran, clampedWindow, points);
+    }
+
+    public async Task<GlobalSearchResultDto> GlobalSearchAsync(
+        string query,
+        int limit = 20,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var term = query.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            return new GlobalSearchResultDto(string.Empty, []);
+        }
+
+        var lower = term.ToLowerInvariant();
+        var perKind = Math.Clamp(limit / 3, 4, 10);
+        var hits = new List<GlobalSearchHitDto>();
+
+        var traces = await dbContext
+            .InboundRequestEvents.AsNoTracking()
+            .Where(r =>
+                r.TraceId.ToLower().Contains(lower)
+                || r.Path.ToLower().Contains(lower)
+                || (r.ClientIp != null && r.ClientIp.ToLower().Contains(lower))
+            )
+            .OrderByDescending(r => r.Timestamp)
+            .Select(r => new
+            {
+                r.TraceId,
+                r.Method,
+                r.Path,
+                r.StatusCode,
+                r.ClientIp,
+                r.DurationMs,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var t in traces)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Trace",
+                    Id: t.TraceId,
+                    Title: $"{t.Method} {t.Path} ({t.StatusCode})",
+                    Subtitle: $"Trace {t.TraceId[..Math.Min(12, t.TraceId.Length)]} · {t.ClientIp ?? "-"} · {t.DurationMs:0.#}ms",
+                    Route: $"/traces/{t.TraceId}"
+                )
+            );
+        }
+
+        var issues = await dbContext
+            .ExceptionIssues.AsNoTracking()
+            .Where(i =>
+                i.Title.ToLower().Contains(lower)
+                || i.ExceptionType.ToLower().Contains(lower)
+                || (i.Culprit != null && i.Culprit.ToLower().Contains(lower))
+            )
+            .OrderByDescending(i => i.LastSeenAt)
+            .Select(i => new
+            {
+                i.Id,
+                i.Title,
+                i.Status,
+                i.OccurrenceCount,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var i in issues)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Issue",
+                    Id: i.Id.ToString(),
+                    Title: i.Title,
+                    Subtitle: $"{i.Status} · {i.OccurrenceCount} occurrences",
+                    Route: $"/issues/{i.Id}"
+                )
+            );
+        }
+
+        var hosts = await dbContext
+            .HostNodes.AsNoTracking()
+            .Where(h =>
+                h.HostName.ToLower().Contains(lower)
+                || h.InstanceId.ToLower().Contains(lower)
+                || (h.CpuModel != null && h.CpuModel.ToLower().Contains(lower))
+            )
+            .OrderByDescending(h => h.LastHeartbeatAt)
+            .Select(h => new
+            {
+                h.Id,
+                h.HostName,
+                h.Role,
+                h.OsDescription,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var h in hosts)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Host",
+                    Id: h.Id.ToString(),
+                    Title: h.HostName,
+                    Subtitle: $"{h.Role} · {h.OsDescription ?? "Host node"}",
+                    Route: $"/hosts/{h.Id}"
+                )
+            );
+        }
+
+        return new GlobalSearchResultDto(term, hits.Take(Math.Clamp(limit, 1, 50)).ToList());
     }
 
     private sealed record RawSpanNode(

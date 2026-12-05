@@ -28,6 +28,10 @@ public sealed class LenserOptions
 
     public int FlushIntervalMs { get; set; } = 1000;
 
+    public bool EnableHardwareMetrics { get; set; } = true;
+
+    public int MetricsSampleIntervalSeconds { get; set; } = 15;
+
     public bool UseCustomTransport { get; set; }
 
     public List<string> ExcludedPathPrefixes { get; set; } =

@@ -10,10 +10,16 @@ import { DashboardComponent } from './dashboard.component';
 
 describe('DashboardComponent', () => {
   let fixture: ComponentFixture<DashboardComponent>;
-  let mockTelemetryService: { getOverview: ReturnType<typeof vi.fn> };
+  let mockTelemetryService: {
+    getOverview: ReturnType<typeof vi.fn>;
+    getTimeSeries: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     mockTelemetryService = {
+      getTimeSeries: vi
+        .fn()
+        .mockReturnValue(of({ granularity: 0, windowMinutes: 1440, points: [] })),
       getOverview: vi.fn().mockReturnValue(
         of({
           totalApplications: 1,

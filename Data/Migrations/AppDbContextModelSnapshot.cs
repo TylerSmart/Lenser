@@ -624,6 +624,178 @@ namespace App.Data.Migrations
                     b.ToTable("LogEntries", (string)null);
                 });
 
+            modelBuilder.Entity("App.Data.Entities.MetricRollup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("AvgClsScore")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgCpuPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgDiskUsedPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgDurationMs")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgGcHeapMb")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("AvgInpMs")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("AvgLcpMs")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgProcessCpuPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgRamPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("AvgRamUsedMb")
+                        .HasColumnType("float");
+
+                    b.Property<DateTimeOffset>("BucketStart")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("GpuMetricsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Granularity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("HostNodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Http4xxCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Http5xxCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("MaxCpuPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("MaxRamPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("MaxRamUsedMb")
+                        .HasColumnType("float");
+
+                    b.Property<long>("MaxThreadPoolQueueLength")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("P50DurationMs")
+                        .HasColumnType("float");
+
+                    b.Property<double>("P95DurationMs")
+                        .HasColumnType("float");
+
+                    b.Property<double>("P99DurationMs")
+                        .HasColumnType("float");
+
+                    b.Property<double>("RamTotalMb")
+                        .HasColumnType("float");
+
+                    b.Property<long>("RequestCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("WebVitalSampleCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Granularity", "BucketStart");
+
+                    b.HasIndex("ApplicationId", "Granularity", "BucketStart");
+
+                    b.HasIndex("HostNodeId", "Granularity", "BucketStart");
+
+                    b.ToTable("MetricRollups");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.MetricSample", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("ContainerCpuLimitCores")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("ContainerMemoryLimitMb")
+                        .HasColumnType("float");
+
+                    b.Property<double>("CpuPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("DiskUsedPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("GcHeapMb")
+                        .HasColumnType("float");
+
+                    b.Property<long?>("Gen0Collections")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("Gen1Collections")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("Gen2Collections")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("GpuMetricsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("HostNodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("ProcessCpuPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("RamPercent")
+                        .HasColumnType("float");
+
+                    b.Property<double>("RamTotalMb")
+                        .HasColumnType("float");
+
+                    b.Property<double>("RamUsedMb")
+                        .HasColumnType("float");
+
+                    b.Property<long?>("ThreadPoolQueueLength")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("ApplicationId", "Timestamp");
+
+                    b.HasIndex("HostNodeId", "Timestamp");
+
+                    b.ToTable("MetricSamples");
+                });
+
             modelBuilder.Entity("App.Data.Entities.PersonalAccessToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -945,6 +1117,40 @@ namespace App.Data.Migrations
                         .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("App.Data.Entities.HostNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("HostNode");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.MetricRollup", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("App.Data.Entities.HostNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("HostNode");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.MetricSample", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("App.Data.Entities.HostNode", "HostNode")
                         .WithMany()

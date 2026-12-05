@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Security.Claims;
 using App.Core.Applications;
 using App.Core.Exceptions;
+using App.Core.Hosts;
 using App.Core.Issues;
 using App.Core.Observability;
 using App.Core.Telemetry;
@@ -14,7 +15,8 @@ namespace App.API.Mcp;
 public sealed class LenserMcpTools(
     IApplicationService applicationService,
     ITelemetryQueryService telemetryQueryService,
-    IIssueService issueService
+    IIssueService issueService,
+    IHostService hostService
 )
 {
     [McpServerTool(Name = "list_applications", ReadOnly = true)]
@@ -215,6 +217,44 @@ public sealed class LenserMcpTools(
             async () =>
                 await telemetryQueryService.GetTraceWaterfallAsync(traceId, cancellationToken)
                 ?? throw new NotFoundException($"Trace '{traceId}' was not found.")
+        );
+    }
+
+    [McpServerTool(Name = "get_host_metrics", ReadOnly = true)]
+    [Description(
+        "Retrieve CPU, RAM, container cgroup, .NET GC, Disk, and GPU telemetry across monitored hosts or for a specific host ID."
+    )]
+    public Task<CallToolResult> GetHostMetricsAsync(
+        [Description("Optional host node ID (Guid) for detailed metrics history")]
+            Guid? hostId = null,
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description("Metric history window in minutes when hostId is provided (default 60)")]
+            int windowMinutes = 60,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+            {
+                if (hostId.HasValue)
+                {
+                    return (object)(
+                        await hostService.GetHostDetailAsync(
+                            hostId.Value,
+                            windowMinutes,
+                            cancellationToken
+                        ) ?? throw new NotFoundException($"Host '{hostId}' was not found.")
+                    );
+                }
+
+                return await hostService.GetHostsAsync(
+                    applicationId,
+                    onlineOnly: false,
+                    cancellationToken: cancellationToken
+                );
+            }
         );
     }
 }

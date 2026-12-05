@@ -1,0 +1,77 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { RouterLink } from '@angular/router';
+import { formatLiveEventKindLabel } from '../../../core/models/observability.models';
+import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
+import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+
+@Component({
+  imports: [DatePipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule],
+  selector: 'app-live-tail-page',
+  templateUrl: './live-tail-page.component.html',
+  styleUrl: './live-tail-page.component.scss',
+})
+export class LiveTailPageComponent implements OnInit {
+  protected readonly liveTailService = inject(LiveTailService);
+  private readonly contextService = inject(ObservabilityContextService);
+
+  protected readonly formatKind = formatLiveEventKindLabel;
+  protected readonly kindFilter = signal<number | null>(null);
+  protected readonly searchTerm = signal('');
+
+  protected readonly filteredEvents = computed(() => {
+    const appId = this.contextService.selectedApplicationId();
+    const kind = this.kindFilter();
+    const term = this.searchTerm().trim().toLowerCase();
+
+    return this.liveTailService.events().filter((evt) => {
+      if (appId && evt.applicationId !== appId) {
+        return false;
+      }
+      if (kind !== null && Number(evt.kind) !== kind && evt.kind !== this.kindName(kind)) {
+        return false;
+      }
+      if (term) {
+        const hay =
+          `${evt.title} ${evt.summary} ${evt.applicationName} ${evt.traceId ?? ''}`.toLowerCase();
+        if (!hay.includes(term)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  });
+
+  ngOnInit(): void {
+    void this.liveTailService.connect();
+  }
+
+  onKindChange(event: Event): void {
+    const raw = (event.target as HTMLSelectElement).value;
+    this.kindFilter.set(raw === '' ? null : Number(raw));
+  }
+
+  onSearchInput(event: Event): void {
+    this.searchTerm.set((event.target as HTMLInputElement).value);
+  }
+
+  private kindName(val: number): string {
+    switch (val) {
+      case 0:
+        return 'Log';
+      case 1:
+        return 'Request';
+      case 2:
+        return 'Exception';
+      case 3:
+        return 'HostMetric';
+      case 4:
+        return 'Alarm';
+      default:
+        return '';
+    }
+  }
+}

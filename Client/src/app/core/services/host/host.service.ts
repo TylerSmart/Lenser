@@ -1,0 +1,37 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { apiUrl } from '../../api/api-url';
+import { HostNodeDetailDto, HostNodeSummaryDto } from '../../models/observability.models';
+
+@Service()
+export class HostService {
+  private readonly http = inject(HttpClient);
+
+  getHosts(filters?: {
+    applicationId?: string | null;
+    role?: number | null;
+    onlineOnly?: boolean;
+  }): Observable<readonly HostNodeSummaryDto[]> {
+    let params = new HttpParams();
+    if (filters?.applicationId) {
+      params = params.set('applicationId', filters.applicationId);
+    }
+    if (filters?.role !== null && filters?.role !== undefined) {
+      params = params.set('role', String(filters.role));
+    }
+    if (filters?.onlineOnly) {
+      params = params.set('onlineOnly', 'true');
+    }
+    return this.http.get<readonly HostNodeSummaryDto[]>(apiUrl('/hosts'), { params });
+  }
+
+  getHostDetail(id: string, windowMinutes = 60): Observable<HostNodeDetailDto> {
+    const params = new HttpParams().set('windowMinutes', String(windowMinutes));
+    return this.http.get<HostNodeDetailDto>(apiUrl(`/hosts/${id}`), { params });
+  }
+
+  deleteHost(id: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(`/hosts/${id}`));
+  }
+}

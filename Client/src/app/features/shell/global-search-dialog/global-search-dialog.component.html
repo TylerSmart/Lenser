@@ -1,0 +1,40 @@
+<h2 mat-dialog-title>Global Search</h2>
+<mat-dialog-content class="search-dialog-content">
+  <label class="search-input-box" for="global-search-input">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <input
+      id="global-search-input"
+      type="search"
+      data-testid="global-search-input"
+      placeholder="Search TraceId, ClientIp, path, exception, or host..."
+      aria-label="Global observability search"
+      [value]="query()"
+      (input)="onQueryInput($event)"
+      (keydown.enter)="executeSearch()"
+    />
+  </label>
+
+  @if (isSearching()) {
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+  }
+
+  @if (query().trim() && !isSearching() && hits().length === 0) {
+    <p class="empty-note">No matching traces, exception issues, or host nodes found.</p>
+  }
+
+  <div class="hits-list">
+    @for (hit of hits(); track hit.kind + hit.id) {
+      <button type="button" class="hit-row" data-testid="global-search-hit" (click)="openHit(hit)">
+        <span class="kind-pill">{{ hit.kind }}</span>
+        <div class="hit-body">
+          <strong>{{ hit.title }}</strong>
+          <span>{{ hit.subtitle }}</span>
+        </div>
+        <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+      </button>
+    }
+  </div>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" mat-button mat-dialog-close>Close</button>
+</mat-dialog-actions>

@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\API\App.API.csproj" />
+    <ProjectReference Include="..\..\Packages\dotnet\Lenser.Agent\Lenser.Agent.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.11" />
   </ItemGroup>

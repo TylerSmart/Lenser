@@ -29,6 +29,10 @@
         "/api/applications/**",
         "/api/telemetry/overview",
         "/api/telemetry/overview/**",
+        "/api/telemetry/timeseries",
+        "/api/telemetry/timeseries/**",
+        "/api/hosts",
+        "/api/hosts/**",
         "/api/issues",
         "/api/issues/**"
       ],

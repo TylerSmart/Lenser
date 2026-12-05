@@ -104,4 +104,32 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
         );
         return waterfall is not null ? Ok(waterfall) : NotFound();
     }
+
+    [HttpGet("timeseries")]
+    [ProducesResponseType(typeof(TelemetryTimeSeriesDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTimeSeries(
+        [FromQuery] Guid? applicationId,
+        [FromQuery] int windowMinutes = 60,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var series = await telemetryQueryService.GetTimeSeriesAsync(
+            applicationId,
+            windowMinutes,
+            cancellationToken
+        );
+        return Ok(series);
+    }
+
+    [HttpGet("search")]
+    [ProducesResponseType(typeof(GlobalSearchResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GlobalSearch(
+        [FromQuery] string q = "",
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var result = await telemetryQueryService.GlobalSearchAsync(q, limit, cancellationToken);
+        return Ok(result);
+    }
 }
