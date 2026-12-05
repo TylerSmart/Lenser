@@ -6,6 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
@@ -15,6 +16,7 @@ import {
   formatEnvironmentLabel,
   formatHealthLabel,
   formatLogLevelLabel,
+  healthSignalIcon,
 } from '../../../core/models/observability.models';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { TelemetryService } from '../../../core/services/telemetry/telemetry.service';
@@ -33,6 +35,7 @@ import { ApplicationDialogComponent } from '../../applications/application-dialo
     MatCardModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatTooltipModule,
     TelemetryChartComponent,
   ],
   selector: 'app-dashboard',
@@ -48,6 +51,7 @@ export class DashboardComponent {
   protected readonly formatEnv = formatEnvironmentLabel;
   protected readonly formatHealth = formatHealthLabel;
   protected readonly formatLevel = formatLogLevelLabel;
+  protected readonly signalIcon = healthSignalIcon;
 
   protected readonly overview = signal<ObservabilityOverviewDto | null>(null);
   protected readonly timeSeries = signal<TelemetryTimeSeriesDto | null>(null);
@@ -203,6 +207,10 @@ export class DashboardComponent {
         // Non-blocking for offline cached overview
       },
     });
+  }
+
+  selectAppContext(appId: string): void {
+    this.contextService.setApplication?.(appId);
   }
 
   openRegisterApplication(): void {

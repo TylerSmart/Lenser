@@ -559,6 +559,117 @@ table.mat-mdc-table.app-data-table {
   }
 }
 
+/* Actionable Application Health Callout & Signal Chips */
+.app-health-callout {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--app-warning) 42%, var(--mat-sys-outline-variant));
+  background: color-mix(
+    in srgb,
+    var(--app-warning-container) 62%,
+    var(--mat-sys-surface-container-low)
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  max-width: 100%;
+
+  &.critical-callout {
+    border-color: color-mix(in srgb, var(--mat-sys-error) 45%, var(--mat-sys-outline-variant));
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-error-container) 65%,
+      var(--mat-sys-surface-container-low)
+    );
+
+    .health-reason-icon {
+      color: var(--mat-sys-error);
+    }
+  }
+
+  &.offline-callout {
+    border-color: var(--mat-sys-outline-variant);
+    background: var(--mat-sys-surface-container-high);
+
+    .health-reason-icon {
+      color: var(--mat-sys-on-surface-variant);
+    }
+  }
+}
+
+.health-reason-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.health-reason-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 0.1rem;
+  color: var(--app-warning);
+  flex-shrink: 0;
+}
+
+.health-reason-text {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--mat-sys-on-surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.health-signal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+a.health-signal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+
+  mat-icon {
+    font-size: 14px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .chip-arrow {
+    color: var(--mat-sys-primary);
+  }
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+    border-color: var(--mat-sys-primary);
+  }
+
+  &.critical-chip {
+    border-color: color-mix(in srgb, var(--mat-sys-error) 50%, var(--mat-sys-outline-variant));
+    color: var(--mat-sys-on-error-container);
+    background: color-mix(in srgb, var(--mat-sys-error-container) 78%, var(--mat-sys-surface));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -12,7 +13,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { TraceSummaryDto } from '../../../core/models/observability.models';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -42,6 +43,7 @@ import { TelemetryService } from '../../../core/services/telemetry/telemetry.ser
 export class TracesPageComponent {
   private readonly telemetryService = inject(TelemetryService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -65,6 +67,29 @@ export class TracesPageComponent {
   protected readonly isLoading = signal(true);
 
   constructor() {
+    let initialized = false;
+    this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const appId = params.get('appId');
+      const errorsOnly = params.get('errorsOnly');
+      const minDurationMs = params.get('minDurationMs');
+      const prevAppId = this.contextService.selectedApplicationId();
+
+      if (errorsOnly !== null) {
+        this.errorsOnly.set(errorsOnly === 'true');
+      }
+      if (minDurationMs !== null) {
+        this.minDurationMs.set(minDurationMs);
+      }
+      if (appId) {
+        this.contextService.setApplication?.(appId);
+      }
+
+      if (initialized && (!appId || appId === prevAppId)) {
+        this.applyFilters();
+      }
+      initialized = true;
+    });
+
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       const range = this.contextService.selectedTimeRange();

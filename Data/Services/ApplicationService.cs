@@ -463,7 +463,10 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
         }
 
         var appIds = apps.Select(a => a.Id).ToList();
-        var windowStart = DateTimeOffset.UtcNow.AddHours(-24);
+        var now = DateTimeOffset.UtcNow;
+        var windowStart = now.AddHours(-24);
+        var recentCutoff = now.AddMinutes(-15);
+        var offlineThreshold = now.AddMinutes(-2);
 
         var activeKeysByApp = await dbContext
             .IngestionKeys.AsNoTracking()
@@ -480,6 +483,67 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                 r.ApplicationId,
                 r.StatusCode,
                 r.DurationMs,
+                r.Method,
+                r.Path,
+                r.Timestamp,
+            })
+            .ToListAsync(cancellationToken);
+
+        var errorLogs = await dbContext
+            .LogEntries.AsNoTracking()
+            .Where(l =>
+                appIds.Contains(l.ApplicationId)
+                && l.Timestamp >= windowStart
+                && l.Level >= TelemetryLogLevel.Error
+            )
+            .OrderByDescending(l => l.Timestamp)
+            .Select(l => new
+            {
+                l.ApplicationId,
+                l.Level,
+                l.Category,
+                l.Message,
+                l.Timestamp,
+            })
+            .ToListAsync(cancellationToken);
+
+        var openIssues = await dbContext
+            .ExceptionIssues.AsNoTracking()
+            .Where(i => appIds.Contains(i.ApplicationId) && i.Status == ExceptionIssueStatus.Open)
+            .OrderByDescending(i => i.LastSeenAt)
+            .Select(i => new
+            {
+                i.ApplicationId,
+                i.Title,
+                i.IsRegressed,
+                i.OccurrenceCount,
+            })
+            .ToListAsync(cancellationToken);
+
+        var activeIncidents = await dbContext
+            .AlarmIncidents.AsNoTracking()
+            .Where(i =>
+                i.ApplicationId.HasValue
+                && appIds.Contains(i.ApplicationId.Value)
+                && i.Status != AlarmIncidentStatus.Resolved
+            )
+            .OrderByDescending(i => i.TriggeredAt)
+            .Select(i => new
+            {
+                ApplicationId = i.ApplicationId!.Value,
+                i.Severity,
+                i.Title,
+            })
+            .ToListAsync(cancellationToken);
+
+        var appHosts = await dbContext
+            .HostNodes.AsNoTracking()
+            .Where(h => h.ApplicationId.HasValue && appIds.Contains(h.ApplicationId.Value))
+            .Select(h => new
+            {
+                ApplicationId = h.ApplicationId!.Value,
+                h.HostName,
+                h.LastHeartbeatAt,
             })
             .ToListAsync(cancellationToken);
 
@@ -494,14 +558,222 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                     var errors = g.LongCount(x => x.StatusCode >= 500);
                     var avg = count > 0 ? Math.Round(durations.Average(), 2) : 0;
                     var p95 = count > 0 ? Math.Round(ComputePercentile(durations, 0.95), 2) : 0;
-                    return (Count: (long)count, Errors: errors, Avg: avg, P95: p95);
+                    var latest5xx = g.Where(x => x.StatusCode >= 500)
+                        .OrderByDescending(x => x.Timestamp)
+                        .Select(x => (x.Method, x.Path, x.StatusCode))
+                        .FirstOrDefault();
+                    var hasRecent15m = g.Any(x => x.Timestamp >= recentCutoff);
+                    return (
+                        Count: (long)count,
+                        Errors: errors,
+                        Avg: avg,
+                        P95: p95,
+                        Latest5xx: latest5xx,
+                        HasRecent15m: hasRecent15m
+                    );
                 }
             );
 
+        var errorLogsByApp = errorLogs
+            .GroupBy(l => l.ApplicationId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var openIssuesByApp = openIssues
+            .GroupBy(i => i.ApplicationId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var incidentsByApp = activeIncidents
+            .GroupBy(i => i.ApplicationId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var hostsByApp = appHosts
+            .GroupBy(h => h.ApplicationId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         return apps.Select(a =>
             {
+                var appIdString = a.Id.ToString();
                 var keyCount = activeKeysByApp.GetValueOrDefault(a.Id, 0);
                 var stats = statsByApp.GetValueOrDefault(a.Id);
+                var appErrorLogs = errorLogsByApp.GetValueOrDefault(a.Id);
+                var appOpenIssues = openIssuesByApp.GetValueOrDefault(a.Id);
+                var appIncidents = incidentsByApp.GetValueOrDefault(a.Id);
+                var hostsForApp = hostsByApp.GetValueOrDefault(a.Id);
+
+                var signals = new List<ApplicationHealthSignalDto>();
+
+                if (appIncidents is { Count: > 0 })
+                {
+                    var hasCritical = appIncidents.Any(i => i.Severity == AlarmSeverity.Critical);
+                    signals.Add(
+                        new ApplicationHealthSignalDto(
+                            Code: "active_incidents",
+                            Severity: hasCritical ? "critical" : "warning",
+                            Label: appIncidents.Count == 1
+                                ? "1 active incident"
+                                : $"{appIncidents.Count} active incidents",
+                            Detail: $"Latest: {TruncateText(appIncidents[0].Title, 90)}",
+                            ActionRoute: "/alarms",
+                            ActionQueryParams: new Dictionary<string, string>
+                            {
+                                ["appId"] = appIdString,
+                                ["tab"] = "incidents",
+                            }
+                        )
+                    );
+                }
+
+                if (appOpenIssues is { Count: > 0 })
+                {
+                    var regressedCount = appOpenIssues.Count(i => i.IsRegressed);
+                    var issueQuery = new Dictionary<string, string>
+                    {
+                        ["appId"] = appIdString,
+                        ["status"] = "0",
+                    };
+                    if (regressedCount > 0)
+                    {
+                        issueQuery["regressedOnly"] = "true";
+                    }
+
+                    var issueLabel =
+                        $"{appOpenIssues.Count} open issue{(appOpenIssues.Count == 1 ? "" : "s")}";
+                    if (regressedCount > 0)
+                    {
+                        issueLabel = $"{issueLabel} ({regressedCount} regressed)";
+                    }
+
+                    signals.Add(
+                        new ApplicationHealthSignalDto(
+                            Code: "open_issues",
+                            Severity: regressedCount > 0 ? "critical" : "warning",
+                            Label: issueLabel,
+                            Detail: $"Latest: {TruncateText(appOpenIssues[0].Title, 90)}",
+                            ActionRoute: "/issues",
+                            ActionQueryParams: issueQuery
+                        )
+                    );
+                }
+
+                if (stats.Errors > 0)
+                {
+                    var errorRatePct = Math.Round(
+                        (double)stats.Errors / Math.Max(1, stats.Count) * 100.0,
+                        1
+                    );
+                    signals.Add(
+                        new ApplicationHealthSignalDto(
+                            Code: "http_5xx",
+                            Severity: stats.Errors >= 5 && errorRatePct >= 10.0
+                                ? "critical"
+                                : "warning",
+                            Label: $"{stats.Errors} HTTP 5xx ({errorRatePct:0.#}%)",
+                            Detail: $"Latest: {stats.Latest5xx.Method} {TruncateText(stats.Latest5xx.Path ?? "/", 60)} ({stats.Latest5xx.StatusCode})",
+                            ActionRoute: "/explorer",
+                            ActionQueryParams: new Dictionary<string, string>
+                            {
+                                ["appId"] = appIdString,
+                                ["tab"] = "requests",
+                                ["statusGroup"] = "5xx",
+                            }
+                        )
+                    );
+                }
+
+                if (appErrorLogs is { Count: > 0 })
+                {
+                    var criticalLogs = appErrorLogs.Count(l =>
+                        l.Level == TelemetryLogLevel.Critical
+                    );
+                    signals.Add(
+                        new ApplicationHealthSignalDto(
+                            Code: "error_logs",
+                            Severity: criticalLogs >= 5 ? "critical" : "warning",
+                            Label: appErrorLogs.Count == 1
+                                ? "1 error log (24h)"
+                                : $"{appErrorLogs.Count} error logs (24h)",
+                            Detail: $"Latest: [{appErrorLogs[0].Level}] {TruncateText(appErrorLogs[0].Message, 80)}",
+                            ActionRoute: "/explorer",
+                            ActionQueryParams: new Dictionary<string, string>
+                            {
+                                ["appId"] = appIdString,
+                                ["tab"] = "logs",
+                                ["minLevel"] = "4",
+                            }
+                        )
+                    );
+                }
+
+                if (stats.Count >= 3 && stats.P95 >= 1000.0)
+                {
+                    signals.Add(
+                        new ApplicationHealthSignalDto(
+                            Code: "high_latency",
+                            Severity: "warning",
+                            Label: $"P95 {stats.P95:0.#} ms",
+                            Detail: "95th percentile response time exceeds 1,000 ms (24h).",
+                            ActionRoute: "/traces",
+                            ActionQueryParams: new Dictionary<string, string>
+                            {
+                                ["appId"] = appIdString,
+                                ["minDurationMs"] = "1000",
+                            }
+                        )
+                    );
+                }
+
+                if (hostsForApp is { Count: > 0 })
+                {
+                    var offlineHosts = hostsForApp
+                        .Where(h =>
+                            !h.LastHeartbeatAt.HasValue
+                            || h.LastHeartbeatAt.Value < offlineThreshold
+                        )
+                        .ToList();
+                    if (offlineHosts.Count > 0)
+                    {
+                        var allHostsOffline =
+                            offlineHosts.Count == hostsForApp.Count
+                            && !a.IsSystemSelfMonitor
+                            && !stats.HasRecent15m;
+                        signals.Add(
+                            new ApplicationHealthSignalDto(
+                                Code: "offline_hosts",
+                                Severity: allHostsOffline ? "offline" : "warning",
+                                Label: offlineHosts.Count == 1
+                                    ? $"1 host offline ({offlineHosts[0].HostName})"
+                                    : $"{offlineHosts.Count} hosts offline",
+                                Detail: $"Missed heartbeat (>2m) from {offlineHosts[0].HostName}.",
+                                ActionRoute: "/hosts",
+                                ActionQueryParams: new Dictionary<string, string>
+                                {
+                                    ["appId"] = appIdString,
+                                }
+                            )
+                        );
+                    }
+                }
+
+                ApplicationHealthStatus computedHealth;
+                if (signals.Any(s => s.Severity == "critical"))
+                {
+                    computedHealth = ApplicationHealthStatus.Critical;
+                }
+                else if (signals.Count > 0 && signals.All(s => s.Severity == "offline"))
+                {
+                    computedHealth = ApplicationHealthStatus.Offline;
+                }
+                else if (signals.Count > 0)
+                {
+                    computedHealth = ApplicationHealthStatus.Warning;
+                }
+                else
+                {
+                    computedHealth = ApplicationHealthStatus.Healthy;
+                }
+
+                var healthSummary =
+                    signals.Count == 0
+                        ? "Healthy — no open issues, active incidents, HTTP 5xx responses, or error logs in the last 24h."
+                        : $"{string.Join(" · ", signals.Select(s => s.Label))} — {signals[0].Detail}";
+
                 return new ApplicationDto(
                     a.Id,
                     a.Name,
@@ -513,17 +785,33 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                     a.RequestRetentionDays,
                     a.IssueRetentionDays,
                     a.LastSeenAt,
-                    a.HealthStatus,
+                    computedHealth,
                     keyCount,
                     stats.Count,
                     stats.Errors,
                     stats.Avg,
                     stats.P95,
                     a.CreatedAt,
-                    a.ModifiedAt
+                    a.ModifiedAt,
+                    appOpenIssues?.Count ?? 0,
+                    appIncidents?.Count ?? 0,
+                    appErrorLogs?.Count ?? 0,
+                    healthSummary,
+                    signals
                 );
             })
             .ToList();
+    }
+
+    private static string TruncateText(string value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var normalized = value.Trim().ReplaceLineEndings(" ");
+        return normalized.Length <= maxLength ? normalized : $"{normalized[..maxLength]}…";
     }
 
     private async Task<string> GenerateUniqueSlugAsync(

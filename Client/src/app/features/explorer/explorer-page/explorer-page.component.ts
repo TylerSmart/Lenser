@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -14,7 +15,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   InboundRequestSummaryDto,
@@ -50,6 +51,7 @@ import { RequestDetailDialogComponent } from '../request-detail-dialog/request-d
 export class ExplorerPageComponent {
   private readonly telemetryService = inject(TelemetryService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -93,6 +95,40 @@ export class ExplorerPageComponent {
   protected readonly isLoadingLogs = signal(false);
 
   constructor() {
+    let initialized = false;
+    this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const appId = params.get('appId');
+      const tab = params.get('tab');
+      const statusGroup = params.get('statusGroup');
+      const minLevelRaw = params.get('minLevel');
+      const threatOnly = params.get('threatOnly');
+      const prevAppId = this.contextService.selectedApplicationId();
+
+      if (tab === 'logs') {
+        this.activeTabIndex.set(1);
+      } else if (tab === 'requests') {
+        this.activeTabIndex.set(0);
+      }
+
+      if (statusGroup !== null) {
+        this.statusGroup.set(statusGroup);
+      }
+      if (minLevelRaw !== null && minLevelRaw !== '' && !Number.isNaN(Number(minLevelRaw))) {
+        this.minLogLevel.set(Number(minLevelRaw));
+      }
+      if (threatOnly !== null) {
+        this.threatOnly.set(threatOnly === 'true');
+      }
+      if (appId) {
+        this.contextService.setApplication?.(appId);
+      }
+
+      if (initialized && (!appId || appId === prevAppId)) {
+        this.applyFilters();
+      }
+      initialized = true;
+    });
+
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       const range = this.contextService.selectedTimeRange();

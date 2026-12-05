@@ -56,6 +56,14 @@
     border-color: var(--mat-sys-primary);
     background: var(--mat-sys-surface-container-high);
   }
+
+  &.warn-card {
+    border-color: color-mix(in srgb, var(--app-warning) 55%, var(--mat-sys-outline-variant));
+  }
+
+  &.err-card {
+    border-color: color-mix(in srgb, var(--mat-sys-error) 60%, var(--mat-sys-outline-variant));
+  }
 }
 
 .app-item-top {

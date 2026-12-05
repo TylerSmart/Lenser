@@ -10,7 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { HostNodeSummaryDto, formatHostRoleLabel } from '../../../core/models/observability.models';
 import { HostService } from '../../../core/services/host/host.service';
@@ -38,6 +38,7 @@ import { ObservabilityContextService } from '../../../core/services/observabilit
 export class HostsPageComponent {
   private readonly hostService = inject(HostService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   protected readonly liveTailService = inject(LiveTailService);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -65,6 +66,13 @@ export class HostsPageComponent {
       : 'https://lenser.local';
 
   constructor() {
+    this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const appId = params.get('appId');
+      if (appId) {
+        this.contextService.setApplication?.(appId);
+      }
+    });
+
     void this.liveTailService.connect();
 
     this.liveTailService.hostMetric$.pipe(takeUntilDestroyed()).subscribe((update) => {

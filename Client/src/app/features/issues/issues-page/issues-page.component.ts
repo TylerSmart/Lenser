@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -13,7 +14,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ExceptionIssueSummaryDto,
@@ -46,6 +47,7 @@ import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog
 export class IssuesPageComponent {
   private readonly issueService = inject(IssueService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -71,6 +73,29 @@ export class IssuesPageComponent {
   protected readonly isLoading = signal(true);
 
   constructor() {
+    let initialized = false;
+    this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const appId = params.get('appId');
+      const statusRaw = params.get('status');
+      const regressedOnly = params.get('regressedOnly');
+      const prevAppId = this.contextService.selectedApplicationId();
+
+      if (statusRaw !== null) {
+        this.statusFilter.set(statusRaw === '' || statusRaw === 'all' ? null : Number(statusRaw));
+      }
+      if (regressedOnly !== null) {
+        this.regressedOnly.set(regressedOnly === 'true');
+      }
+      if (appId) {
+        this.contextService.setApplication?.(appId);
+      }
+
+      if (initialized && (!appId || appId === prevAppId)) {
+        this.applyFilters();
+      }
+      initialized = true;
+    });
+
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       untracked(() => {

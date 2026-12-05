@@ -128,4 +128,71 @@ describe('DashboardComponent', () => {
     );
     expect(canvases.length).toBe(4);
   });
+
+  it('renders actionable health callout and deep-link chips for warning apps', () => {
+    mockTelemetryService.getOverview.mockReturnValue(
+      of({
+        totalApplications: 1,
+        healthyApplications: 0,
+        onlineHostNodes: 1,
+        totalRequests: 10,
+        clientErrorRequests: 0,
+        serverErrorRequests: 0,
+        errorRatePercent: 0,
+        avgLatencyMs: 5.5,
+        p95LatencyMs: 12.1,
+        threatTaggedRequests: 0,
+        warningAndErrorLogs: 1,
+        applications: [
+          {
+            id: 'app-warn',
+            name: 'Checkout',
+            slug: 'checkout',
+            environment: 0,
+            description: null,
+            isSystemSelfMonitor: false,
+            logRetentionDays: null,
+            requestRetentionDays: null,
+            issueRetentionDays: null,
+            lastSeenAt: null,
+            healthStatus: 1,
+            activeKeyCount: 1,
+            requestCount24h: 10,
+            errorCount24h: 0,
+            avgLatencyMs24h: 5.5,
+            p95LatencyMs24h: 12.1,
+            createdAt: '2026-12-05T00:00:00Z',
+            modifiedAt: '2026-12-05T00:00:00Z',
+            openIssueCount: 1,
+            activeIncidentCount: 0,
+            errorLogCount24h: 2,
+            healthSummary: '1 open issue · 2 error logs (24h)',
+            healthSignals: [
+              {
+                code: 'open_issues',
+                severity: 'warning',
+                label: '1 open issue',
+                detail: 'Latest: InvalidOperationException: Redis timeout',
+                actionRoute: '/issues',
+                actionQueryParams: { appId: 'app-warn', status: '0' },
+              },
+            ],
+          },
+        ],
+        recentRequests: [],
+        recentLogs: [],
+      }),
+    );
+
+    fixture.componentInstance.loadOverview();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Warning');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="app-health-callout"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('InvalidOperationException: Redis timeout');
+    const chip = fixture.nativeElement.querySelector('[data-testid="app-health-signal-chip"]');
+    expect(chip?.textContent).toContain('1 open issue');
+  });
 });

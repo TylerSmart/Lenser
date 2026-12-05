@@ -29,6 +29,8 @@
             tabindex="0"
             role="button"
             [class.selected-app]="selectedAppId() === app.id"
+            [class.warn-card]="formatHealth(app.healthStatus) === 'Warning'"
+            [class.err-card]="formatHealth(app.healthStatus) === 'Critical'"
             (click)="selectApplication(app.id)"
             (keydown.enter)="selectApplication(app.id)"
           >
@@ -45,10 +47,51 @@
                 [class.warn-health]="formatHealth(app.healthStatus) === 'Warning'"
                 [class.err-health]="formatHealth(app.healthStatus) === 'Critical'"
                 [class.offline-health]="formatHealth(app.healthStatus) === 'Offline'"
+                [matTooltip]="app.healthSummary || ''"
               >
                 {{ formatHealth(app.healthStatus) }}
               </span>
             </div>
+
+            @if ((app.healthSignals?.length ?? 0) > 0) {
+              <div
+                class="app-health-callout"
+                [class.critical-callout]="formatHealth(app.healthStatus) === 'Critical'"
+                [class.offline-callout]="formatHealth(app.healthStatus) === 'Offline'"
+                data-testid="app-health-callout"
+              >
+                <div class="health-reason-line">
+                  <mat-icon class="health-reason-icon" aria-hidden="true">
+                    {{
+                      formatHealth(app.healthStatus) === 'Critical'
+                        ? 'error'
+                        : formatHealth(app.healthStatus) === 'Offline'
+                          ? 'cloud_off'
+                          : 'warning'
+                    }}
+                  </mat-icon>
+                  <span class="health-reason-text">{{ app.healthSignals![0].detail }}</span>
+                </div>
+
+                <div class="health-signal-chips">
+                  @for (sig of app.healthSignals!; track sig.code) {
+                    <a
+                      class="health-signal-chip"
+                      data-testid="app-health-signal-chip"
+                      [class.critical-chip]="sig.severity === 'critical'"
+                      [routerLink]="[sig.actionRoute]"
+                      [queryParams]="sig.actionQueryParams"
+                      [matTooltip]="sig.detail"
+                      (click)="$event.stopPropagation(); selectAppContext(app.id)"
+                    >
+                      <mat-icon aria-hidden="true">{{ signalIcon(sig.code) }}</mat-icon>
+                      <span>{{ sig.label }}</span>
+                      <mat-icon class="chip-arrow" aria-hidden="true">arrow_forward</mat-icon>
+                    </a>
+                  }
+                </div>
+              </div>
+            }
 
             <div class="app-item-meta">
               <span
@@ -56,6 +99,10 @@
               >
               <span>{{ app.activeKeyCount }} active keys</span>
               <span>{{ app.requestCount24h }} req / 24h</span>
+              <span>{{ app.errorCount24h }} 5xx</span>
+              @if ((app.openIssueCount ?? 0) > 0) {
+                <span>{{ app.openIssueCount }} open issues</span>
+              }
             </div>
 
             <div class="app-item-actions">
