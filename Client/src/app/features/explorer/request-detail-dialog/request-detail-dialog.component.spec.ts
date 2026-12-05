@@ -53,5 +53,8 @@ describe('RequestDetailDialogComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('[REDACTED]');
     expect(fixture.nativeElement.textContent).toContain('AuthFailure');
+    expect(fixture.nativeElement.textContent).toContain(
+      'TraceId: 0123456789abcdef0123456789abcdef',
+    );
   });
 });

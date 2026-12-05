@@ -40,7 +40,14 @@
                   <span class="system-pill">System Self-Monitor</span>
                 }
               </div>
-              <span class="health-pill">{{ formatHealth(app.healthStatus) }}</span>
+              <span
+                class="health-pill"
+                [class.warn-health]="formatHealth(app.healthStatus) === 'Warning'"
+                [class.err-health]="formatHealth(app.healthStatus) === 'Critical'"
+                [class.offline-health]="formatHealth(app.healthStatus) === 'Offline'"
+              >
+                {{ formatHealth(app.healthStatus) }}
+              </span>
             </div>
 
             <div class="app-item-meta">

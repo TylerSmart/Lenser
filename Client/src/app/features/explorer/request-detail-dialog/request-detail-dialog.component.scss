@@ -19,6 +19,18 @@ h2[mat-dialog-title] {
   border-radius: 0.65rem;
   background: var(--mat-sys-surface-container-low);
   font-size: 0.85rem;
+
+  > div {
+    min-width: 0;
+  }
+
+  .trace-id-item {
+    grid-column: 1 / -1;
+  }
+
+  code {
+    word-break: break-all;
+  }
 }
 
 .block {

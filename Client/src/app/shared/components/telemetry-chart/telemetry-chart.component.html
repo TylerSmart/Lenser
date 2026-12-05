@@ -1,0 +1,9 @@
+<div class="chart-wrap" [style.height.px]="heightPx()">
+  <canvas
+    #chartCanvas
+    [attr.aria-label]="ariaLabel()"
+    role="img"
+    data-testid="telemetry-chart-canvas"
+  ></canvas>
+  <span #colorProbe class="color-probe" aria-hidden="true"></span>
+</div>

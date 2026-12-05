@@ -180,6 +180,7 @@ builder.AddLenser(options =>
 {
     options.UseCustomTransport = true;
     options.AppVersion = ApiBuildVersion.Info.Version;
+    options.MetricsSampleIntervalSeconds = 5;
 });
 builder.Services.AddHostedService<RetentionPurgeBackgroundService>();
 builder.Services.AddHostedService<MetricRollupBackgroundService>();

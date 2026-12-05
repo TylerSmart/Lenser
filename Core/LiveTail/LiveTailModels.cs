@@ -1,3 +1,4 @@
+using App.Core.Hosts;
 using App.Core.Observability;
 
 namespace App.Core.LiveTail;
@@ -10,6 +11,15 @@ public enum LiveTelemetryEventKind
     HostMetric = 3,
     Alarm = 4,
 }
+
+public sealed record LiveHostMetricUpdateDto(
+    HostNodeSummaryDto Summary,
+    HostMetricPointDto Point,
+    long? Gen0Collections,
+    long? Gen1Collections,
+    long? Gen2Collections,
+    IReadOnlyList<GpuDeviceDto> Gpus
+);
 
 public sealed record LiveTelemetryEventDto(
     string Id,
@@ -24,5 +34,6 @@ public sealed record LiveTelemetryEventDto(
     Guid? IssueId = null,
     Guid? HostNodeId = null,
     Guid? IncidentId = null,
-    TelemetryLogLevel? LogLevel = null
+    TelemetryLogLevel? LogLevel = null,
+    LiveHostMetricUpdateDto? HostMetric = null
 );

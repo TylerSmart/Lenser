@@ -68,4 +68,72 @@ describe('LiveTailService', () => {
     service.clear();
     expect(service.events().length).toBe(0);
   });
+
+  it('emits hostMetric$ updates even when Live Tail stream is paused', () => {
+    const received: number[] = [];
+    service.hostMetric$.subscribe((u) => received.push(u.point.cpuPercent));
+
+    service.togglePause();
+    service.ingestIncomingBatch([
+      {
+        id: 'metric-1',
+        kind: 3,
+        applicationId: 'app-1',
+        applicationName: 'Lenser',
+        timestamp: '2026-12-05T00:00:10Z',
+        severity: 'info',
+        title: 'Host node-1',
+        summary: 'CPU 44.5%',
+        traceId: null,
+        issueId: null,
+        hostNodeId: 'host-1',
+        incidentId: null,
+        logLevel: null,
+        hostMetric: {
+          summary: {
+            id: 'host-1',
+            applicationId: 'app-1',
+            applicationName: 'Lenser',
+            hostName: 'node-1',
+            instanceId: 'inst-1',
+            role: 0,
+            osDescription: null,
+            architecture: null,
+            cpuModel: null,
+            logicalCores: 8,
+            totalMemoryMb: 16384,
+            sdkVersion: '0.1.0',
+            lastHeartbeatAt: '2026-12-05T00:00:10Z',
+            isOnline: true,
+            cpuPercent: 44.5,
+            ramPercent: 50,
+            diskUsedPercent: 30,
+            gpuCount: 0,
+            maxGpuUtilizationPercent: null,
+            maxGpuVramPercent: null,
+          },
+          point: {
+            timestamp: '2026-12-05T00:00:10Z',
+            cpuPercent: 44.5,
+            processCpuPercent: 10,
+            ramUsedMb: 8192,
+            ramTotalMb: 16384,
+            ramPercent: 50,
+            containerMemoryLimitMb: null,
+            containerCpuLimitCores: null,
+            gcHeapMb: 42,
+            threadPoolQueueLength: 0,
+            diskUsedPercent: 30,
+            gpus: [],
+          },
+          gen0Collections: 1,
+          gen1Collections: 0,
+          gen2Collections: 0,
+          gpus: [],
+        },
+      },
+    ]);
+
+    expect(received).toEqual([44.5]);
+  });
 });

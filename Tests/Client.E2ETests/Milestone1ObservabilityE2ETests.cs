@@ -18,6 +18,15 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         var lenserCard = Page.Locator("mat-card.app-card", new() { HasText = "Lenser" });
         await Expect(lenserCard).ToBeVisibleAsync();
         await Expect(lenserCard).ToContainTextAsync("System Self-Monitor");
+        var healthPill = lenserCard.Locator(".health-pill");
+        await Expect(healthPill).ToHaveTextAsync("Healthy");
+        var healthPillBox = await healthPill.BoundingBoxAsync();
+        Assert.IsNotNull(healthPillBox);
+        Assert.IsLessThan(
+            32,
+            healthPillBox.Height,
+            $"Health pill should stay single-line, got height {healthPillBox.Height}"
+        );
 
         // Wait briefly for SelfMonitorBackgroundService 1s flush interval
         await Task.Delay(1800);
@@ -184,6 +193,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         Assert.IsFalse(dialogText.Contains("super-secret-jwt", StringComparison.Ordinal));
         Assert.IsFalse(dialogText.Contains("top-secret-pw", StringComparison.Ordinal));
         Assert.IsFalse(dialogText.Contains("raw-query-secret", StringComparison.Ordinal));
+        StringAssert.Contains(dialogText, $"TraceId: {traceId}");
 
         // 4. Open Trace Waterfall and verify all 4 spans + correlated log
         await detailDialog.GetByTestId("view-trace-waterfall-btn").ClickAsync();
@@ -193,6 +203,24 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         var spanRows = Page.GetByTestId("waterfall-span-row");
         await Expect(spanRows).ToHaveCountAsync(4);
+        await spanRows.First.ClickAsync();
+        var selectedRow = Page.Locator(".span-row.selected-span");
+        await Expect(selectedRow).ToBeVisibleAsync();
+        var timelineBox = await Page.GetByTestId("waterfall-timeline").BoundingBoxAsync();
+        var selectedRowBox = await selectedRow.BoundingBoxAsync();
+        Assert.IsNotNull(timelineBox);
+        Assert.IsNotNull(selectedRowBox);
+        Assert.IsGreaterThanOrEqualTo(
+            timelineBox.Y - 0.5f,
+            selectedRowBox.Y,
+            "Selected span highlight clipped on top."
+        );
+        Assert.IsLessThanOrEqualTo(
+            timelineBox.Y + timelineBox.Height + 0.5f,
+            selectedRowBox.Y + selectedRowBox.Height,
+            "Selected span highlight clipped on bottom."
+        );
+
         var timelineText = await Page.GetByTestId("waterfall-timeline").InnerTextAsync();
         StringAssert.Contains(timelineText, "BrowserHttp");
         StringAssert.Contains(timelineText, "InboundRequest");

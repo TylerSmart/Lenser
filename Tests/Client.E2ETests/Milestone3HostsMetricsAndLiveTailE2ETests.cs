@@ -121,15 +121,22 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         var ingestResp = await httpClient.SendAsync(ingestReq);
         Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
 
-        // 1. Verify /dashboard rollup charts + Web Vitals scoped to Inference Cluster
+        // 1. Verify /dashboard rollup Chart.js canvases + Web Vitals scoped to Inference Cluster
         await Page.ReloadAsync();
         await Page.Locator("#shell-app-select").SelectOptionAsync(app.Id.ToString());
-        await Expect(Page.GetByTestId("overview-timeseries-card")).ToBeVisibleAsync();
+        var overviewCard = Page.GetByTestId("overview-timeseries-card");
+        await Expect(overviewCard).ToBeVisibleAsync();
         await Expect(Page.GetByTestId("vital-lcp")).ToContainTextAsync("1,120 ms");
+        var overviewCharts = overviewCard.GetByTestId("telemetry-chart-canvas");
+        await Expect(overviewCharts).ToHaveCountAsync(4);
+        await Expect(overviewCharts.First).ToBeVisibleAsync();
+        await overviewCharts.First.HoverAsync();
 
-        // 2. Navigate to /hosts and verify Host & GPU fleet
+        // 2. Navigate to /hosts and verify Host & GPU fleet + live SignalR host metric push
         await Page.Locator("a[routerlink='/hosts']").First.ClickAsync();
         await Expect(Page.Locator("h1")).ToContainTextAsync("Hosts & GPU Fleet");
+        await Expect(Page.GetByTestId("hosts-live-socket-badge"))
+            .ToContainTextAsync("Live", new() { Timeout = 15000 });
 
         var hostCard = Page.GetByTestId("host-card-link")
             .Filter(new() { HasText = "gpu-ollama-box" })
@@ -137,16 +144,103 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         await Expect(hostCard).ToBeVisibleAsync();
         await Expect(hostCard.GetByTestId("host-gpu-badge")).ToContainTextAsync("2 GPU");
 
+        var liveUpdateReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "0.1.0",
+                    Host: new IngestHostDescriptor(
+                        HostName: "gpu-ollama-box",
+                        InstanceId: "e2e-agent-gpu",
+                        Role: HostRole.HostAgent,
+                        OsDescription: "Ubuntu 24.04 LTS",
+                        Architecture: "X64",
+                        CpuModel: "AMD EPYC 7543",
+                        LogicalCores: 32,
+                        TotalMemoryMb: 131072,
+                        GpuSummaryJson: DualGpuJson,
+                        SdkVersion: "lenser-agent/0.1.0"
+                    ),
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(
+                            Timestamp: DateTimeOffset.UtcNow,
+                            CpuPercent: 77.4,
+                            ProcessCpuPercent: 25.0,
+                            RamUsedMb: 83600,
+                            RamTotalMb: 131072,
+                            RamPercent: 63.8,
+                            DiskUsedPercent: 35.4,
+                            GpuMetricsJson: DualGpuJson
+                        ),
+                    ]
+                )
+            ),
+        };
+        liveUpdateReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var liveUpdateResp = await httpClient.SendAsync(liveUpdateReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, liveUpdateResp.StatusCode);
+
+        // Updates live in place without reloading /hosts
+        await Expect(hostCard).ToContainTextAsync("77.4%", new() { Timeout = 15000 });
+        await Expect(hostCard).ToContainTextAsync("63.8%", new() { Timeout = 15000 });
+
         await Page.GetByTestId("toggle-agent-setup-btn").ClickAsync();
         await Expect(Page.GetByTestId("agent-setup-card")).ToBeVisibleAsync();
 
-        // 3. Open Host Detail and verify multi-GPU telemetry cards
+        // 3. Open Host Detail and verify Chart.js history charts + multi-GPU live SignalR updates
         await hostCard.ClickAsync();
         await Expect(Page).ToHaveURLAsync(new Regex(".*/hosts/.*"));
         await Expect(Page.Locator("h1")).ToContainTextAsync("gpu-ollama-box");
+        await Expect(Page.GetByTestId("host-detail-live-socket-badge"))
+            .ToContainTextAsync("Live", new() { Timeout = 15000 });
         await Expect(Page.GetByTestId("gpu-device-card")).ToHaveCountAsync(2);
         await Expect(Page.GetByTestId("gpu-device-card").First)
             .ToContainTextAsync("NVIDIA RTX 4090");
+        var hostCharts = Page.GetByTestId("telemetry-chart-canvas");
+        await Expect(hostCharts).ToHaveCountAsync(2);
+        await hostCharts.First.HoverAsync();
+
+        var updatedGpuJson = DualGpuJson.Replace("355.0", "399.0");
+        var detailLiveReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "0.1.0",
+                    Host: new IngestHostDescriptor(
+                        HostName: "gpu-ollama-box",
+                        InstanceId: "e2e-agent-gpu",
+                        Role: HostRole.HostAgent,
+                        OsDescription: "Ubuntu 24.04 LTS",
+                        Architecture: "X64",
+                        CpuModel: "AMD EPYC 7543",
+                        LogicalCores: 32,
+                        TotalMemoryMb: 131072,
+                        GpuSummaryJson: updatedGpuJson,
+                        SdkVersion: "lenser-agent/0.1.0"
+                    ),
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(
+                            Timestamp: DateTimeOffset.UtcNow.AddSeconds(1),
+                            CpuPercent: 81.2,
+                            ProcessCpuPercent: 28.0,
+                            RamUsedMb: 85000,
+                            RamTotalMb: 131072,
+                            RamPercent: 64.9,
+                            DiskUsedPercent: 35.4,
+                            GpuMetricsJson: updatedGpuJson
+                        ),
+                    ]
+                )
+            ),
+        };
+        detailLiveReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var detailLiveResp = await httpClient.SendAsync(detailLiveReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, detailLiveResp.StatusCode);
+
+        await Expect(Page.GetByTestId("gpu-device-card").First)
+            .ToContainTextAsync("399", new() { Timeout = 15000 });
     }
 
     [TestMethod]
