@@ -1,0 +1,70 @@
+<form [formGroup]="form" (ngSubmit)="onSubmit()">
+  <h2 mat-dialog-title>
+    <mat-icon aria-hidden="true">{{ isEdit ? 'edit' : 'add_box' }}</mat-icon>
+    <span>{{ isEdit ? 'Edit Application' : 'Register Application' }}</span>
+  </h2>
+
+  <mat-dialog-content class="dialog-body">
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>Application Name</mat-label>
+      <input matInput formControlName="name" placeholder="e.g. WhereHouse API" required />
+      @if (form.controls.name.hasError('required')) {
+        <mat-error>Name is required</mat-error>
+      } @else if (form.controls.name.hasError('minlength')) {
+        <mat-error>Minimum 2 characters</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Environment</mat-label>
+      <mat-select formControlName="environment" [disabled]="isSystemSelfMonitor">
+        <mat-option [value]="0">Production</mat-option>
+        <mat-option [value]="1">Staging</mat-option>
+        <mat-option [value]="2">Development</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Description</mat-label>
+      <textarea
+        matInput
+        formControlName="description"
+        rows="2"
+        placeholder="Service purpose or deployment notes"
+      ></textarea>
+    </mat-form-field>
+
+    <div class="retention-row">
+      <mat-form-field appearance="outline">
+        <mat-label>Log &amp; Span Retention (days)</mat-label>
+        <input
+          matInput
+          type="number"
+          formControlName="logRetentionDays"
+          placeholder="14 (default)"
+        />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Request Retention (days)</mat-label>
+        <input
+          matInput
+          type="number"
+          formControlName="requestRetentionDays"
+          placeholder="30 (default)"
+        />
+      </mat-form-field>
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button type="button" mat-button (click)="onCancel()">Cancel</button>
+    <button type="submit" mat-flat-button [disabled]="isSaving()">
+      {{ isSaving() ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Application' }}
+    </button>
+  </mat-dialog-actions>
+</form>

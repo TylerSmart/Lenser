@@ -1,0 +1,81 @@
+@if (createdKey(); as created) {
+  <h2 mat-dialog-title>
+    <mat-icon aria-hidden="true">key</mat-icon>
+    <span>Ingestion Key Created</span>
+  </h2>
+
+  <mat-dialog-content class="dialog-body">
+    <p class="secret-warning">
+      Copy this secret now — it will never be displayed again for
+      <strong>{{ data.applicationName }}</strong
+      >.
+    </p>
+
+    <div class="secret-box">
+      <code class="secret-value" data-testid="created-ingestion-key">{{
+        created.plaintextKey
+      }}</code>
+      <button type="button" mat-icon-button aria-label="Copy ingestion key" (click)="copySecret()">
+        <mat-icon>content_copy</mat-icon>
+      </button>
+    </div>
+
+    <div class="snippet-block">
+      <div class="snippet-label">appsettings.json (.NET SDK)</div>
+      <pre class="snippet-code">{{ dotnetSnippet() }}</pre>
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button type="button" mat-flat-button (click)="onClose()">Done</button>
+  </mat-dialog-actions>
+} @else {
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <h2 mat-dialog-title>
+      <mat-icon aria-hidden="true">vpn_key</mat-icon>
+      <span>New Ingestion Key — {{ data.applicationName }}</span>
+    </h2>
+
+    <mat-dialog-content class="dialog-body">
+      @if (errorMessage()) {
+        <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+      }
+
+      <mat-form-field appearance="outline">
+        <mat-label>Key Name</mat-label>
+        <input matInput formControlName="name" placeholder="e.g. Prod API Server" required />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Key Type</mat-label>
+        <mat-select formControlName="keyType">
+          <mat-option [value]="0">Backend / Hybrid Relay</mat-option>
+          <mat-option [value]="1">Public Browser (Direct SPA)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      @if (form.controls.keyType.value === 1) {
+        <mat-form-field appearance="outline">
+          <mat-label>Allowed Origins (comma-separated)</mat-label>
+          <input
+            matInput
+            formControlName="allowedOrigins"
+            placeholder="https://app.example.com, http://localhost:4200"
+          />
+        </mat-form-field>
+      }
+
+      <mat-form-field appearance="outline">
+        <mat-label>Rate Limit (requests/sec)</mat-label>
+        <input matInput type="number" formControlName="rateLimitRps" required />
+      </mat-form-field>
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end">
+      <button type="button" mat-button (click)="onClose()">Cancel</button>
+      <button type="submit" mat-flat-button data-testid="create-key-submit" [disabled]="isSaving()">
+        {{ isSaving() ? 'Creating...' : 'Create Key' }}
+      </button>
+    </mat-dialog-actions>
+  </form>
+}

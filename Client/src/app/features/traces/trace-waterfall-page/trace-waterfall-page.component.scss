@@ -1,0 +1,248 @@
+.waterfall-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.page-header h1 {
+  margin: 0.25rem 0 0;
+  font-size: 1.65rem;
+  font-weight: 700;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none;
+  color: var(--mat-sys-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.loading-box {
+  display: grid;
+  place-items: center;
+  padding: 2.5rem;
+}
+
+.empty-card,
+.summary-card,
+.timeline-card,
+.inspector-card,
+.logs-card {
+  padding: 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+  min-width: 0;
+
+  h2,
+  h3 {
+    margin: 0 0 0.75rem;
+  }
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+}
+
+.meta-label {
+  font-size: 0.75rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.trace-id {
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
+.err-count {
+  color: var(--mat-sys-error);
+}
+
+.timeline-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.timeline-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 560px;
+}
+
+.span-row {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.2fr) minmax(240px, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--mat-sys-surface-container-low);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &.selected-span {
+    outline: 1.5px solid var(--mat-sys-primary);
+  }
+}
+
+.span-label-col {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kind-badge {
+  flex-shrink: 0;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+
+  &.err {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+}
+
+.op-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.target-text {
+  font-size: 0.76rem;
+  color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
+}
+
+.span-bar-col {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.bar-track {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--mat-sys-surface-container-highest);
+  overflow: hidden;
+}
+
+.bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 9999px;
+  background: var(--mat-sys-primary);
+
+  &.err-bar {
+    background: var(--mat-sys-error);
+  }
+}
+
+.span-duration {
+  width: 66px;
+  text-align: right;
+  font-size: 0.78rem;
+  color: var(--mat-sys-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.inspector-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+}
+
+.inspector-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.meta-json {
+  margin: 0.75rem 0 0;
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--mat-sys-surface-container-lowest);
+  border: 1px solid var(--mat-sys-outline-variant);
+  font-size: 0.78rem;
+  overflow-x: auto;
+}
+
+.empty-logs {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.log-row {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--mat-sys-surface-container-low);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.log-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.level-badge {
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.log-ts {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.log-msg {
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}

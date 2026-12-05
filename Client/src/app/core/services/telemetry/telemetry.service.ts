@@ -1,0 +1,104 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { apiUrl } from '../../api/api-url';
+import {
+  InboundRequestDetailDto,
+  InboundRequestSummaryDto,
+  LogEntryDto,
+  ObservabilityOverviewDto,
+  TraceSummaryDto,
+  TraceWaterfallDto,
+} from '../../models/observability.models';
+import { PagedResultDto } from '../../models/pagination.models';
+
+export interface RequestSearchParams {
+  applicationId?: string | null;
+  environment?: number | null;
+  from?: string | null;
+  to?: string | null;
+  statusGroup?: string | null;
+  threatOnly?: boolean;
+  search?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LogSearchParams {
+  applicationId?: string | null;
+  environment?: number | null;
+  from?: string | null;
+  to?: string | null;
+  minLevel?: number | null;
+  traceId?: string | null;
+  search?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface TraceSearchParams {
+  applicationId?: string | null;
+  environment?: number | null;
+  from?: string | null;
+  to?: string | null;
+  errorsOnly?: boolean;
+  minDurationMs?: number | null;
+  search?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
+@Service()
+export class TelemetryService {
+  private readonly http = inject(HttpClient);
+
+  getOverview(filters?: {
+    applicationId?: string | null;
+    environment?: number | null;
+    from?: string | null;
+    to?: string | null;
+    windowMinutes?: number | null;
+  }): Observable<ObservabilityOverviewDto> {
+    const params = this.buildParams(filters ?? {});
+    return this.http.get<ObservabilityOverviewDto>(apiUrl('/telemetry/overview'), { params });
+  }
+
+  searchRequests(
+    filters: RequestSearchParams,
+  ): Observable<PagedResultDto<InboundRequestSummaryDto>> {
+    const params = this.buildParams(filters);
+    return this.http.get<PagedResultDto<InboundRequestSummaryDto>>(apiUrl('/telemetry/requests'), {
+      params,
+    });
+  }
+
+  getRequestById(id: string): Observable<InboundRequestDetailDto> {
+    return this.http.get<InboundRequestDetailDto>(apiUrl(`/telemetry/requests/${id}`));
+  }
+
+  searchLogs(filters: LogSearchParams): Observable<PagedResultDto<LogEntryDto>> {
+    const params = this.buildParams(filters);
+    return this.http.get<PagedResultDto<LogEntryDto>>(apiUrl('/telemetry/logs'), { params });
+  }
+
+  searchTraces(filters: TraceSearchParams): Observable<PagedResultDto<TraceSummaryDto>> {
+    const params = this.buildParams(filters);
+    return this.http.get<PagedResultDto<TraceSummaryDto>>(apiUrl('/telemetry/traces'), { params });
+  }
+
+  getTraceWaterfall(traceId: string): Observable<TraceWaterfallDto> {
+    return this.http.get<TraceWaterfallDto>(
+      apiUrl(`/telemetry/traces/${encodeURIComponent(traceId)}`),
+    );
+  }
+
+  private buildParams(obj: object): HttpParams {
+    let params = new HttpParams();
+    for (const [key, value] of Object.entries(obj)) {
+      if (value !== null && value !== undefined && value !== '') {
+        params = params.set(key, String(value));
+      }
+    }
+    return params;
+  }
+}

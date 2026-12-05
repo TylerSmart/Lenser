@@ -17,3 +17,11 @@ public class DomainValidationException(string message, string title = "Validatio
 
 public class NotFoundException(string message = "The requested resource was not found.")
     : Exception(message);
+
+public class UnauthorizedIngestionException(
+    string message = "Invalid or revoked Lenser ingestion key."
+) : Exception(message);
+
+public class RateLimitExceededException(
+    string message = "Ingestion rate limit exceeded for this key."
+) : Exception(message);

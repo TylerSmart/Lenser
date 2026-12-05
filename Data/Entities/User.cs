@@ -30,6 +30,4 @@ public sealed class User : IAuditable
 
     public ICollection<PersonalAccessToken> PersonalAccessTokens { get; set; } =
         new List<PersonalAccessToken>();
-
-    public ICollection<TodoItem> TodoItems { get; set; } = new List<TodoItem>();
 }

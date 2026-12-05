@@ -24,7 +24,12 @@
   "dataGroups": [
     {
       "name": "app-read-models",
-      "urls": ["/api/todos", "/api/todos/**"],
+      "urls": [
+        "/api/applications",
+        "/api/applications/**",
+        "/api/telemetry/overview",
+        "/api/telemetry/overview/**"
+      ],
       "cacheConfig": {
         "strategy": "freshness",
         "maxSize": 100,

@@ -15,8 +15,24 @@
 
     <nav class="desktop-nav" aria-label="Main Navigation">
       <a mat-button routerLink="/dashboard" routerLinkActive="active-nav-link" class="nav-link">
-        <mat-icon>checklist</mat-icon>
-        <span>Tasks</span>
+        <mat-icon>monitoring</mat-icon>
+        <span>Overview</span>
+      </a>
+      <a mat-button routerLink="/explorer" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>manage_search</mat-icon>
+        <span>Explorer</span>
+      </a>
+      <a mat-button routerLink="/traces" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>account_tree</mat-icon>
+        <span>Traces</span>
+      </a>
+      <a mat-button routerLink="/applications" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>apps</mat-icon>
+        <span>Applications</span>
+      </a>
+      <a mat-button routerLink="/settings" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>tune</mat-icon>
+        <span>Settings</span>
       </a>
     </nav>
 
@@ -131,6 +147,40 @@
     </div>
   </header>
 
+  <!-- Global Application & Time-Range Filter Strip -->
+  <div class="context-bar" aria-label="Observability Context Filters">
+    <label class="context-select-group" for="shell-app-select">
+      <mat-icon aria-hidden="true">layers</mat-icon>
+      <select
+        id="shell-app-select"
+        class="context-select"
+        aria-label="Filter by application"
+        [value]="contextService.selectedApplicationId() ?? ''"
+        (change)="onAppChange($event)"
+      >
+        <option value="">All Applications</option>
+        @for (app of contextService.applications(); track app.id) {
+          <option [value]="app.id">{{ app.name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="context-select-group" for="shell-range-select">
+      <mat-icon aria-hidden="true">schedule</mat-icon>
+      <select
+        id="shell-range-select"
+        class="context-select"
+        aria-label="Filter by time range"
+        [value]="contextService.selectedTimeRange()"
+        (change)="onTimeRangeChange($event)"
+      >
+        @for (range of timeRanges; track range) {
+          <option [value]="range">Last {{ range }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
   <!-- Server Reconnection Banner -->
   @if (authService.isBackendUnreachable()) {
     <div class="connection-banner" role="status" aria-live="polite" data-testid="connection-banner">
@@ -163,4 +213,53 @@
       <router-outlet></router-outlet>
     }
   </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation" data-testid="mobile-bottom-nav">
+    <a
+      routerLink="/dashboard"
+      routerLinkActive="mobile-active"
+      class="mobile-nav-item"
+      aria-label="Overview"
+    >
+      <mat-icon>monitoring</mat-icon>
+      <span>Overview</span>
+    </a>
+    <a
+      routerLink="/explorer"
+      routerLinkActive="mobile-active"
+      class="mobile-nav-item"
+      aria-label="Explorer"
+    >
+      <mat-icon>manage_search</mat-icon>
+      <span>Explorer</span>
+    </a>
+    <a
+      routerLink="/traces"
+      routerLinkActive="mobile-active"
+      class="mobile-nav-item"
+      aria-label="Traces"
+    >
+      <mat-icon>account_tree</mat-icon>
+      <span>Traces</span>
+    </a>
+    <a
+      routerLink="/applications"
+      routerLinkActive="mobile-active"
+      class="mobile-nav-item"
+      aria-label="Applications"
+    >
+      <mat-icon>apps</mat-icon>
+      <span>Apps</span>
+    </a>
+    <a
+      routerLink="/settings"
+      routerLinkActive="mobile-active"
+      class="mobile-nav-item"
+      aria-label="Settings"
+    >
+      <mat-icon>tune</mat-icon>
+      <span>Settings</span>
+    </a>
+  </nav>
 </div>
