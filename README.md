@@ -28,16 +28,16 @@ See the **[Product Requirements Document (PRD)](docs/prd.md)** for the full arch
 
 ## Monorepo Layout
 
-| Path | Responsibility |
-| :--- | :--- |
-| [`docs/prd.md`](docs/prd.md) | **Source of Truth** for product requirements, domain model, and phased roadmap. |
-| `Core/` (`App.Core`) | Domain interfaces, immutable `record` DTOs/Requests, and `DomainExceptions`. |
-| `Data/` (`App.Data`) | `AppDbContext`, EF entities (`Entities/`), fluent configs (`Configurations/`), migrations, and data services. |
-| `Infrastructure/` (`App.Infrastructure`) | Auth tokens, OIDC, notification dispatchers, host/GPU metrics, and external integrations. |
-| `API/` (`App.API`) | Thin HTTP controllers, SignalR hubs, `/api/mcp` server, and SPA static hosting. |
-| `Client/` (`App.Client`) | Angular 22 Material 3 dashboard SPA (`src/app/app.branding.ts`, `core/`, `features/`). |
-| `Packages/` | Publishable client SDKs & host agent (`Packages/dotnet/Lenser.Protocol`, `Packages/dotnet/Lenser.AspNetCore`, `Packages/dotnet/Lenser.Agent`, `Packages/angular/lenser-angular`). |
-| `Tests/` | `Tests/Core.UnitTests`, `Tests/Infrastructure.UnitTests`, `Tests/API.IntegrationTests`, `Tests/Client.E2ETests`. |
+| Path                                     | Responsibility                                                                                                                                                                    |
+| :--------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/prd.md`](docs/prd.md)             | **Source of Truth** for product requirements, domain model, and phased roadmap.                                                                                                   |
+| `Core/` (`App.Core`)                     | Domain interfaces, immutable `record` DTOs/Requests, and `DomainExceptions`.                                                                                                      |
+| `Data/` (`App.Data`)                     | `AppDbContext`, EF entities (`Entities/`), fluent configs (`Configurations/`), migrations, and data services.                                                                     |
+| `Infrastructure/` (`App.Infrastructure`) | Auth tokens, OIDC, notification dispatchers, host/GPU metrics, and external integrations.                                                                                         |
+| `API/` (`App.API`)                       | Thin HTTP controllers, SignalR hubs, `/api/mcp` server, and SPA static hosting.                                                                                                   |
+| `Client/` (`App.Client`)                 | Angular 22 Material 3 dashboard SPA (`src/app/app.branding.ts`, `core/`, `features/`).                                                                                            |
+| `Packages/`                              | Publishable client SDKs & host agent (`Packages/dotnet/Lenser.Protocol`, `Packages/dotnet/Lenser.AspNetCore`, `Packages/dotnet/Lenser.Agent`, `Packages/angular/lenser-angular`). |
+| `Tests/`                                 | `Tests/Core.UnitTests`, `Tests/Infrastructure.UnitTests`, `Tests/API.IntegrationTests`, `Tests/Client.E2ETests`.                                                                  |
 
 ---
 
@@ -102,6 +102,7 @@ Run `docker compose up -d` and open `http://localhost:58417` in your web browser
 - 🔐 **[OIDC & SSO Authentication Guide](docs/deployment/oidc-authentication.md)** — Configure Single Sign-On with Google OAuth 2.0, Authentik, Keycloak, or Microsoft Entra ID.
 - 🎭 **[Playwright E2E Testing & Debugging Guide](docs/e2e-testing-and-debugging.md)** — Running, visually debugging, and inspecting failure artifacts for Playwright tests.
 - 🛠️ **[Contributing & Development Guide](docs/contributing.md)** — Workstation setup, EF Core migrations, code formatting, and test execution.
+- 🏷️ **[Versioning & Release Guide](docs/releasing.md)** — Cutting versioned `v*.*.*` releases via Git tags or GitHub Releases to publish GHCR images and SDK packages.
 - 🔄 **[Upstream Template Sync Guide](docs/template-sync.md)** — How to merge upstream `FullStackTemplate` updates cleanly using `scripts/merge-template.ps1`.
 
 ---
