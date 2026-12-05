@@ -196,9 +196,19 @@
   color: var(--mat-sys-on-secondary-container);
 }
 
+.app-pill {
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
 .gpu-pill {
   background: var(--mat-sys-primary-container);
   color: var(--mat-sys-on-primary-container);
+}
+
+.instance-code {
+  overflow-wrap: anywhere;
+  font-size: 0.74rem;
 }
 
 .online-pill {

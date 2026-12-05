@@ -12,6 +12,10 @@ public sealed class LenserOptions
 
     public string? AppVersion { get; set; }
 
+    public string? HostName { get; set; }
+
+    public string? InstanceId { get; set; }
+
     public bool CaptureRequestBodies { get; set; } = true;
 
     public bool CaptureErrorResponseBodies { get; set; } = true;

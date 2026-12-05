@@ -11,8 +11,6 @@ public sealed class LenserBatchShipperService(
     IOptions<LenserOptions> options
 ) : BackgroundService
 {
-    private static readonly string InstanceId = Guid.NewGuid().ToString("N")[..12];
-
     private readonly LenserHardwareSampler _sampler = new();
     private DateTimeOffset? _lastMetricSampleAt;
     private string? _cachedCpuModel;
@@ -67,9 +65,11 @@ public sealed class LenserBatchShipperService(
             return;
         }
 
+        var (resolvedHostName, resolvedInstanceId) = ResolveHostIdentity(opts);
+
         var host = new LenserHostPayload(
-            HostName: Environment.MachineName,
-            InstanceId: InstanceId,
+            HostName: resolvedHostName,
+            InstanceId: resolvedInstanceId,
             Role: LenserHostRole.DotNetApi,
             OsDescription: RuntimeInformation.OSDescription,
             Architecture: RuntimeInformation.OSArchitecture.ToString(),
@@ -88,5 +88,74 @@ public sealed class LenserBatchShipperService(
 
         using var _ = LenserSuppressionScope.Begin();
         await transport.SendBatchAsync(batch, cancellationToken);
+    }
+
+    public static (string HostName, string InstanceId) ResolveHostIdentity(
+        LenserOptions opts,
+        Func<string, string?>? getEnv = null,
+        string? machineName = null,
+        bool? isContainer = null
+    )
+    {
+        getEnv ??= Environment.GetEnvironmentVariable;
+        var rawMachine = string.IsNullOrWhiteSpace(machineName)
+            ? Environment.MachineName
+            : machineName.Trim();
+        var runningInContainer =
+            isContainer
+            ?? (
+                string.Equals(
+                    getEnv("DOTNET_RUNNING_IN_CONTAINER"),
+                    "true",
+                    StringComparison.OrdinalIgnoreCase
+                ) || File.Exists("/.dockerenv")
+            );
+
+        var configuredHost = !string.IsNullOrWhiteSpace(opts.HostName)
+            ? opts.HostName
+            : getEnv("LENSER_HOST_NAME");
+
+        string hostName;
+        if (!string.IsNullOrWhiteSpace(configuredHost))
+        {
+            hostName = configuredHost.Trim();
+        }
+        else if (runningInContainer && IsEphemeralContainerId(rawMachine))
+        {
+            hostName = "docker-container";
+        }
+        else
+        {
+            hostName = rawMachine;
+        }
+
+        var configuredInstance = !string.IsNullOrWhiteSpace(opts.InstanceId)
+            ? opts.InstanceId
+            : getEnv("LENSER_INSTANCE_ID");
+
+        var instanceId = !string.IsNullOrWhiteSpace(configuredInstance)
+            ? configuredInstance.Trim()
+            : "dotnet-api";
+
+        return (hostName, instanceId);
+    }
+
+    public static bool IsEphemeralContainerId(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length != 12)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            var isHex = (ch is >= '0' and <= '9') || (ch is >= 'a' and <= 'f');
+            if (!isHex)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

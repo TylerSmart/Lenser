@@ -304,6 +304,33 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         return true;
     }
 
+    public async Task<HostPruneResultDto> PruneOfflineHostsAsync(
+        Guid? applicationId = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var cutoff = DateTimeOffset.UtcNow - OnlineThreshold;
+        var offlineIds = await dbContext
+            .HostNodes.AsNoTracking()
+            .Where(h =>
+                (!applicationId.HasValue || h.ApplicationId == applicationId.Value)
+                && (!h.LastHeartbeatAt.HasValue || h.LastHeartbeatAt.Value < cutoff)
+            )
+            .Select(h => h.Id)
+            .ToListAsync(cancellationToken);
+
+        var deleted = 0;
+        foreach (var id in offlineIds)
+        {
+            if (await DeleteHostAsync(id, cancellationToken))
+            {
+                deleted++;
+            }
+        }
+
+        return new HostPruneResultDto(deleted);
+    }
+
     internal static IReadOnlyList<GpuDeviceDto> ParseGpus(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))

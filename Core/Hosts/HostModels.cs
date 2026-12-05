@@ -65,3 +65,5 @@ public sealed record HostNodeDetailDto(
     IReadOnlyList<GpuDeviceDto> Gpus,
     IReadOnlyList<HostMetricPointDto> RecentMetrics
 );
+
+public sealed record HostPruneResultDto(int DeletedCount);

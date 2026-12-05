@@ -19,23 +19,31 @@ public sealed record AgentOptions
     public bool IsValid =>
         !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(IngestionKey);
 
-    public static AgentOptions Parse(string[] args, Func<string, string?>? getEnv = null)
+    public static AgentOptions Parse(
+        string[] args,
+        Func<string, string?>? getEnv = null,
+        string? machineName = null,
+        bool? isContainer = null
+    )
     {
         getEnv ??= Environment.GetEnvironmentVariable;
+        var rawMachine = string.IsNullOrWhiteSpace(machineName)
+            ? Environment.MachineName
+            : machineName.Trim();
+        var runningInContainer =
+            isContainer
+            ?? (
+                string.Equals(
+                    getEnv("DOTNET_RUNNING_IN_CONTAINER"),
+                    "true",
+                    StringComparison.OrdinalIgnoreCase
+                ) || File.Exists("/.dockerenv")
+            );
 
         var endpoint = getEnv("LENSER_ENDPOINT") ?? string.Empty;
         var key = getEnv("LENSER_INGESTION_KEY") ?? string.Empty;
         var hostName = getEnv("LENSER_HOST_NAME");
-        if (string.IsNullOrWhiteSpace(hostName))
-        {
-            hostName = Environment.MachineName;
-        }
-
-        var instanceId = getEnv("LENSER_INSTANCE_ID");
-        if (string.IsNullOrWhiteSpace(instanceId))
-        {
-            instanceId = BuildDefaultInstanceId();
-        }
+        var explicitInstanceId = getEnv("LENSER_INSTANCE_ID");
 
         var intervalSeconds = 15;
         if (int.TryParse(getEnv("LENSER_INTERVAL_SECONDS"), out var envInterval))
@@ -67,7 +75,7 @@ public sealed record AgentOptions
                     hostName = args[++i];
                     break;
                 case "--instance-id" when i + 1 < args.Length:
-                    instanceId = args[++i];
+                    explicitInstanceId = args[++i];
                     break;
                 case "--interval-seconds" when i + 1 < args.Length:
                     if (int.TryParse(args[++i], out var parsedInterval))
@@ -78,16 +86,35 @@ public sealed record AgentOptions
             }
         }
 
+        var finalHostName = !string.IsNullOrWhiteSpace(hostName)
+            ? hostName.Trim()
+            : (
+                runningInContainer && IsEphemeralContainerId(rawMachine)
+                    ? "docker-container"
+                    : rawMachine
+            );
+
+        var finalInstanceId = !string.IsNullOrWhiteSpace(explicitInstanceId)
+            ? explicitInstanceId.Trim()
+            : (
+                runningInContainer
+                && (
+                    string.Equals(
+                        finalHostName,
+                        "docker-container",
+                        StringComparison.OrdinalIgnoreCase
+                    ) || IsEphemeralContainerId(finalHostName)
+                )
+                    ? "agent-default"
+                    : BuildDefaultInstanceId(finalHostName)
+            );
+
         return new AgentOptions
         {
             Endpoint = endpoint.Trim().TrimEnd('/'),
             IngestionKey = key.Trim(),
-            HostName = string.IsNullOrWhiteSpace(hostName)
-                ? Environment.MachineName
-                : hostName.Trim(),
-            InstanceId = string.IsNullOrWhiteSpace(instanceId)
-                ? BuildDefaultInstanceId()
-                : instanceId.Trim(),
+            HostName = finalHostName,
+            InstanceId = finalInstanceId,
             IntervalSeconds = Math.Clamp(intervalSeconds, 1, 3600),
             RunOnce = runOnce,
             ShowHelp = showHelp,
@@ -95,5 +122,26 @@ public sealed record AgentOptions
     }
 
     private static string BuildDefaultInstanceId() =>
-        $"agent-{Environment.MachineName.ToLowerInvariant()}";
+        BuildDefaultInstanceId(Environment.MachineName);
+
+    private static string BuildDefaultInstanceId(string hostName) =>
+        $"agent-{hostName.ToLowerInvariant()}";
+
+    private static bool IsEphemeralContainerId(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length != 12)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            if (ch is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

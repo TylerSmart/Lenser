@@ -551,6 +551,10 @@ export interface LiveHostMetricUpdateDto {
   readonly gpus: readonly GpuDeviceDto[];
 }
 
+export interface HostPruneResultDto {
+  readonly deletedCount: number;
+}
+
 export interface LiveTelemetryEventDto {
   readonly id: string;
   readonly kind: number | string;

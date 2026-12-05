@@ -113,7 +113,17 @@ public sealed class LenserHardwareAndAgentTests
         Assert.AreEqual("http://localhost:5041", cliOverride.Endpoint);
         Assert.AreEqual("lns_in_clikey999", cliOverride.IngestionKey);
         Assert.AreEqual("ollama-box", cliOverride.HostName);
+        Assert.AreEqual("agent-ollama-box", cliOverride.InstanceId);
         Assert.AreEqual(10, cliOverride.IntervalSeconds);
         Assert.IsTrue(cliOverride.RunOnce);
+
+        var dockerBridge = AgentOptions.Parse(
+            [],
+            name => name == "DOTNET_RUNNING_IN_CONTAINER" ? "true" : env.GetValueOrDefault(name),
+            machineName: "3f8a91c2b4e0",
+            isContainer: true
+        );
+        Assert.AreEqual("docker-container", dockerBridge.HostName);
+        Assert.AreEqual("agent-default", dockerBridge.InstanceId);
     }
 }
