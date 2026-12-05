@@ -7,7 +7,7 @@
       </p>
     </div>
 
-    <button type="button" mat-flat-button (click)="loadTraces()">
+    <button type="button" mat-flat-button (click)="applyFilters()">
       <mat-icon>search</mat-icon>
       <span>Search Traces</span>
     </button>
@@ -22,7 +22,7 @@
           matInput
           [ngModel]="searchQuery()"
           (ngModelChange)="searchQuery.set($event)"
-          (keyup.enter)="loadTraces()"
+          (keyup.enter)="applyFilters()"
         />
       </mat-form-field>
 
@@ -33,11 +33,14 @@
           type="number"
           [ngModel]="minDurationMs()"
           (ngModelChange)="minDurationMs.set($event)"
-          (keyup.enter)="loadTraces()"
+          (keyup.enter)="applyFilters()"
         />
       </mat-form-field>
 
-      <mat-checkbox [ngModel]="errorsOnly()" (ngModelChange)="errorsOnly.set($event); loadTraces()">
+      <mat-checkbox
+        [ngModel]="errorsOnly()"
+        (ngModelChange)="errorsOnly.set($event); applyFilters()"
+      >
         Errors Only
       </mat-checkbox>
     </div>
@@ -48,13 +51,36 @@
   } @else if (traces().length === 0) {
     <p class="empty-state">No distributed traces found for the current filters.</p>
   } @else {
-    <div class="trace-list">
-      @for (trace of traces(); track trace.traceId) {
-        <a class="trace-card-link" [routerLink]="['/traces', trace.traceId]">
-          <mat-card class="trace-card">
-            <div class="trace-top">
-              <div class="trace-title-group">
-                <strong>{{ trace.rootOperation }}</strong>
+    <mat-card class="app-table-card">
+      <div class="app-table-scroll">
+        <table
+          mat-table
+          [dataSource]="traces()"
+          class="app-data-table"
+          aria-label="Distributed traces"
+        >
+          <ng-container matColumnDef="rootOperation">
+            <th mat-header-cell *matHeaderCellDef>Operation &amp; Trace</th>
+            <td mat-cell *matCellDef="let trace">
+              <div class="trace-op-cell">
+                <a
+                  class="row-primary-link"
+                  [routerLink]="['/traces', trace.traceId]"
+                  (click)="$event.stopPropagation()"
+                >
+                  {{ trace.rootOperation }}
+                </a>
+                <code class="trace-id-code" [matTooltip]="trace.traceId">
+                  {{ trace.traceId.slice(0, 16) }}…
+                </code>
+              </div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let trace">
+              <div class="status-group">
                 @if (trace.statusCode) {
                   <span class="status-pill" [class.err]="trace.hasErrors">
                     {{ trace.statusCode }}
@@ -62,25 +88,70 @@
                 }
                 @if (trace.hasErrors) {
                   <span class="error-pill">Error</span>
+                } @else if (!trace.statusCode) {
+                  <span class="muted-cell">OK</span>
                 }
               </div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="applicationName">
+            <th mat-header-cell *matHeaderCellDef>Application</th>
+            <td mat-cell *matCellDef="let trace">{{ trace.applicationName }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="spans">
+            <th mat-header-cell *matHeaderCellDef>Telemetry</th>
+            <td mat-cell *matCellDef="let trace">
+              <div class="spans-cell">
+                <strong>{{ trace.spanCount }} spans</strong>
+                <span class="muted-cell">
+                  {{ trace.sqlSpanCount }} SQL · {{ trace.httpSpanCount }} HTTP ·
+                  {{ trace.logCount }} logs
+                </span>
+              </div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="totalDurationMs">
+            <th mat-header-cell *matHeaderCellDef class="num-col">Duration</th>
+            <td mat-cell *matCellDef="let trace" class="num-col">
               <strong class="duration-pill"
                 >{{ trace.totalDurationMs | number: '1.0-1' }} ms</strong
               >
-            </div>
+            </td>
+          </ng-container>
 
-            <div class="trace-meta">
-              <span>{{ trace.applicationName }}</span>
-              <code>{{ trace.traceId }}</code>
-              <span>{{ trace.spanCount }} spans</span>
-              <span>{{ trace.sqlSpanCount }} SQL</span>
-              <span>{{ trace.httpSpanCount }} HTTP</span>
-              <span>{{ trace.logCount }} logs</span>
-              <span>{{ trace.startedAt | date: 'short' }}</span>
-            </div>
-          </mat-card>
-        </a>
-      }
-    </div>
+          <ng-container matColumnDef="startedAt">
+            <th mat-header-cell *matHeaderCellDef>Started</th>
+            <td mat-cell *matCellDef="let trace" class="muted-cell nowrap-cell">
+              {{ trace.startedAt | date: 'short' }}
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr
+            mat-row
+            *matRowDef="let trace; columns: displayedColumns"
+            class="clickable-row"
+            tabindex="0"
+            data-testid="trace-table-row"
+            (click)="openTrace(trace)"
+            (keydown.enter)="openTrace(trace)"
+          ></tr>
+        </table>
+      </div>
+
+      <mat-paginator
+        data-testid="traces-paginator"
+        [length]="totalCount()"
+        [pageIndex]="pageIndex()"
+        [pageSize]="pageSize()"
+        [pageSizeOptions]="pageSizeOptions"
+        showFirstLastButtons
+        aria-label="Select distributed traces page"
+        (page)="onPageChange($event)"
+      />
+    </mat-card>
   }
 </div>

@@ -64,5 +64,17 @@ describe('IssuesPageComponent', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Error: boom');
     expect(fixture.nativeElement.textContent).toContain('Regressed (1)');
+    expect(fixture.nativeElement.querySelector('table[mat-table]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="issues-paginator"]')).not.toBeNull();
+
+    fixture.componentInstance.onPageChange({
+      pageIndex: 1,
+      pageSize: 10,
+      length: 35,
+      previousPageIndex: 0,
+    });
+    expect(mockIssues.searchIssues).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2, pageSize: 10 }),
+    );
   });
 });

@@ -85,5 +85,9 @@ describe('AlarmsPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('HTTP 5xx spike in Orders');
     expect(fixture.nativeElement.textContent).toContain('Acknowledge');
     expect(fixture.nativeElement.textContent).toContain('Resolve');
+    expect(fixture.nativeElement.querySelector('table[mat-table]')).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="incidents-paginator"]'),
+    ).not.toBeNull();
   });
 });

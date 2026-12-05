@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -7,9 +7,12 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { RouterLink } from '@angular/router';
+import { MatTableModule } from '@angular/material/table';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { TraceSummaryDto } from '../../../core/models/observability.models';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -27,7 +30,10 @@ import { TelemetryService } from '../../../core/services/telemetry/telemetry.ser
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatPaginatorModule,
     MatProgressSpinnerModule,
+    MatTableModule,
+    MatTooltipModule,
   ],
   selector: 'app-traces-page',
   templateUrl: './traces-page.component.html',
@@ -36,12 +42,26 @@ import { TelemetryService } from '../../../core/services/telemetry/telemetry.ser
 export class TracesPageComponent {
   private readonly telemetryService = inject(TelemetryService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly displayedColumns = [
+    'rootOperation',
+    'status',
+    'applicationName',
+    'spans',
+    'totalDurationMs',
+    'startedAt',
+  ] as const;
+  protected readonly pageSizeOptions = [10, 25, 50, 100];
 
   protected readonly searchQuery = signal('');
   protected readonly errorsOnly = signal(false);
   protected readonly minDurationMs = signal('');
   protected readonly traces = signal<TraceSummaryDto[]>([]);
+  protected readonly totalCount = signal(0);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(25);
   protected readonly isLoading = signal(true);
 
   constructor() {
@@ -49,8 +69,26 @@ export class TracesPageComponent {
       const appId = this.contextService.selectedApplicationId();
       const range = this.contextService.selectedTimeRange();
       void range;
-      this.loadTraces(appId);
+      untracked(() => {
+        this.pageIndex.set(0);
+        this.loadTraces(appId);
+      });
     });
+  }
+
+  applyFilters(): void {
+    this.pageIndex.set(0);
+    this.loadTraces();
+  }
+
+  onPageChange(event: PageEvent): void {
+    this.pageIndex.set(event.pageIndex);
+    this.pageSize.set(event.pageSize);
+    this.loadTraces();
+  }
+
+  openTrace(trace: TraceSummaryDto): void {
+    void this.router.navigate(['/traces', trace.traceId]);
   }
 
   loadTraces(appId = this.contextService.selectedApplicationId()): void {
@@ -66,12 +104,13 @@ export class TracesPageComponent {
         errorsOnly: this.errorsOnly(),
         minDurationMs: Number.isFinite(minDuration) ? minDuration : null,
         search: this.searchQuery().trim() || null,
-        page: 1,
-        pageSize: 50,
+        page: this.pageIndex() + 1,
+        pageSize: this.pageSize(),
       })
       .subscribe({
         next: (page) => {
           this.traces.set(page.items);
+          this.totalCount.set(page.totalCount);
           this.isLoading.set(false);
         },
         error: (err) => {

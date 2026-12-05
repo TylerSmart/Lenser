@@ -56,32 +56,8 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
-.items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+.tab-table-wrap {
   padding-top: 0.85rem;
-}
-
-.event-card {
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background: var(--mat-sys-surface-container);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-
-  &:hover {
-    background: var(--mat-sys-surface-container-high);
-  }
-}
-
-.event-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
 }
 
 .event-title {
@@ -98,6 +74,11 @@
   overflow-wrap: anywhere;
 }
 
+.log-message {
+  display: block;
+  min-width: 220px;
+}
+
 .method-pill,
 .status-pill,
 .level-pill,
@@ -112,6 +93,16 @@
 .level-pill {
   background: var(--mat-sys-secondary-container);
   color: var(--mat-sys-on-secondary-container);
+
+  &.warn-level {
+    background: var(--app-warning-container);
+    color: var(--app-on-warning-container);
+  }
+
+  &.err-level {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
 }
 
 .status-pill {
@@ -129,18 +120,8 @@
   color: var(--mat-sys-on-error-container);
 }
 
-.duration {
-  font-size: 0.8rem;
-  color: var(--mat-sys-on-surface-variant);
-  flex-shrink: 0;
-}
-
-.event-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  font-size: 0.78rem;
-  color: var(--mat-sys-on-surface-variant);
+.nowrap-cell {
+  white-space: nowrap;
 }
 
 .trace-link {

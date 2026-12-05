@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { SecurityRadarOverviewDto } from '../../../core/models/observability.models';
@@ -18,7 +20,9 @@ import { SecurityService } from '../../../core/services/security/security.servic
     MatButtonModule,
     MatCardModule,
     MatIconModule,
+    MatPaginatorModule,
     MatProgressSpinnerModule,
+    MatTableModule,
   ],
   selector: 'app-security-radar-page',
   templateUrl: './security-radar-page.component.html',
@@ -29,16 +33,45 @@ export class SecurityRadarPageComponent {
   private readonly contextService = inject(ObservabilityContextService);
   private readonly snackBar = inject(MatSnackBar);
 
+  protected readonly ipColumns = ['clientIp', 'events', 'tags', 'latest', 'trace'] as const;
+  protected readonly pathColumns = ['path', 'hits', 'tags'] as const;
+
   protected readonly radar = signal<SecurityRadarOverviewDto | null>(null);
   protected readonly isLoading = signal(true);
+
+  protected readonly ipsPageIndex = signal(0);
+  protected readonly ipsPageSize = signal(10);
+  protected readonly pagedOffendingIps = computed(() => {
+    const list = this.radar()?.topOffendingIps ?? [];
+    const start = this.ipsPageIndex() * this.ipsPageSize();
+    return list.slice(start, start + this.ipsPageSize());
+  });
+
+  protected readonly pathsPageIndex = signal(0);
+  protected readonly pathsPageSize = signal(10);
+  protected readonly pagedTargetedPaths = computed(() => {
+    const list = this.radar()?.targetedPaths ?? [];
+    const start = this.pathsPageIndex() * this.pathsPageSize();
+    return list.slice(start, start + this.pathsPageSize());
+  });
 
   constructor() {
     effect(() => {
       const appId = this.contextService.selectedApplicationId();
       const range = this.contextService.selectedTimeRange();
       void range;
-      this.loadRadar(appId);
+      untracked(() => this.loadRadar(appId));
     });
+  }
+
+  onIpsPageChange(event: PageEvent): void {
+    this.ipsPageIndex.set(event.pageIndex);
+    this.ipsPageSize.set(event.pageSize);
+  }
+
+  onPathsPageChange(event: PageEvent): void {
+    this.pathsPageIndex.set(event.pageIndex);
+    this.pathsPageSize.set(event.pageSize);
   }
 
   loadRadar(appId = this.contextService.selectedApplicationId()): void {
@@ -51,6 +84,8 @@ export class SecurityRadarPageComponent {
       .subscribe({
         next: (data) => {
           this.radar.set(data);
+          this.ipsPageIndex.set(0);
+          this.pathsPageIndex.set(0);
           this.isLoading.set(false);
         },
         error: (err) => {

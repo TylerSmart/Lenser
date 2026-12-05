@@ -7,7 +7,7 @@
       </p>
     </div>
 
-    <button type="button" mat-flat-button (click)="loadAll()">
+    <button type="button" mat-flat-button (click)="applyFilters()">
       <mat-icon>search</mat-icon>
       <span>Search</span>
     </button>
@@ -22,13 +22,16 @@
           matInput
           [ngModel]="searchQuery()"
           (ngModelChange)="searchQuery.set($event)"
-          (keyup.enter)="loadAll()"
+          (keyup.enter)="applyFilters()"
         />
       </mat-form-field>
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-field">
         <mat-label>Status</mat-label>
-        <mat-select [ngModel]="statusGroup()" (ngModelChange)="statusGroup.set($event); loadAll()">
+        <mat-select
+          [ngModel]="statusGroup()"
+          (ngModelChange)="statusGroup.set($event); applyFilters()"
+        >
           <mat-option value="">All Statuses</mat-option>
           <mat-option value="2xx">2xx Success</mat-option>
           <mat-option value="4xx">4xx Client Error</mat-option>
@@ -38,7 +41,10 @@
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-field">
         <mat-label>Min Log Level</mat-label>
-        <mat-select [ngModel]="minLogLevel()" (ngModelChange)="minLogLevel.set($event); loadAll()">
+        <mat-select
+          [ngModel]="minLogLevel()"
+          (ngModelChange)="minLogLevel.set($event); applyFilters()"
+        >
           <mat-option [value]="null">All Levels</mat-option>
           <mat-option [value]="2">Information+</mat-option>
           <mat-option [value]="3">Warning+</mat-option>
@@ -48,7 +54,7 @@
 
       <mat-checkbox
         [ngModel]="threatOnly()"
-        (ngModelChange)="threatOnly.set($event); loadAll()"
+        (ngModelChange)="threatOnly.set($event); applyFilters()"
         data-testid="threat-only-checkbox"
       >
         Threat Probes Only
@@ -61,82 +67,203 @@
     (selectedIndexChange)="activeTabIndex.set($event)"
   >
     <mat-tab [label]="'Inbound Requests (' + requestsTotal() + ')'">
-      @if (isLoading()) {
-        <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
-      } @else if (requests().length === 0) {
-        <p class="empty-state">No inbound requests match the current filters.</p>
-      } @else {
-        <div class="items-list">
-          @for (req of requests(); track req.id) {
-            <mat-card
-              class="event-card"
-              tabindex="0"
-              role="button"
-              data-testid="explorer-request-row"
-              (click)="openRequestDetail(req)"
-              (keydown.enter)="openRequestDetail(req)"
-            >
-              <div class="event-top">
-                <div class="event-title">
-                  <span class="method-pill">{{ req.method }}</span>
-                  <strong class="path-label">{{ req.path }}</strong>
-                  <span class="status-pill" [class.err]="req.statusCode >= 400">
-                    {{ req.statusCode }}
-                  </span>
-                  @for (tag of req.threatTagNames; track tag) {
-                    <span class="threat-pill">{{ tag }}</span>
-                  }
-                </div>
-                <span class="duration">{{ req.durationMs | number: '1.0-1' }} ms</span>
-              </div>
+      <div class="tab-table-wrap">
+        @if (isLoading()) {
+          <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
+        } @else if (requests().length === 0) {
+          <p class="empty-state">No inbound requests match the current filters.</p>
+        } @else {
+          <mat-card class="app-table-card">
+            <div class="app-table-scroll">
+              <table
+                mat-table
+                [dataSource]="requests()"
+                class="app-data-table"
+                aria-label="Inbound HTTP requests"
+              >
+                <ng-container matColumnDef="timestamp">
+                  <th mat-header-cell *matHeaderCellDef>Time</th>
+                  <td mat-cell *matCellDef="let req" class="muted-cell nowrap-cell">
+                    {{ req.timestamp | date: 'short' }}
+                  </td>
+                </ng-container>
 
-              <div class="event-meta">
-                <span>{{ req.applicationName }}</span>
-                <span>{{ req.timestamp | date: 'short' }}</span>
-                @if (req.clientIp) {
-                  <span>IP: {{ req.clientIp }}</span>
-                }
-                <a
-                  class="trace-link"
-                  [routerLink]="['/traces', req.traceId]"
-                  (click)="$event.stopPropagation()"
-                >
-                  Trace {{ req.traceId.slice(0, 12) }}...
-                </a>
-              </div>
-            </mat-card>
-          }
-        </div>
-      }
+                <ng-container matColumnDef="request">
+                  <th mat-header-cell *matHeaderCellDef>Request &amp; Threat Tags</th>
+                  <td mat-cell *matCellDef="let req">
+                    <div class="event-title">
+                      <span class="method-pill">{{ req.method }}</span>
+                      <strong class="path-label">{{ req.path }}</strong>
+                      @for (tag of req.threatTagNames; track tag) {
+                        <span class="threat-pill">{{ tag }}</span>
+                      }
+                    </div>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="statusCode">
+                  <th mat-header-cell *matHeaderCellDef>Status</th>
+                  <td mat-cell *matCellDef="let req">
+                    <span class="status-pill" [class.err]="req.statusCode >= 400">
+                      {{ req.statusCode }}
+                    </span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="applicationName">
+                  <th mat-header-cell *matHeaderCellDef>Application</th>
+                  <td mat-cell *matCellDef="let req">{{ req.applicationName }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="clientIp">
+                  <th mat-header-cell *matHeaderCellDef>Client IP</th>
+                  <td mat-cell *matCellDef="let req" class="muted-cell nowrap-cell">
+                    {{ req.clientIp || '—' }}
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="durationMs">
+                  <th mat-header-cell *matHeaderCellDef class="num-col">Duration</th>
+                  <td mat-cell *matCellDef="let req" class="num-col muted-cell nowrap-cell">
+                    {{ req.durationMs | number: '1.0-1' }} ms
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="trace">
+                  <th mat-header-cell *matHeaderCellDef>Trace</th>
+                  <td mat-cell *matCellDef="let req" class="nowrap-cell">
+                    <a
+                      class="trace-link"
+                      [routerLink]="['/traces', req.traceId]"
+                      (click)="$event.stopPropagation()"
+                    >
+                      Trace {{ req.traceId.slice(0, 12) }}…
+                    </a>
+                  </td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="requestColumns"></tr>
+                <tr
+                  mat-row
+                  *matRowDef="let req; columns: requestColumns"
+                  class="clickable-row"
+                  tabindex="0"
+                  data-testid="explorer-request-row"
+                  (click)="openRequestDetail(req)"
+                  (keydown.enter)="openRequestDetail(req)"
+                ></tr>
+              </table>
+            </div>
+
+            <mat-paginator
+              data-testid="explorer-requests-paginator"
+              [length]="requestsTotal()"
+              [pageIndex]="requestsPageIndex()"
+              [pageSize]="requestsPageSize()"
+              [pageSizeOptions]="pageSizeOptions"
+              showFirstLastButtons
+              aria-label="Select inbound requests page"
+              (page)="onRequestsPageChange($event)"
+            />
+          </mat-card>
+        }
+      </div>
     </mat-tab>
 
     <mat-tab [label]="'Structured Logs (' + logsTotal() + ')'">
-      @if (logs().length === 0) {
-        <p class="empty-state">No structured logs match the current filters.</p>
-      } @else {
-        <div class="items-list">
-          @for (log of logs(); track log.id) {
-            <mat-card class="event-card">
-              <div class="event-top">
-                <div class="event-title">
-                  <span class="level-pill">{{ formatLevel(log.level) }}</span>
-                  <span class="cat-label">{{ log.category }}</span>
-                </div>
-                <span class="duration">{{ log.timestamp | date: 'short' }}</span>
-              </div>
-              <div class="log-message">{{ log.message }}</div>
-              <div class="event-meta">
-                <span>{{ log.applicationName }}</span>
-                @if (log.traceId) {
-                  <a class="trace-link" [routerLink]="['/traces', log.traceId]">
-                    Trace {{ log.traceId.slice(0, 12) }}...
-                  </a>
-                }
-              </div>
-            </mat-card>
-          }
-        </div>
-      }
+      <div class="tab-table-wrap">
+        @if (isLoadingLogs()) {
+          <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
+        } @else if (logs().length === 0) {
+          <p class="empty-state">No structured logs match the current filters.</p>
+        } @else {
+          <mat-card class="app-table-card">
+            <div class="app-table-scroll">
+              <table
+                mat-table
+                [dataSource]="logs()"
+                class="app-data-table"
+                aria-label="Structured logs"
+              >
+                <ng-container matColumnDef="timestamp">
+                  <th mat-header-cell *matHeaderCellDef>Time</th>
+                  <td mat-cell *matCellDef="let log" class="muted-cell nowrap-cell">
+                    {{ log.timestamp | date: 'short' }}
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="level">
+                  <th mat-header-cell *matHeaderCellDef>Level</th>
+                  <td mat-cell *matCellDef="let log">
+                    <span
+                      class="level-pill"
+                      [class.warn-level]="log.level === 3 || log.level === 'Warning'"
+                      [class.err-level]="
+                        log.level === 4 ||
+                        log.level === 5 ||
+                        log.level === 'Error' ||
+                        log.level === 'Critical'
+                      "
+                    >
+                      {{ formatLevel(log.level) }}
+                    </span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="applicationName">
+                  <th mat-header-cell *matHeaderCellDef>Application</th>
+                  <td mat-cell *matCellDef="let log">{{ log.applicationName }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="category">
+                  <th mat-header-cell *matHeaderCellDef>Category</th>
+                  <td mat-cell *matCellDef="let log">
+                    <code class="cat-label">{{ log.category }}</code>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="message">
+                  <th mat-header-cell *matHeaderCellDef>Message</th>
+                  <td mat-cell *matCellDef="let log">
+                    <span class="log-message">{{ log.message }}</span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="trace">
+                  <th mat-header-cell *matHeaderCellDef>Trace</th>
+                  <td mat-cell *matCellDef="let log" class="nowrap-cell">
+                    @if (log.traceId) {
+                      <a class="trace-link" [routerLink]="['/traces', log.traceId]">
+                        Trace {{ log.traceId.slice(0, 12) }}…
+                      </a>
+                    } @else {
+                      <span class="muted-cell">—</span>
+                    }
+                  </td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="logColumns"></tr>
+                <tr
+                  mat-row
+                  *matRowDef="let log; columns: logColumns"
+                  data-testid="explorer-log-row"
+                ></tr>
+              </table>
+            </div>
+
+            <mat-paginator
+              data-testid="explorer-logs-paginator"
+              [length]="logsTotal()"
+              [pageIndex]="logsPageIndex()"
+              [pageSize]="logsPageSize()"
+              [pageSizeOptions]="pageSizeOptions"
+              showFirstLastButtons
+              aria-label="Select structured logs page"
+              (page)="onLogsPageChange($event)"
+            />
+          </mat-card>
+        }
+      </div>
     </mat-tab>
   </mat-tab-group>
 </div>
