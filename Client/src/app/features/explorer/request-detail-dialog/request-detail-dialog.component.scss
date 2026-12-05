@@ -1,0 +1,71 @@
+h2[mat-dialog-title] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: min(640px, 85vw);
+}
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.45rem 0.9rem;
+  padding: 0.75rem;
+  border-radius: 0.65rem;
+  background: var(--mat-sys-surface-container-low);
+  font-size: 0.85rem;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.block-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.threat-pill,
+.truncated-pill {
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+.truncated-pill {
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+}
+
+.ua-box,
+.code-box {
+  margin: 0;
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--mat-sys-surface-container-lowest);
+  border: 1px solid var(--mat-sys-outline-variant);
+  font-size: 0.78rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

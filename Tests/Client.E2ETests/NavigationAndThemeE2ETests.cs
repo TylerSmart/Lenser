@@ -45,7 +45,7 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
 
         // 3. Check 360px mobile layout has no horizontal overflow
         await Page.SetViewportSizeAsync(360, 640);
-        await Expect(Page.Locator("h1")).ToContainTextAsync("My Tasks");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
         var hasOverflow = await Page.EvaluateAsync<bool>(
             "() => document.documentElement.scrollWidth > window.innerWidth + 1"
         );

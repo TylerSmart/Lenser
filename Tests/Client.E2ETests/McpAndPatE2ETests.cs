@@ -57,18 +57,15 @@ public sealed class McpAndPatE2ETests : E2ETestBase
 
         var tools = await mcpClient.ListToolsAsync();
         var toolNames = tools.Select(t => t.Name).ToHashSet();
-        Assert.Contains("list_todos", toolNames);
-        Assert.Contains("create_todo", toolNames);
-        Assert.Contains("toggle_todo", toolNames);
-        Assert.Contains("delete_todo", toolNames);
+        Assert.Contains("list_applications", toolNames);
+        Assert.Contains("get_application_health", toolNames);
+        Assert.Contains("search_logs", toolNames);
+        Assert.Contains("search_inbound_requests", toolNames);
+        Assert.Contains("get_trace_waterfall", toolNames);
 
-        var taskTitle = $"MCP Task {Guid.NewGuid():N}"[..20];
-        var createResult = await mcpClient.CallToolAsync(
-            "create_todo",
-            new Dictionary<string, object?> { ["title"] = taskTitle }
-        );
-        Assert.AreNotEqual(true, createResult.IsError);
-        StringAssert.Contains(((TextContentBlock)createResult.Content[0]).Text, taskTitle);
+        var listResult = await mcpClient.CallToolAsync("list_applications");
+        Assert.AreNotEqual(true, listResult.IsError);
+        StringAssert.Contains(((TextContentBlock)listResult.Content[0]).Text, "Lenser");
 
         // Close and re-open dialog to verify Last used is populated
         await dialog.Locator("button[aria-label='Close account settings']").ClickAsync();

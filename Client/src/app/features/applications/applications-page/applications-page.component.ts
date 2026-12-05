@@ -1,0 +1,191 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { apiErrorMessage } from '../../../core/api/api-error';
+import {
+  ApplicationDto,
+  IngestionKeyDto,
+  formatEnvironmentLabel,
+  formatHealthLabel,
+  formatKeyTypeLabel,
+} from '../../../core/models/observability.models';
+import { ApplicationService } from '../../../core/services/application/application.service';
+import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { ApplicationDialogComponent } from '../application-dialog/application-dialog.component';
+import { IngestionKeyDialogComponent } from '../ingestion-key-dialog/ingestion-key-dialog.component';
+
+@Component({
+  imports: [
+    DatePipe,
+    MatButtonModule,
+    MatCardModule,
+    MatIconModule,
+    MatProgressSpinnerModule,
+    MatTooltipModule,
+  ],
+  selector: 'app-applications-page',
+  templateUrl: './applications-page.component.html',
+  styleUrl: './applications-page.component.scss',
+})
+export class ApplicationsPageComponent {
+  private readonly applicationService = inject(ApplicationService);
+  private readonly contextService = inject(ObservabilityContextService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly formatEnv = formatEnvironmentLabel;
+  protected readonly formatHealth = formatHealthLabel;
+  protected readonly formatKeyType = formatKeyTypeLabel;
+
+  protected readonly applications = signal<ApplicationDto[]>([]);
+  protected readonly selectedAppId = signal<string | null>(null);
+  protected readonly keys = signal<IngestionKeyDto[]>([]);
+  protected readonly isLoading = signal(true);
+  protected readonly isLoadingKeys = signal(false);
+
+  protected readonly selectedApp = computed(
+    () => this.applications().find((a) => a.id === this.selectedAppId()) ?? null,
+  );
+
+  constructor() {
+    this.loadApplications();
+  }
+
+  loadApplications(preferredSelectId?: string): void {
+    this.isLoading.set(true);
+    this.applicationService.getApplications().subscribe({
+      next: (apps) => {
+        this.applications.set(apps);
+        this.contextService.applications.set(apps);
+        this.isLoading.set(false);
+        const targetId =
+          preferredSelectId ??
+          (apps.some((a) => a.id === this.selectedAppId()) ? this.selectedAppId() : apps[0]?.id) ??
+          null;
+        if (targetId) {
+          this.selectApplication(targetId);
+        } else {
+          this.keys.set([]);
+        }
+      },
+      error: (err) => {
+        this.isLoading.set(false);
+        this.snackBar.open(apiErrorMessage(err, 'Failed to load applications.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
+  }
+
+  selectApplication(id: string): void {
+    this.selectedAppId.set(id);
+    this.isLoadingKeys.set(true);
+    this.applicationService.getIngestionKeys(id).subscribe({
+      next: (keys) => {
+        this.keys.set(keys);
+        this.isLoadingKeys.set(false);
+      },
+      error: () => {
+        this.keys.set([]);
+        this.isLoadingKeys.set(false);
+      },
+    });
+  }
+
+  openCreateDialog(): void {
+    const ref = this.dialog.open(ApplicationDialogComponent, { width: '520px' });
+    ref.afterClosed().subscribe((created: ApplicationDto | null) => {
+      if (created) {
+        this.loadApplications(created.id);
+        this.snackBar.open(`Registered ${created.name}.`, 'Close', { duration: 2500 });
+      }
+    });
+  }
+
+  openEditDialog(app: ApplicationDto): void {
+    const ref = this.dialog.open(ApplicationDialogComponent, {
+      width: '520px',
+      data: { application: app },
+    });
+    ref.afterClosed().subscribe((updated: ApplicationDto | null) => {
+      if (updated) {
+        this.loadApplications(updated.id);
+        this.snackBar.open(`Updated ${updated.name}.`, 'Close', { duration: 2500 });
+      }
+    });
+  }
+
+  deleteApplication(app: ApplicationDto): void {
+    if (app.isSystemSelfMonitor) return;
+
+    const ref = this.dialog.open(ConfirmDialogComponent, {
+      width: '400px',
+      data: {
+        title: 'Delete Application',
+        message: `Delete "${app.name}" and all of its stored logs, requests, traces, and keys?`,
+        confirmText: 'Delete',
+        isDestructive: true,
+      },
+    });
+
+    ref.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed) return;
+      this.applicationService.deleteApplication(app.id).subscribe({
+        next: () => {
+          this.snackBar.open(`Deleted ${app.name}.`, 'Close', { duration: 2500 });
+          this.loadApplications();
+        },
+        error: (err) => {
+          this.snackBar.open(apiErrorMessage(err, 'Failed to delete application.'), 'Close', {
+            duration: 3500,
+          });
+        },
+      });
+    });
+  }
+
+  openCreateKeyDialog(app: ApplicationDto): void {
+    const ref = this.dialog.open(IngestionKeyDialogComponent, {
+      width: '540px',
+      data: { applicationId: app.id, applicationName: app.name },
+    });
+    ref.afterClosed().subscribe(() => {
+      this.selectApplication(app.id);
+      this.loadApplications(app.id);
+    });
+  }
+
+  revokeKey(app: ApplicationDto, key: IngestionKeyDto): void {
+    const ref = this.dialog.open(ConfirmDialogComponent, {
+      width: '400px',
+      data: {
+        title: 'Revoke Ingestion Key',
+        message: `Revoke "${key.name}" (${key.keyPrefix}...)? SDKs using this key will immediately stop ingesting.`,
+        confirmText: 'Revoke',
+        isDestructive: true,
+      },
+    });
+
+    ref.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed) return;
+      this.applicationService.revokeIngestionKey(app.id, key.id).subscribe({
+        next: () => {
+          this.snackBar.open(`Revoked key "${key.name}".`, 'Close', { duration: 2500 });
+          this.selectApplication(app.id);
+        },
+        error: (err) => {
+          this.snackBar.open(apiErrorMessage(err, 'Failed to revoke key.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
+    });
+  }
+}

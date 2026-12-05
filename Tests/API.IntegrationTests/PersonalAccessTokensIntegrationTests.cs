@@ -167,8 +167,8 @@ public sealed class PersonalAccessTokensIntegrationTests
         var accountResponse = await patClient.GetAsync("/api/account");
         Assert.AreEqual(HttpStatusCode.Unauthorized, accountResponse.StatusCode);
 
-        var todosResponse = await patClient.GetAsync("/api/todos");
-        Assert.AreEqual(HttpStatusCode.Unauthorized, todosResponse.StatusCode);
+        var appsResponse = await patClient.GetAsync("/api/applications");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, appsResponse.StatusCode);
 
         var tokensResponse = await patClient.GetAsync("/api/account/tokens");
         Assert.AreEqual(HttpStatusCode.Unauthorized, tokensResponse.StatusCode);

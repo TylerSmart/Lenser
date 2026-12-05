@@ -1,0 +1,136 @@
+<div class="waterfall-page">
+  <div class="page-header">
+    <div>
+      <a class="back-link" routerLink="/traces">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        <span>All Traces</span>
+      </a>
+      <h1>Trace Waterfall</h1>
+    </div>
+  </div>
+
+  @if (isLoading()) {
+    <div class="loading-box"><mat-spinner diameter="38"></mat-spinner></div>
+  } @else if (notFound() || !waterfall()) {
+    <mat-card class="empty-card">
+      <p>Trace was not found or has expired.</p>
+      <a mat-stroked-button routerLink="/traces">Return to Traces</a>
+    </mat-card>
+  } @else if (waterfall(); as trace) {
+    <mat-card class="summary-card">
+      <div class="summary-grid">
+        <div>
+          <span class="meta-label">TraceId</span>
+          <code class="trace-id">{{ trace.traceId }}</code>
+        </div>
+        <div>
+          <span class="meta-label">Total Duration</span>
+          <strong>{{ trace.totalDurationMs | number: '1.0-2' }} ms</strong>
+        </div>
+        <div>
+          <span class="meta-label">Spans</span>
+          <strong>{{ trace.spanCount }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Errors</span>
+          <strong [class.err-count]="trace.errorCount > 0">{{ trace.errorCount }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Started</span>
+          <strong>{{ trace.startedAt | date: 'medium' }}</strong>
+        </div>
+      </div>
+    </mat-card>
+
+    <mat-card class="timeline-card">
+      <h2>Span Waterfall</h2>
+      <div class="timeline-scroll" data-testid="waterfall-timeline">
+        <div class="timeline-table">
+          @for (node of trace.nodes; track node.spanId) {
+            <div
+              class="span-row"
+              tabindex="0"
+              role="button"
+              data-testid="waterfall-span-row"
+              [class.selected-span]="selectedNode()?.spanId === node.spanId"
+              (click)="selectNode(node)"
+              (keydown.enter)="selectNode(node)"
+            >
+              <div class="span-label-col" [style.padding-left.px]="node.depth * 18">
+                <span class="kind-badge" [class.err]="!node.success">{{ node.kind }}</span>
+                <span class="op-text">{{ node.operationName }}</span>
+                @if (node.target) {
+                  <span class="target-text">({{ node.target }})</span>
+                }
+              </div>
+
+              <div class="span-bar-col">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill"
+                    [class.err-bar]="
+                      !node.success || (node.statusCode !== null && node.statusCode >= 400)
+                    "
+                    [style.left.%]="barLeftPercent(node)"
+                    [style.width.%]="barWidthPercent(node)"
+                  ></div>
+                </div>
+                <span class="span-duration">{{ node.durationMs | number: '1.0-1' }} ms</span>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </mat-card>
+
+    @if (selectedNode(); as node) {
+      <mat-card class="inspector-card">
+        <div class="inspector-header">
+          <div>
+            <h3>{{ node.kind }} — {{ node.operationName }}</h3>
+            <p class="inspector-sub">
+              {{ node.applicationName }} · Offset {{ node.startOffsetMs | number: '1.0-2' }} ms ·
+              Duration {{ node.durationMs | number: '1.0-2' }} ms
+            </p>
+          </div>
+
+          @if (node.inboundRequestId; as reqId) {
+            <button
+              type="button"
+              mat-stroked-button
+              data-testid="inspect-inbound-request-btn"
+              (click)="openInboundRequest(reqId)"
+            >
+              <mat-icon>http</mat-icon>
+              <span>Inspect HTTP Headers &amp; Body</span>
+            </button>
+          }
+        </div>
+
+        @if (node.metadataJson) {
+          <pre class="meta-json">{{ node.metadataJson }}</pre>
+        }
+      </mat-card>
+    }
+
+    <mat-card class="logs-card">
+      <h2>Correlated Logs ({{ trace.logs.length }})</h2>
+      @if (trace.logs.length === 0) {
+        <p class="empty-logs">No correlated logs recorded for this TraceId.</p>
+      } @else {
+        <div class="logs-list">
+          @for (log of trace.logs; track log.id) {
+            <div class="log-row" data-testid="waterfall-log-row">
+              <div class="log-top">
+                <span class="level-badge">{{ formatLevel(log.level) }}</span>
+                <strong>{{ log.category }}</strong>
+                <span class="log-ts">{{ log.timestamp | date: 'mediumTime' }}</span>
+              </div>
+              <div class="log-msg">{{ log.message }}</div>
+            </div>
+          }
+        </div>
+      }
+    </mat-card>
+  }
+</div>

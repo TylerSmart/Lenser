@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using App.Core.Applications;
 using App.Core.Authentication;
-using App.Core.Todos;
+using App.Core.Ingestion;
+using App.Core.Observability;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -81,10 +83,68 @@ public sealed class McpServerIntegrationTests
     }
 
     [TestMethod]
-    public async Task McpClient_ListAndExecuteTodoTools_EnforcesOwnershipAndUpdatesLastUsed()
+    public async Task McpClient_ListAndQueryObservabilityTools_ReturnsIngestedTelemetry()
     {
         await RegisterAndAuthorizeAsync("tooltester@example.com", "tooltester", "Password123!");
         var pat = await CreatePatAsync("Tool Tester");
+
+        // Create an application + ingestion key and ingest telemetry
+        var appResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("MCP Observed App", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("MCP Test Key")
+        );
+        Assert.AreEqual(HttpStatusCode.Created, keyResp.StatusCode);
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var traceId = W3cTraceHelper.NewTraceId();
+        var rootSpanId = W3cTraceHelper.NewSpanId();
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.2.3",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            traceId,
+                            rootSpanId,
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            42.5,
+                            ClientIp: "10.0.0.5"
+                        ),
+                    ],
+                    Logs:
+                    [
+                        new IngestLogEntryItem(
+                            TelemetrySourceRole.DotNetApi,
+                            TelemetryLogLevel.Error,
+                            "OrdersController",
+                            "MCP searchable diagnostic log",
+                            TraceId: traceId,
+                            SpanId: rootSpanId
+                        ),
+                    ]
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await _client.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
 
         var testClient = _factory.CreateClient();
         var transport = new HttpClientTransport(
@@ -104,50 +164,49 @@ public sealed class McpServerIntegrationTests
         await using var mcpClient = await McpClient.CreateAsync(transport);
 
         var tools = await mcpClient.ListToolsAsync();
-        Assert.IsNotNull(tools);
         var toolNames = tools.Select(t => t.Name).ToHashSet();
-        Assert.IsTrue(toolNames.Contains("list_todos"));
-        Assert.IsTrue(toolNames.Contains("create_todo"));
-        Assert.IsTrue(toolNames.Contains("toggle_todo"));
-        Assert.IsTrue(toolNames.Contains("delete_todo"));
+        Assert.Contains("list_applications", toolNames);
+        Assert.Contains("get_application_health", toolNames);
+        Assert.Contains("search_logs", toolNames);
+        Assert.Contains("search_inbound_requests", toolNames);
+        Assert.Contains("get_trace_waterfall", toolNames);
 
-        var createResult = await mcpClient.CallToolAsync(
-            "create_todo",
-            new Dictionary<string, object?>
-            {
-                ["title"] = "MCP Automated Task",
-                ["description"] = "Created over Streamable HTTP MCP",
-            }
+        var appsResult = await mcpClient.CallToolAsync("list_applications");
+        Assert.AreNotEqual(true, appsResult.IsError);
+        StringAssert.Contains(((TextContentBlock)appsResult.Content[0]).Text, "MCP Observed App");
+
+        var healthResult = await mcpClient.CallToolAsync(
+            "get_application_health",
+            new Dictionary<string, object?> { ["applicationId"] = app.Id }
         );
-        Assert.AreNotEqual(true, createResult.IsError);
-        var createdJson = ((TextContentBlock)createResult.Content[0]).Text;
-        using var createdDoc = JsonDocument.Parse(createdJson);
-        var todoId = createdDoc.RootElement.GetProperty("id").GetGuid();
+        Assert.AreNotEqual(true, healthResult.IsError);
+        StringAssert.Contains(((TextContentBlock)healthResult.Content[0]).Text, "MCP Observed App");
 
-        var listResult = await mcpClient.CallToolAsync("list_todos");
-        Assert.AreNotEqual(true, listResult.IsError);
-        var listJson = ((TextContentBlock)listResult.Content[0]).Text;
-        StringAssert.Contains(listJson, "MCP Automated Task");
-
-        var toggleResult = await mcpClient.CallToolAsync(
-            "toggle_todo",
-            new Dictionary<string, object?> { ["id"] = todoId, ["isCompleted"] = true }
+        var logsResult = await mcpClient.CallToolAsync(
+            "search_logs",
+            new Dictionary<string, object?> { ["search"] = "MCP searchable diagnostic log" }
         );
-        Assert.AreNotEqual(true, toggleResult.IsError);
+        Assert.AreNotEqual(true, logsResult.IsError);
         StringAssert.Contains(
-            ((TextContentBlock)toggleResult.Content[0]).Text,
-            "\"isCompleted\":true"
+            ((TextContentBlock)logsResult.Content[0]).Text,
+            "MCP searchable diagnostic log"
         );
 
-        var deleteResult = await mcpClient.CallToolAsync(
-            "delete_todo",
-            new Dictionary<string, object?> { ["id"] = todoId }
+        var reqResult = await mcpClient.CallToolAsync(
+            "search_inbound_requests",
+            new Dictionary<string, object?> { ["applicationId"] = app.Id }
         );
-        Assert.AreNotEqual(true, deleteResult.IsError);
+        Assert.AreNotEqual(true, reqResult.IsError);
+        StringAssert.Contains(((TextContentBlock)reqResult.Content[0]).Text, "/api/orders");
 
-        var todosAfter = await _client.GetFromJsonAsync<List<TodoItemDto>>("/api/todos");
-        Assert.IsNotNull(todosAfter);
-        Assert.IsFalse(todosAfter.Any(t => t.Id == todoId));
+        var traceResult = await mcpClient.CallToolAsync(
+            "get_trace_waterfall",
+            new Dictionary<string, object?> { ["traceId"] = traceId }
+        );
+        Assert.AreNotEqual(true, traceResult.IsError);
+        var traceJson = ((TextContentBlock)traceResult.Content[0]).Text;
+        StringAssert.Contains(traceJson, traceId);
+        StringAssert.Contains(traceJson, "/api/orders");
     }
 
     private async Task<AuthResponse> RegisterAndAuthorizeAsync(

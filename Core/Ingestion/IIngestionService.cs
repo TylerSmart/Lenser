@@ -1,0 +1,17 @@
+namespace App.Core.Ingestion;
+
+public interface IIngestionService
+{
+    Task<IngestBatchResultDto> IngestWithKeyAsync(
+        string? rawKey,
+        string? originHeader,
+        string? fallbackClientIp,
+        IngestBatchRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<IngestBatchResultDto> IngestSelfMonitorBatchAsync(
+        IngestBatchRequest request,
+        CancellationToken cancellationToken = default
+    );
+}

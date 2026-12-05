@@ -1,0 +1,120 @@
+<div class="settings-page">
+  <div class="page-header">
+    <div>
+      <h1>Retention &amp; Storage Inspector</h1>
+      <p class="subtitle">
+        Configure global TTL policies and inspect or purge expired telemetry in chunked batches.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      mat-flat-button
+      data-testid="purge-expired-btn"
+      [disabled]="isPurging()"
+      (click)="purgeExpiredNow()"
+    >
+      <mat-icon>delete_sweep</mat-icon>
+      <span>{{ isPurging() ? 'Purging...' : 'Purge Expired Now' }}</span>
+    </button>
+  </div>
+
+  @if (lastPurgeResult(); as purge) {
+    <div class="purge-banner" role="status" data-testid="purge-result-banner">
+      Purged <strong>{{ purge.totalDeleted }}</strong> expired rows ({{
+        purge.deletedRequests
+      }}
+      requests, {{ purge.deletedSpans }} spans, {{ purge.deletedLogs }} logs).
+    </div>
+  }
+
+  @if (isLoading() && !inspection()) {
+    <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (inspection(); as data) {
+    <mat-card class="policy-card">
+      <h2>Global TTL Retention Policy</h2>
+      <form [formGroup]="form" (ngSubmit)="savePolicy()" class="policy-form">
+        <div class="policy-fields">
+          <mat-form-field appearance="outline">
+            <mat-label>Logs &amp; Spans TTL (days)</mat-label>
+            <input matInput type="number" formControlName="logRetentionDays" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Inbound Requests TTL (days)</mat-label>
+            <input matInput type="number" formControlName="requestRetentionDays" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Issues &amp; Rollups TTL (days)</mat-label>
+            <input matInput type="number" formControlName="issueRetentionDays" />
+          </mat-form-field>
+        </div>
+
+        <div class="policy-footer">
+          <span class="last-purge-note">
+            @if (data.globalSettings.lastPurgeAt) {
+              Last purge: {{ data.globalSettings.lastPurgeAt | date: 'medium' }} ({{
+                data.globalSettings.lastPurgeDeletedRows
+              }}
+              rows)
+            } @else {
+              No retention purge executed yet.
+            }
+          </span>
+          <button type="submit" mat-stroked-button [disabled]="isSaving()">
+            {{ isSaving() ? 'Saving...' : 'Save Retention Policy' }}
+          </button>
+        </div>
+      </form>
+    </mat-card>
+
+    <mat-card class="storage-card">
+      <div class="storage-header">
+        <h2>Storage Inspector</h2>
+        <div class="storage-totals">
+          <span
+            >Total rows: <strong>{{ data.totalTelemetryRows }}</strong></span
+          >
+          <span data-testid="total-expired-rows">
+            Expired rows: <strong>{{ data.totalExpiredRows }}</strong>
+          </span>
+        </div>
+      </div>
+
+      <div class="table-cards">
+        @for (table of data.tables; track table.tableName) {
+          <div class="table-stat-row">
+            <div>
+              <strong>{{ table.tableName }}</strong>
+              <div class="table-cat">{{ table.category }} · {{ table.retentionPolicySummary }}</div>
+            </div>
+            <div class="table-counts">
+              <span>{{ table.totalRows }} total</span>
+              <span class="expired-badge" [class.has-expired]="table.expiredRows > 0">
+                {{ table.expiredRows }} expired
+              </span>
+            </div>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    @if (data.applicationOverrides.length > 0) {
+      <mat-card class="storage-card">
+        <h2>Per-Application Retention Overrides</h2>
+        <div class="table-cards">
+          @for (ov of data.applicationOverrides; track ov.applicationId) {
+            <div class="table-stat-row">
+              <strong>{{ ov.applicationName }}</strong>
+              <div class="table-counts">
+                <span>Logs: {{ ov.logRetentionDays ?? 'Global' }}d</span>
+                <span>Requests: {{ ov.requestRetentionDays ?? 'Global' }}d</span>
+              </div>
+            </div>
+          }
+        </div>
+      </mat-card>
+    }
+  }
+</div>

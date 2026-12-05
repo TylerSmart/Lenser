@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeService } from '../../../core/services/theme/theme.service';
 import { AppShellComponent } from './app-shell.component';
@@ -37,6 +38,15 @@ describe('AppShellComponent', () => {
     openThemeSettingsDialog: vi.fn(),
   };
 
+  const mockContextService = {
+    applications: signal([]),
+    selectedApplicationId: signal<string | null>(null),
+    selectedTimeRange: signal('24h'),
+    loadApplications: vi.fn(),
+    setApplication: vi.fn(),
+    setTimeRange: vi.fn(),
+  };
+
   const mockCanShowInstallOption = signal<boolean>(false);
   const mockUpdateAvailable = signal<boolean>(false);
   const mockIsApplyingUpdate = signal<boolean>(false);
@@ -57,6 +67,7 @@ describe('AppShellComponent', () => {
     mockAuthService.retryConnectionNow.mockClear();
     mockPwaService.promptInstall.mockClear();
     mockPwaService.applyUpdate.mockClear();
+    mockContextService.loadApplications.mockClear();
     mockDialog = {
       open: vi.fn(),
       openDialogs: [],
@@ -68,6 +79,7 @@ describe('AppShellComponent', () => {
         provideRouter([]),
         { provide: AuthService, useValue: mockAuthService },
         { provide: AccountService, useValue: mockAccountService },
+        { provide: ObservabilityContextService, useValue: mockContextService },
         { provide: ThemeService, useValue: mockThemeService },
         { provide: PwaService, useValue: mockPwaService },
         { provide: MatDialog, useValue: mockDialog },
@@ -79,12 +91,17 @@ describe('AppShellComponent', () => {
     fixture.detectChanges();
   });
 
-  it('renders branding and navigation links', () => {
+  it('renders branding and observability navigation links', () => {
     expect(component).toBeTruthy();
+    expect(mockContextService.loadApplications).toHaveBeenCalled();
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(APP_NAME);
-    expect(text).toContain('Tasks');
+    expect(text).toContain('Overview');
+    expect(text).toContain('Explorer');
+    expect(text).toContain('Traces');
+    expect(text).toContain('Applications');
+    expect(text).toContain('Settings');
 
     if (APP_BRAND_MARK_SRC) {
       const brandImg = fixture.nativeElement.querySelector(

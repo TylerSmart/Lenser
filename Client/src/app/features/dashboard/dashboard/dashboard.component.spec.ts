@@ -1,130 +1,90 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { TodoItemDto } from '../../../core/models/todo.models';
-import { TodoService } from '../../../core/services/todo/todo.service';
+import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+import { TelemetryService } from '../../../core/services/telemetry/telemetry.service';
 import { DashboardComponent } from './dashboard.component';
 
 describe('DashboardComponent', () => {
-  let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
-
-  const mockTodos: TodoItemDto[] = [
-    {
-      id: 't-1',
-      title: 'Configure Database',
-      description: 'Set up SQL Server connection string',
-      isCompleted: false,
-      createdAt: '2026-10-18T00:00:00Z',
-      modifiedAt: '2026-10-18T00:00:00Z',
-    },
-    {
-      id: 't-2',
-      title: 'Deploy Container',
-      description: 'Push Docker image to GHCR',
-      isCompleted: true,
-      createdAt: '2026-10-18T00:00:00Z',
-      modifiedAt: '2026-10-18T00:00:00Z',
-    },
-  ];
-
-  let mockTodoService: {
-    getTodos: ReturnType<typeof vi.fn>;
-    createTodo: ReturnType<typeof vi.fn>;
-    updateTodo: ReturnType<typeof vi.fn>;
-    deleteTodo: ReturnType<typeof vi.fn>;
-  };
-
-  let mockDialog: {
-    open: ReturnType<typeof vi.fn>;
-  };
-
-  let mockSnackBar: {
-    open: ReturnType<typeof vi.fn>;
-  };
+  let mockTelemetryService: { getOverview: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    mockTodoService = {
-      getTodos: vi.fn().mockReturnValue(of(mockTodos)),
-      createTodo: vi.fn().mockReturnValue(
+    mockTelemetryService = {
+      getOverview: vi.fn().mockReturnValue(
         of({
-          id: 't-new',
-          title: 'Brand New Task',
-          description: null,
-          isCompleted: false,
-          createdAt: '2026-10-18T00:00:00Z',
-          modifiedAt: '2026-10-18T00:00:00Z',
+          totalApplications: 1,
+          healthyApplications: 1,
+          onlineHostNodes: 1,
+          totalRequests: 42,
+          clientErrorRequests: 1,
+          serverErrorRequests: 0,
+          errorRatePercent: 0,
+          avgLatencyMs: 5.5,
+          p95LatencyMs: 12.1,
+          threatTaggedRequests: 0,
+          warningAndErrorLogs: 0,
+          applications: [
+            {
+              id: 'app-1',
+              name: 'Lenser',
+              slug: 'lenser',
+              environment: 0,
+              description: null,
+              isSystemSelfMonitor: true,
+              logRetentionDays: null,
+              requestRetentionDays: null,
+              issueRetentionDays: null,
+              lastSeenAt: null,
+              healthStatus: 0,
+              activeKeyCount: 0,
+              requestCount24h: 42,
+              errorCount24h: 0,
+              avgLatencyMs24h: 5.5,
+              p95LatencyMs24h: 12.1,
+              createdAt: '2026-12-05T00:00:00Z',
+              modifiedAt: '2026-12-05T00:00:00Z',
+            },
+          ],
+          recentRequests: [],
+          recentLogs: [],
         }),
       ),
-      updateTodo: vi.fn().mockReturnValue(
-        of({
-          ...mockTodos[0],
-          isCompleted: true,
-        }),
-      ),
-      deleteTodo: vi.fn().mockReturnValue(of(undefined)),
-    };
-
-    mockDialog = {
-      open: vi.fn(),
-    };
-
-    mockSnackBar = {
-      open: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
-        { provide: TodoService, useValue: mockTodoService },
-        { provide: MatDialog, useValue: mockDialog },
-        { provide: MatSnackBar, useValue: mockSnackBar },
+        provideRouter([]),
+        { provide: TelemetryService, useValue: mockTelemetryService },
+        {
+          provide: ObservabilityContextService,
+          useValue: {
+            selectedApplicationId: signal<string | null>(null),
+            selectedTimeRange: signal('24h'),
+            loadApplications: vi.fn(),
+            getWindowMinutes: () => 1440,
+            getTimeWindow: () => ({
+              from: '2026-12-04T00:00:00Z',
+              to: '2026-12-05T00:00:00Z',
+            }),
+          },
+        },
+        { provide: MatDialog, useValue: { open: vi.fn() } },
+        { provide: MatSnackBar, useValue: { open: vi.fn() } },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(DashboardComponent);
-    component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
-  it('should create the component and load tasks', () => {
-    expect(component).toBeTruthy();
-    expect(mockTodoService.getTodos).toHaveBeenCalled();
-    expect(component['todos']().length).toBe(2);
-  });
-
-  it('should filter tasks based on search query', () => {
-    component['searchQuery'].set('Database');
-    expect(component['filteredTodos']().length).toBe(1);
-    expect(component['filteredTodos']()[0].title).toBe('Configure Database');
-
-    component['searchQuery'].set('GHCR');
-    expect(component['filteredTodos']().length).toBe(1);
-    expect(component['filteredTodos']()[0].title).toBe('Deploy Container');
-
-    component['searchQuery'].set('nonexistent');
-    expect(component['filteredTodos']().length).toBe(0);
-  });
-
-  it('should toggle task completion status', () => {
-    component.toggleTodoCompletion(mockTodos[0]);
-    expect(mockTodoService.updateTodo).toHaveBeenCalledWith('t-1', {
-      title: 'Configure Database',
-      description: 'Set up SQL Server connection string',
-      isCompleted: true,
-    });
-  });
-
-  it('should delete task when confirmed', () => {
-    mockDialog.open.mockReturnValue({
-      afterClosed: () => of(true),
-    });
-
-    component.deleteTodo(mockTodos[0]);
-
-    expect(mockTodoService.deleteTodo).toHaveBeenCalledWith('t-1');
-    expect(component['todos']().length).toBe(1);
-    expect(mockSnackBar.open).toHaveBeenCalled();
+  it('loads overview telemetry and renders monitored applications', () => {
+    expect(mockTelemetryService.getOverview).toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Observability Overview');
+    expect(fixture.nativeElement.textContent).toContain('Lenser');
   });
 });

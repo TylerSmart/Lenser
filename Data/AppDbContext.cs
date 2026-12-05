@@ -9,7 +9,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
 
-    public DbSet<TodoItem> TodoItems => Set<TodoItem>();
+    public DbSet<Application> Applications => Set<Application>();
+
+    public DbSet<IngestionKey> IngestionKeys => Set<IngestionKey>();
+
+    public DbSet<HostNode> HostNodes => Set<HostNode>();
+
+    public DbSet<InboundRequestEvent> InboundRequestEvents => Set<InboundRequestEvent>();
+
+    public DbSet<DependencySpan> DependencySpans => Set<DependencySpan>();
+
+    public DbSet<LogEntry> LogEntries => Set<LogEntry>();
+
+    public DbSet<SystemRetentionSettings> SystemRetentionSettings => Set<SystemRetentionSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

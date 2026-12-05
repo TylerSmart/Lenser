@@ -1,0 +1,141 @@
+<div class="explorer-page">
+  <div class="page-header">
+    <div>
+      <h1>Logs &amp; Requests Explorer</h1>
+      <p class="subtitle">
+        Inspect captured HTTP requests, redacted headers/bodies, passive threat tags, and logs.
+      </p>
+    </div>
+
+    <button type="button" mat-flat-button (click)="loadAll()">
+      <mat-icon>search</mat-icon>
+      <span>Search</span>
+    </button>
+  </div>
+
+  <mat-card class="filter-card">
+    <div class="filter-row">
+      <mat-form-field appearance="outline" class="search-field">
+        <mat-label>Search path, TraceId, IP, or message</mat-label>
+        <input
+          matInput
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          (keyup.enter)="loadAll()"
+        />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="compact-field">
+        <mat-label>Status</mat-label>
+        <mat-select [ngModel]="statusGroup()" (ngModelChange)="statusGroup.set($event); loadAll()">
+          <mat-option value="">All Statuses</mat-option>
+          <mat-option value="2xx">2xx Success</mat-option>
+          <mat-option value="4xx">4xx Client Error</mat-option>
+          <mat-option value="5xx">5xx Server Error</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="compact-field">
+        <mat-label>Min Log Level</mat-label>
+        <mat-select [ngModel]="minLogLevel()" (ngModelChange)="minLogLevel.set($event); loadAll()">
+          <mat-option [value]="null">All Levels</mat-option>
+          <mat-option [value]="2">Information+</mat-option>
+          <mat-option [value]="3">Warning+</mat-option>
+          <mat-option [value]="4">Error+</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-checkbox
+        [ngModel]="threatOnly()"
+        (ngModelChange)="threatOnly.set($event); loadAll()"
+        data-testid="threat-only-checkbox"
+      >
+        Threat Probes Only
+      </mat-checkbox>
+    </div>
+  </mat-card>
+
+  <mat-tab-group
+    [selectedIndex]="activeTabIndex()"
+    (selectedIndexChange)="activeTabIndex.set($event)"
+  >
+    <mat-tab [label]="'Inbound Requests (' + requestsTotal() + ')'">
+      @if (isLoading()) {
+        <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
+      } @else if (requests().length === 0) {
+        <p class="empty-state">No inbound requests match the current filters.</p>
+      } @else {
+        <div class="items-list">
+          @for (req of requests(); track req.id) {
+            <mat-card
+              class="event-card"
+              tabindex="0"
+              role="button"
+              data-testid="explorer-request-row"
+              (click)="openRequestDetail(req)"
+              (keydown.enter)="openRequestDetail(req)"
+            >
+              <div class="event-top">
+                <div class="event-title">
+                  <span class="method-pill">{{ req.method }}</span>
+                  <strong class="path-label">{{ req.path }}</strong>
+                  <span class="status-pill" [class.err]="req.statusCode >= 400">
+                    {{ req.statusCode }}
+                  </span>
+                  @for (tag of req.threatTagNames; track tag) {
+                    <span class="threat-pill">{{ tag }}</span>
+                  }
+                </div>
+                <span class="duration">{{ req.durationMs | number: '1.0-1' }} ms</span>
+              </div>
+
+              <div class="event-meta">
+                <span>{{ req.applicationName }}</span>
+                <span>{{ req.timestamp | date: 'short' }}</span>
+                @if (req.clientIp) {
+                  <span>IP: {{ req.clientIp }}</span>
+                }
+                <a
+                  class="trace-link"
+                  [routerLink]="['/traces', req.traceId]"
+                  (click)="$event.stopPropagation()"
+                >
+                  Trace {{ req.traceId.slice(0, 12) }}...
+                </a>
+              </div>
+            </mat-card>
+          }
+        </div>
+      }
+    </mat-tab>
+
+    <mat-tab [label]="'Structured Logs (' + logsTotal() + ')'">
+      @if (logs().length === 0) {
+        <p class="empty-state">No structured logs match the current filters.</p>
+      } @else {
+        <div class="items-list">
+          @for (log of logs(); track log.id) {
+            <mat-card class="event-card">
+              <div class="event-top">
+                <div class="event-title">
+                  <span class="level-pill">{{ formatLevel(log.level) }}</span>
+                  <span class="cat-label">{{ log.category }}</span>
+                </div>
+                <span class="duration">{{ log.timestamp | date: 'short' }}</span>
+              </div>
+              <div class="log-message">{{ log.message }}</div>
+              <div class="event-meta">
+                <span>{{ log.applicationName }}</span>
+                @if (log.traceId) {
+                  <a class="trace-link" [routerLink]="['/traces', log.traceId]">
+                    Trace {{ log.traceId.slice(0, 12) }}...
+                  </a>
+                }
+              </div>
+            </mat-card>
+          }
+        </div>
+      }
+    </mat-tab>
+  </mat-tab-group>
+</div>

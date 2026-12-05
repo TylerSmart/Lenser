@@ -3,7 +3,9 @@ using App.API.Hosting;
 using App.API.Http;
 using App.API.Mcp;
 using App.Core;
+using App.Core.Applications;
 using App.Core.Authentication;
+using App.Core.Observability;
 using App.Data;
 using App.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Serilog;
+using Serilog.Core;
 using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +29,7 @@ builder.Host.UseSerilog(
 );
 
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
 builder.Services.AddControllers();
 
@@ -47,6 +51,17 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod()
             .AllowCredentials();
     });
+
+    options.AddPolicy(
+        "LenserIngestCors",
+        policy =>
+        {
+            policy
+                .AllowAnyOrigin()
+                .WithMethods("POST", "OPTIONS")
+                .WithHeaders("Content-Type", "X-Lenser-Key", "Authorization", "traceparent");
+        }
+    );
 });
 
 builder.Services.AddOpenApi(
@@ -155,6 +170,11 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddDataServices(builder.Configuration);
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppMcpServer(builder.Configuration);
+builder.Services.AddSingleton<SelfMonitorTelemetryBuffer>();
+builder.Services.AddSingleton<ILogEventSink, SelfMonitoringSerilogSink>();
+builder.Services.AddSingleton<SelfMonitorBackgroundService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SelfMonitorBackgroundService>());
+builder.Services.AddHostedService<RetentionPurgeBackgroundService>();
 
 // Every other Angular asset is content-hashed and safe to cache forever, while index.html,
 // the web manifest, and Angular Service Worker control files keep their names across deploys.
@@ -181,6 +201,13 @@ using (var scope = app.Services.CreateScope())
     {
         db.Database.Migrate();
     }
+
+    var appService = scope.ServiceProvider.GetRequiredService<IApplicationService>();
+    var configuredEnv =
+        app.Environment.IsDevelopment() ? ApplicationEnvironment.Development
+        : app.Environment.IsStaging() ? ApplicationEnvironment.Staging
+        : ApplicationEnvironment.Production;
+    await appService.EnsureSystemSelfMonitorSeededAsync(configuredEnv);
 }
 
 app.UseSerilogRequestLogging(options =>
@@ -205,6 +232,7 @@ app.UseSerilogRequestLogging(options =>
 });
 
 app.UseMiddleware<ApiVersionHeaderMiddleware>();
+app.UseMiddleware<SelfMonitoringMiddleware>();
 app.UseExceptionHandler();
 
 var hasHttpsUrl =

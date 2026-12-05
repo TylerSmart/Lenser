@@ -1,0 +1,88 @@
+<h2 mat-dialog-title>
+  <mat-icon aria-hidden="true">http</mat-icon>
+  <span>{{ detail.method }} {{ detail.path }}</span>
+</h2>
+
+<mat-dialog-content class="detail-body">
+  <div class="meta-grid">
+    <div><strong>Status:</strong> {{ detail.statusCode }}</div>
+    <div><strong>Duration:</strong> {{ detail.durationMs | number: '1.0-2' }} ms</div>
+    <div><strong>Timestamp:</strong> {{ detail.timestamp | date: 'medium' }}</div>
+    <div><strong>Client IP:</strong> {{ detail.clientIp || 'Unknown' }}</div>
+    <div>
+      <strong>TraceId:</strong> <code>{{ detail.traceId }}</code>
+    </div>
+    <div><strong>Application:</strong> {{ detail.applicationName }}</div>
+  </div>
+
+  @if (detail.queryString) {
+    <div class="block">
+      <div class="block-label">Query String</div>
+      <pre class="code-box">{{ detail.queryString }}</pre>
+    </div>
+  }
+
+  @if (detail.threatTagNames.length > 0) {
+    <div class="block">
+      <div class="block-label">Passive Threat Tags</div>
+      <div class="tag-row">
+        @for (tag of detail.threatTagNames; track tag) {
+          <span class="threat-pill">{{ tag }}</span>
+        }
+      </div>
+    </div>
+  }
+
+  @if (detail.userAgent) {
+    <div class="block">
+      <div class="block-label">User-Agent</div>
+      <div class="ua-box">{{ detail.userAgent }}</div>
+    </div>
+  }
+
+  @if (formattedRequestHeaders(); as headers) {
+    <div class="block">
+      <div class="block-label">Request Headers (Redacted)</div>
+      <pre class="code-box" data-testid="request-headers-pre">{{ headers }}</pre>
+    </div>
+  }
+
+  @if (formattedRequestBody(); as reqBody) {
+    <div class="block">
+      <div class="block-label">
+        Request Body (Redacted)
+        @if (detail.isBodyTruncated) {
+          <span class="truncated-pill">Truncated</span>
+        }
+      </div>
+      <pre class="code-box" data-testid="request-body-pre">{{ reqBody }}</pre>
+    </div>
+  }
+
+  @if (formattedResponseHeaders(); as respHeaders) {
+    <div class="block">
+      <div class="block-label">Response Headers (Redacted)</div>
+      <pre class="code-box">{{ respHeaders }}</pre>
+    </div>
+  }
+
+  @if (formattedResponseBody(); as respBody) {
+    <div class="block">
+      <div class="block-label">Response Body (Redacted)</div>
+      <pre class="code-box" data-testid="response-body-pre">{{ respBody }}</pre>
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button type="button" mat-button (click)="close()">Close</button>
+  <button
+    type="button"
+    mat-flat-button
+    data-testid="view-trace-waterfall-btn"
+    (click)="viewWaterfall()"
+  >
+    <mat-icon>account_tree</mat-icon>
+    <span>View Trace Waterfall</span>
+  </button>
+</mat-dialog-actions>

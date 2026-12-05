@@ -1,126 +1,137 @@
-<section class="dashboard-page">
-  <div class="dashboard-header">
-    <div class="header-title-area">
-      <h1>My Tasks</h1>
-      <p>Sample end-to-end CRUD feature backed by ASP.NET Core &amp; Entity Framework Core</p>
+<div class="overview-page">
+  <div class="page-header">
+    <div>
+      <h1>Observability Overview</h1>
+      <p class="subtitle">
+        Live telemetry across monitored .NET APIs, Angular SPAs, and Lenser self-monitoring.
+      </p>
     </div>
 
-    <div class="header-controls">
-      <mat-form-field appearance="outline" class="search-field" subscriptSizing="dynamic">
-        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
-        <mat-label>Search tasks</mat-label>
-        <input
-          matInput
-          type="search"
-          [value]="searchQuery()"
-          (input)="onSearchChange($event)"
-          placeholder="Filter by title..."
-        />
-      </mat-form-field>
-
-      <button mat-flat-button color="primary" (click)="openCreateTodoDialog()">
+    <div class="header-actions">
+      <button type="button" mat-stroked-button (click)="loadOverview()">
+        <mat-icon>refresh</mat-icon>
+        <span>Refresh</span>
+      </button>
+      <button
+        type="button"
+        mat-flat-button
+        data-testid="register-app-btn"
+        (click)="openRegisterApplication()"
+      >
         <mat-icon>add</mat-icon>
-        <span>New Task</span>
+        <span>Register Application</span>
       </button>
     </div>
   </div>
 
-  <!-- Error State -->
-  @if (errorMessage()) {
-    <div class="error-banner" role="alert">
-      <div class="error-message">
-        <mat-icon aria-hidden="true">error</mat-icon>
-        <span>{{ errorMessage() }}</span>
+  @if (isLoading() && !overview()) {
+    <div class="loading-box"><mat-spinner diameter="40"></mat-spinner></div>
+  } @else if (overview(); as data) {
+    <section class="kpi-grid" aria-label="Telemetry Key Metrics">
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Applications</span>
+        <strong class="kpi-value">{{ data.totalApplications }}</strong>
+        <span class="kpi-sub">{{ data.healthyApplications }} healthy</span>
+      </mat-card>
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Requests</span>
+        <strong class="kpi-value">{{ data.totalRequests }}</strong>
+        <span class="kpi-sub">{{ data.errorRatePercent | number: '1.0-2' }}% 5xx rate</span>
+      </mat-card>
+      <mat-card class="kpi-card">
+        <span class="kpi-label">P95 Latency</span>
+        <strong class="kpi-value">{{ data.p95LatencyMs | number: '1.0-1' }} ms</strong>
+        <span class="kpi-sub">Avg {{ data.avgLatencyMs | number: '1.0-1' }} ms</span>
+      </mat-card>
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Passive Threat Probes</span>
+        <strong class="kpi-value">{{ data.threatTaggedRequests }}</strong>
+        <span class="kpi-sub">{{ data.warningAndErrorLogs }} warn/err logs</span>
+      </mat-card>
+    </section>
+
+    <section class="section-block" aria-label="Monitored Applications">
+      <div class="section-header">
+        <h2>Monitored Applications</h2>
+        <a mat-button routerLink="/applications">Manage All &amp; Keys</a>
       </div>
-      <button mat-button (click)="loadTodos()">Retry</button>
-    </div>
-  }
 
-  <!-- Loading State -->
-  @if (isLoading()) {
-    <div class="loading-container">
-      <mat-spinner diameter="40"></mat-spinner>
-      <span>Loading your tasks...</span>
-    </div>
-  } @else {
-    <!-- Empty State -->
-    @if (filteredTodos().length === 0) {
-      <div class="empty-state">
-        <mat-icon aria-hidden="true">checklist</mat-icon>
-        @if (searchQuery()) {
-          <h2>No matching tasks</h2>
-          <p>No tasks match your search query "{{ searchQuery() }}".</p>
-        } @else {
-          <h2>No tasks yet</h2>
-          <p>Create your first task to test out the full-stack CRUD workflow.</p>
-          <button mat-flat-button color="primary" (click)="openCreateTodoDialog()">
-            <mat-icon>add</mat-icon>
-            <span>Create Task</span>
-          </button>
-        }
-      </div>
-    } @else {
-      <!-- Tasks Grid -->
-      <div class="todos-grid">
-        @for (todo of filteredTodos(); track todo.id) {
-          <mat-card class="todo-card" [class.todo-completed]="todo.isCompleted">
-            <mat-card-content>
-              <div class="todo-card-header">
-                <div class="todo-title-row">
-                  <mat-checkbox
-                    [checked]="todo.isCompleted"
-                    (change)="toggleTodoCompletion(todo)"
-                    [attr.aria-label]="'Mark ' + todo.title + ' as completed'"
-                  ></mat-checkbox>
-                  <h2 class="todo-card-title" [class.completed-text]="todo.isCompleted">
-                    {{ todo.title }}
-                  </h2>
-                </div>
-                <button
-                  mat-icon-button
-                  [matMenuTriggerFor]="todoMenu"
-                  [attr.aria-label]="'Options for ' + todo.title"
-                >
-                  <mat-icon>more_vert</mat-icon>
-                </button>
-                <mat-menu #todoMenu="matMenu">
-                  <button mat-menu-item (click)="openEditTodoDialog(todo)">
-                    <mat-icon>edit</mat-icon>
-                    <span>Edit</span>
-                  </button>
-                  <button mat-menu-item (click)="toggleTodoCompletion(todo)">
-                    <mat-icon>{{
-                      todo.isCompleted ? 'radio_button_unchecked' : 'check_circle'
-                    }}</mat-icon>
-                    <span>{{ todo.isCompleted ? 'Mark Active' : 'Mark Completed' }}</span>
-                  </button>
-                  <mat-divider></mat-divider>
-                  <button mat-menu-item class="destructive-menu-item" (click)="deleteTodo(todo)">
-                    <mat-icon>delete</mat-icon>
-                    <span>Delete</span>
-                  </button>
-                </mat-menu>
+      <div class="apps-grid">
+        @for (app of data.applications; track app.id) {
+          <mat-card class="app-card">
+            <div class="app-card-top">
+              <div class="app-title-group">
+                <strong>{{ app.name }}</strong>
+                <span class="pill env-pill">{{ formatEnv(app.environment) }}</span>
+                @if (app.isSystemSelfMonitor) {
+                  <span class="pill sys-pill">System Self-Monitor</span>
+                }
               </div>
+              <span class="pill health-pill">{{ formatHealth(app.healthStatus) }}</span>
+            </div>
 
-              <p class="todo-card-desc">
-                {{ todo.description || 'No description provided.' }}
-              </p>
+            <div class="app-stats-row">
+              <span>{{ app.requestCount24h }} reqs</span>
+              <span>{{ app.errorCount24h }} 5xx</span>
+              <span>P95 {{ app.p95LatencyMs24h | number: '1.0-1' }} ms</span>
+              <span>{{ app.activeKeyCount }} keys</span>
+            </div>
 
-              <div class="todo-card-footer">
-                <span
-                  class="status-badge"
-                  [class.status-completed]="todo.isCompleted"
-                  [class.status-active]="!todo.isCompleted"
-                >
-                  {{ todo.isCompleted ? 'Completed' : 'Active' }}
-                </span>
-
-                <span>Updated {{ todo.modifiedAt | date: 'mediumDate' }}</span>
-              </div>
-            </mat-card-content>
+            <div class="app-card-actions">
+              <a mat-stroked-button routerLink="/applications">Manage Keys</a>
+              <a mat-button routerLink="/explorer">Explore Telemetry</a>
+            </div>
           </mat-card>
         }
       </div>
-    }
+    </section>
+
+    <div class="recent-split">
+      <mat-card class="recent-card">
+        <div class="section-header">
+          <h2>Recent Inbound Requests</h2>
+          <a mat-button routerLink="/explorer">View All</a>
+        </div>
+        @if (data.recentRequests.length === 0) {
+          <p class="empty-note">No inbound requests captured in the selected window.</p>
+        } @else {
+          <div class="recent-list">
+            @for (req of data.recentRequests; track req.id) {
+              <a class="recent-row" [routerLink]="['/traces', req.traceId]">
+                <span class="method-badge">{{ req.method }}</span>
+                <span class="path-text">{{ req.path }}</span>
+                <span class="status-badge" [class.err-status]="req.statusCode >= 400">
+                  {{ req.statusCode }}
+                </span>
+                <span class="duration-text">{{ req.durationMs | number: '1.0-1' }} ms</span>
+              </a>
+            }
+          </div>
+        }
+      </mat-card>
+
+      <mat-card class="recent-card">
+        <div class="section-header">
+          <h2>Recent Structured Logs</h2>
+          <a mat-button routerLink="/explorer">View All</a>
+        </div>
+        @if (data.recentLogs.length === 0) {
+          <p class="empty-note">No logs captured in the selected window.</p>
+        } @else {
+          <div class="recent-list">
+            @for (log of data.recentLogs; track log.id) {
+              <div class="log-row">
+                <div class="log-meta">
+                  <span class="level-badge">{{ formatLevel(log.level) }}</span>
+                  <span class="log-cat">{{ log.category }}</span>
+                  <span class="log-ts">{{ log.timestamp | date: 'shortTime' }}</span>
+                </div>
+                <div class="log-msg">{{ log.message }}</div>
+              </div>
+            }
+          </div>
+        }
+      </mat-card>
+    </div>
   }
-</section>
+</div>

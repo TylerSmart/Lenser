@@ -1,0 +1,126 @@
+import { DatePipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { finalize } from 'rxjs';
+import { apiErrorMessage } from '../../../core/api/api-error';
+import {
+  RetentionPurgeResultDto,
+  StorageInspectionDto,
+} from '../../../core/models/observability.models';
+import { RetentionService } from '../../../core/services/retention/retention.service';
+
+@Component({
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+  ],
+  selector: 'app-settings-page',
+  templateUrl: './settings-page.component.html',
+  styleUrl: './settings-page.component.scss',
+})
+export class SettingsPageComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly retentionService = inject(RetentionService);
+  private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly inspection = signal<StorageInspectionDto | null>(null);
+  protected readonly lastPurgeResult = signal<RetentionPurgeResultDto | null>(null);
+  protected readonly isLoading = signal(true);
+  protected readonly isSaving = signal(false);
+  protected readonly isPurging = signal(false);
+
+  protected readonly form = this.fb.nonNullable.group({
+    logRetentionDays: [14, [Validators.required, Validators.min(1), Validators.max(3650)]],
+    requestRetentionDays: [30, [Validators.required, Validators.min(1), Validators.max(3650)]],
+    issueRetentionDays: [90, [Validators.required, Validators.min(1), Validators.max(3650)]],
+  });
+
+  constructor() {
+    this.loadInspection();
+  }
+
+  loadInspection(): void {
+    this.isLoading.set(true);
+    this.retentionService.getStorageInspection().subscribe({
+      next: (data) => {
+        this.inspection.set(data);
+        this.form.patchValue({
+          logRetentionDays: data.globalSettings.logRetentionDays,
+          requestRetentionDays: data.globalSettings.requestRetentionDays,
+          issueRetentionDays: data.globalSettings.issueRetentionDays,
+        });
+        this.isLoading.set(false);
+      },
+      error: (err) => {
+        this.isLoading.set(false);
+        this.snackBar.open(apiErrorMessage(err, 'Failed to load storage inspection.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
+  }
+
+  savePolicy(): void {
+    if (this.form.invalid || this.isSaving()) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.form.getRawValue();
+    this.isSaving.set(true);
+    this.retentionService
+      .updateGlobalSettings({
+        logRetentionDays: Number(raw.logRetentionDays),
+        requestRetentionDays: Number(raw.requestRetentionDays),
+        issueRetentionDays: Number(raw.issueRetentionDays),
+      })
+      .pipe(finalize(() => this.isSaving.set(false)))
+      .subscribe({
+        next: () => {
+          this.snackBar.open('Retention policy saved.', 'Close', { duration: 2500 });
+          this.loadInspection();
+        },
+        error: (err) => {
+          this.snackBar.open(apiErrorMessage(err, 'Failed to save retention policy.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
+  }
+
+  purgeExpiredNow(): void {
+    if (this.isPurging()) return;
+
+    this.isPurging.set(true);
+    this.retentionService
+      .purgeExpired()
+      .pipe(finalize(() => this.isPurging.set(false)))
+      .subscribe({
+        next: (result) => {
+          this.lastPurgeResult.set(result);
+          this.snackBar.open(`Purged ${result.totalDeleted} expired rows.`, 'Close', {
+            duration: 3500,
+          });
+          this.loadInspection();
+        },
+        error: (err) => {
+          this.snackBar.open(apiErrorMessage(err, 'Failed to purge expired telemetry.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
+  }
+}

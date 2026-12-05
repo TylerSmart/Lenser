@@ -1,0 +1,438 @@
+using App.Core.Applications;
+using App.Core.Exceptions;
+using App.Core.Ingestion;
+using App.Core.Observability;
+using App.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace App.Data.Services;
+
+public sealed class IngestionService(AppDbContext dbContext, IMemoryCache memoryCache)
+    : IIngestionService
+{
+    public async Task<IngestBatchResultDto> IngestWithKeyAsync(
+        string? rawKey,
+        string? originHeader,
+        string? fallbackClientIp,
+        IngestBatchRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var _ = LenserSuppressionScope.Begin();
+
+        if (!IngestionKeyGenerator.IsWellFormedKey(rawKey))
+        {
+            throw new UnauthorizedIngestionException(
+                "Missing or malformed X-Lenser-Key ingestion key."
+            );
+        }
+
+        var keyHash = IngestionKeyGenerator.ComputeSha256Hex(rawKey!);
+        var key = await dbContext
+            .IngestionKeys.Include(k => k.Application)
+            .FirstOrDefaultAsync(k => k.KeyHash == keyHash, cancellationToken);
+
+        if (key is null || key.RevokedAt is not null)
+        {
+            throw new UnauthorizedIngestionException("Invalid or revoked Lenser ingestion key.");
+        }
+
+        if (
+            key.KeyType == IngestionKeyType.PublicBrowser
+            && !string.IsNullOrWhiteSpace(key.AllowedOrigins)
+            && !IsOriginAllowed(key.AllowedOrigins, originHeader)
+        )
+        {
+            throw new ForbiddenException(
+                "Origin is not allowed for this public browser ingestion key."
+            );
+        }
+
+        EnforceRateLimit(key.Id, key.RateLimitRps);
+
+        var now = DateTimeOffset.UtcNow;
+        key.LastUsedAt = now;
+
+        return await PersistBatchAsync(
+            key.Application,
+            fallbackClientIp,
+            request,
+            now,
+            cancellationToken
+        );
+    }
+
+    public async Task<IngestBatchResultDto> IngestSelfMonitorBatchAsync(
+        IngestBatchRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var _ = LenserSuppressionScope.Begin();
+
+        var selfApp = await dbContext.Applications.FirstOrDefaultAsync(
+            a => a.IsSystemSelfMonitor,
+            cancellationToken
+        );
+        if (selfApp is null)
+        {
+            selfApp = new Application
+            {
+                Id = Guid.NewGuid(),
+                Name = "Lenser",
+                Slug = "lenser",
+                Environment = ApplicationEnvironment.Production,
+                Description =
+                    "Built-in self-monitoring telemetry for this Lenser API and Angular SPA instance.",
+                IsSystemSelfMonitor = true,
+                HealthStatus = ApplicationHealthStatus.Healthy,
+            };
+            dbContext.Applications.Add(selfApp);
+        }
+
+        return await PersistBatchAsync(
+            selfApp,
+            null,
+            request,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
+    }
+
+    private async Task<IngestBatchResultDto> PersistBatchAsync(
+        Application application,
+        string? fallbackClientIp,
+        IngestBatchRequest request,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        application.LastSeenAt = now;
+        Guid? hostNodeId = null;
+
+        if (
+            request.Host is not null
+            && !string.IsNullOrWhiteSpace(request.Host.HostName)
+            && !string.IsNullOrWhiteSpace(request.Host.InstanceId)
+        )
+        {
+            var hostName = request.Host.HostName.Trim();
+            var instanceId = request.Host.InstanceId.Trim();
+
+            var hostNode = await dbContext.HostNodes.FirstOrDefaultAsync(
+                h => h.HostName == hostName && h.InstanceId == instanceId,
+                cancellationToken
+            );
+
+            if (hostNode is null)
+            {
+                hostNode = new HostNode
+                {
+                    Id = Guid.NewGuid(),
+                    ApplicationId = application.Id,
+                    HostName = Truncate(hostName, 256)!,
+                    InstanceId = Truncate(instanceId, 128)!,
+                    Role = request.Host.Role,
+                };
+                dbContext.HostNodes.Add(hostNode);
+            }
+            else if (hostNode.ApplicationId is null)
+            {
+                hostNode.ApplicationId = application.Id;
+            }
+
+            hostNode.Role = request.Host.Role;
+            hostNode.OsDescription = Truncate(request.Host.OsDescription, 256);
+            hostNode.Architecture = Truncate(request.Host.Architecture, 64);
+            hostNode.CpuModel = Truncate(request.Host.CpuModel, 256);
+            hostNode.LogicalCores = request.Host.LogicalCores;
+            hostNode.TotalMemoryMb = request.Host.TotalMemoryMb;
+            hostNode.GpuSummaryJson = request.Host.GpuSummaryJson;
+            hostNode.SdkVersion = Truncate(request.Host.SdkVersion, 100);
+            hostNode.LastHeartbeatAt = now;
+            hostNode.IsOnline = true;
+            hostNodeId = hostNode.Id;
+        }
+
+        var acceptedRequests = 0;
+        var hasCriticalOrServerError = false;
+        var appVersion = Truncate(request.AppVersion, 100);
+
+        if (request.Requests is { Count: > 0 })
+        {
+            var reqEntities = new List<InboundRequestEvent>(request.Requests.Count);
+            foreach (var item in request.Requests)
+            {
+                var traceId = W3cTraceHelper.NormalizeTraceId(item.TraceId);
+                var spanId = W3cTraceHelper.NormalizeSpanId(item.SpanId);
+                var parentSpanId = W3cTraceHelper.NormalizeOptionalSpanId(item.ParentSpanId);
+
+                var (reqBody, reqTruncated) = TelemetryRedactor.SanitizeBody(
+                    item.RequestBody,
+                    item.RequestContentType,
+                    item.IsBodyTruncated
+                );
+                var (respBody, respTruncated) = TelemetryRedactor.SanitizeBody(
+                    item.ResponseBody,
+                    item.ResponseContentType,
+                    reqTruncated
+                );
+
+                var sanitizedQuery = TelemetryRedactor.RedactQueryString(item.QueryString);
+                var threatTags = ThreatTagClassifier.Classify(
+                    item.Path,
+                    item.QueryString,
+                    item.StatusCode,
+                    item.UserAgent,
+                    item.ThreatTags
+                );
+
+                if (item.StatusCode >= 500)
+                {
+                    hasCriticalOrServerError = true;
+                }
+
+                reqEntities.Add(
+                    new InboundRequestEvent
+                    {
+                        Id = Guid.NewGuid(),
+                        TraceId = traceId,
+                        SpanId = spanId,
+                        ParentSpanId = parentSpanId,
+                        ApplicationId = application.Id,
+                        HostNodeId = hostNodeId,
+                        Timestamp = item.Timestamp ?? now,
+                        Method = Truncate(
+                            string.IsNullOrWhiteSpace(item.Method)
+                                ? "GET"
+                                : item.Method.ToUpperInvariant(),
+                            16
+                        )!,
+                        RouteTemplate = Truncate(item.RouteTemplate, 500),
+                        Path = Truncate(
+                            string.IsNullOrWhiteSpace(item.Path) ? "/" : item.Path,
+                            2048
+                        )!,
+                        QueryString = Truncate(sanitizedQuery, 2048),
+                        StatusCode = item.StatusCode,
+                        DurationMs = Math.Max(0, item.DurationMs),
+                        ClientIp = Truncate(
+                            !string.IsNullOrWhiteSpace(item.ClientIp)
+                                ? item.ClientIp
+                                : fallbackClientIp,
+                            64
+                        ),
+                        UserAgent = Truncate(item.UserAgent, 1024),
+                        AuthenticatedUserId = Truncate(item.AuthenticatedUserId, 256),
+                        RequestHeadersJson = TelemetryRedactor.RedactHeadersJson(
+                            item.RequestHeadersJson
+                        ),
+                        ResponseHeadersJson = TelemetryRedactor.RedactHeadersJson(
+                            item.ResponseHeadersJson
+                        ),
+                        RequestBody = reqBody,
+                        ResponseBody = respBody,
+                        RequestSizeBytes = item.RequestSizeBytes,
+                        ResponseSizeBytes = item.ResponseSizeBytes,
+                        IsBodyTruncated = item.IsBodyTruncated || reqTruncated || respTruncated,
+                        ThreatTags = threatTags,
+                        AppVersion = appVersion,
+                    }
+                );
+            }
+
+            dbContext.InboundRequestEvents.AddRange(reqEntities);
+            acceptedRequests = reqEntities.Count;
+        }
+
+        var acceptedSpans = 0;
+        if (request.Spans is { Count: > 0 })
+        {
+            var spanEntities = new List<DependencySpan>(request.Spans.Count);
+            foreach (var item in request.Spans)
+            {
+                spanEntities.Add(
+                    new DependencySpan
+                    {
+                        Id = Guid.NewGuid(),
+                        TraceId = W3cTraceHelper.NormalizeTraceId(item.TraceId),
+                        SpanId = W3cTraceHelper.NormalizeSpanId(item.SpanId),
+                        ParentSpanId = W3cTraceHelper.NormalizeOptionalSpanId(item.ParentSpanId),
+                        ApplicationId = application.Id,
+                        SpanKind = item.SpanKind,
+                        Target = Truncate(
+                            string.IsNullOrWhiteSpace(item.Target) ? "unknown" : item.Target,
+                            500
+                        )!,
+                        OperationName = Truncate(
+                            string.IsNullOrWhiteSpace(item.OperationName)
+                                ? "operation"
+                                : item.OperationName,
+                            1000
+                        )!,
+                        DurationMs = Math.Max(0, item.DurationMs),
+                        StatusCode = item.StatusCode,
+                        Success = item.Success,
+                        MetadataJson = item.MetadataJson,
+                        Timestamp = item.Timestamp ?? now,
+                    }
+                );
+            }
+
+            dbContext.DependencySpans.AddRange(spanEntities);
+            acceptedSpans = spanEntities.Count;
+        }
+
+        var acceptedLogs = 0;
+        if (request.Logs is { Count: > 0 })
+        {
+            var logEntities = new List<LogEntry>(request.Logs.Count);
+            foreach (var item in request.Logs)
+            {
+                if (item.Level >= TelemetryLogLevel.Error)
+                {
+                    hasCriticalOrServerError = true;
+                }
+
+                var (sanitizedProps, _) = TelemetryRedactor.SanitizeBody(
+                    item.PropertiesJson,
+                    "application/json"
+                );
+                logEntities.Add(
+                    new LogEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        ApplicationId = application.Id,
+                        HostNodeId = hostNodeId,
+                        SourceRole = item.SourceRole,
+                        Level = item.Level,
+                        Category = Truncate(
+                            string.IsNullOrWhiteSpace(item.Category) ? "App" : item.Category,
+                            500
+                        )!,
+                        Message = string.IsNullOrWhiteSpace(item.Message)
+                            ? "(empty)"
+                            : item.Message,
+                        MessageTemplate = Truncate(item.MessageTemplate, 2000),
+                        PropertiesJson = sanitizedProps,
+                        TraceId = string.IsNullOrWhiteSpace(item.TraceId)
+                            ? null
+                            : W3cTraceHelper.NormalizeTraceId(item.TraceId),
+                        SpanId = W3cTraceHelper.NormalizeOptionalSpanId(item.SpanId),
+                        AppVersion = appVersion,
+                        Timestamp = item.Timestamp ?? now,
+                    }
+                );
+            }
+
+            dbContext.LogEntries.AddRange(logEntities);
+            acceptedLogs = logEntities.Count;
+        }
+
+        if (hasCriticalOrServerError)
+        {
+            application.HealthStatus = ApplicationHealthStatus.Warning;
+        }
+        else if (application.HealthStatus == ApplicationHealthStatus.Offline)
+        {
+            application.HealthStatus = ApplicationHealthStatus.Healthy;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new IngestBatchResultDto(
+            application.Id,
+            acceptedRequests,
+            acceptedSpans,
+            acceptedLogs,
+            now
+        );
+    }
+
+    private void EnforceRateLimit(Guid keyId, int rateLimitRps)
+    {
+        if (rateLimitRps <= 0)
+        {
+            return;
+        }
+
+        var currentSecond = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var cacheKey = $"lenser:ingest:rl:{keyId}:{currentSecond}";
+
+        var counter = memoryCache.GetOrCreate(
+            cacheKey,
+            entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(2);
+                return new RateCounter();
+            }
+        )!;
+
+        var count = counter.Increment();
+        if (count > rateLimitRps)
+        {
+            throw new RateLimitExceededException(
+                $"Ingestion rate limit of {rateLimitRps} req/s exceeded."
+            );
+        }
+    }
+
+    private static bool IsOriginAllowed(string allowedOrigins, string? originHeader)
+    {
+        var entries = allowedOrigins.Split(
+            ',',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+        );
+        if (entries.Length == 0)
+        {
+            return true;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry == "*")
+            {
+                return true;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(originHeader))
+        {
+            return false;
+        }
+
+        var normalizedOrigin = originHeader.Trim().TrimEnd('/');
+        foreach (var entry in entries)
+        {
+            if (
+                string.Equals(
+                    entry.TrimEnd('/'),
+                    normalizedOrigin,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+
+        return value.Length <= maxLength ? value : value[..maxLength];
+    }
+
+    private sealed class RateCounter
+    {
+        private int _count;
+
+        public int Increment() => Interlocked.Increment(ref _count);
+    }
+}

@@ -1,0 +1,312 @@
+using System.Net;
+using System.Net.Http.Json;
+using App.Core.Ingestion;
+using App.Core.Observability;
+using Microsoft.Playwright;
+
+namespace App.Client.E2ETests;
+
+[TestClass]
+public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
+{
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task BuiltInSelfMonitoring_SeedsLenserAppAndCapturesApiTrafficWithoutRecursion()
+    {
+        await RegisterAndLoginAsync();
+
+        var lenserCard = Page.Locator("mat-card.app-card", new() { HasText = "Lenser" });
+        await Expect(lenserCard).ToBeVisibleAsync();
+        await Expect(lenserCard).ToContainTextAsync("System Self-Monitor");
+
+        // Wait briefly for SelfMonitorBackgroundService 1s flush interval
+        await Task.Delay(1800);
+
+        await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+
+        var rows = Page.GetByTestId("explorer-request-row");
+        await Expect(rows.First).ToBeVisibleAsync();
+
+        var allText = await Page.Locator("body").InnerTextAsync();
+        Assert.IsFalse(
+            allText.Contains("/api/ingest", StringComparison.OrdinalIgnoreCase),
+            "Self-monitoring anti-recursion must never record /api/ingest requests."
+        );
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task EndToEndTraceWaterfall_MintKeyIngestBatchInspectRedactedRequestAndWaterfall()
+    {
+        await RegisterAndLoginAsync();
+
+        // 1. Create Application & Mint Ingestion Key in UI
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Applications");
+
+        var appName = $"Checkout API {Guid.NewGuid():N}"[..22];
+        await Page.GetByTestId("apps-register-btn").ClickAsync();
+        var appDialog = Page.Locator("app-application-dialog");
+        await Expect(appDialog).ToBeVisibleAsync();
+        await appDialog.Locator("input[formcontrolname='name']").FillAsync(appName);
+        await appDialog.Locator("button[type='submit']").ClickAsync();
+        await Expect(appDialog).Not.ToBeVisibleAsync();
+
+        await Expect(Page.Locator("h2", new() { HasText = appName })).ToBeVisibleAsync();
+        await Page.GetByTestId("create-key-btn").ClickAsync();
+        var keyDialog = Page.Locator("app-ingestion-key-dialog");
+        await Expect(keyDialog).ToBeVisibleAsync();
+        await keyDialog.Locator("input[formcontrolname='name']").FillAsync("E2E Checkout Key");
+        await keyDialog.GetByTestId("create-key-submit").ClickAsync();
+
+        var secretEl = keyDialog.GetByTestId("created-ingestion-key");
+        await Expect(secretEl).ToBeVisibleAsync();
+        var plaintextKey = (await secretEl.InnerTextAsync()).Trim();
+        Assert.StartsWith("lns_in_", plaintextKey);
+
+        await keyDialog.Locator("button", new() { HasText = "Done" }).ClickAsync();
+        await Expect(keyDialog).Not.ToBeVisibleAsync();
+
+        // 2. Post multi-span W3C batch via /api/ingest
+        var traceId = W3cTraceHelper.NewTraceId();
+        var browserSpanId = W3cTraceHelper.NewSpanId();
+        var apiSpanId = W3cTraceHelper.NewSpanId();
+        var sqlSpanId = W3cTraceHelper.NewSpanId();
+        var httpSpanId = W3cTraceHelper.NewSpanId();
+        var t0 = DateTimeOffset.UtcNow.AddSeconds(-2);
+
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.4.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            TraceId: traceId,
+                            SpanId: apiSpanId,
+                            ParentSpanId: browserSpanId,
+                            Timestamp: t0.AddMilliseconds(20),
+                            Method: "POST",
+                            RouteTemplate: "/api/checkout/.env",
+                            Path: "/api/checkout/.env",
+                            QueryString: "?token=raw-query-secret",
+                            StatusCode: 401,
+                            DurationMs: 145.0,
+                            ClientIp: "203.0.113.42",
+                            UserAgent: "Mozilla/5.0",
+                            RequestHeadersJson: """{"Authorization":"Bearer super-secret-jwt","Accept":"application/json"}""",
+                            RequestContentType: "application/json",
+                            RequestBody: """{"password":"top-secret-pw","item":"espresso"}"""
+                        ),
+                    ],
+                    Spans:
+                    [
+                        new IngestDependencySpanItem(
+                            TraceId: traceId,
+                            SpanId: browserSpanId,
+                            ParentSpanId: null,
+                            SpanKind: DependencySpanKind.BrowserHttp,
+                            Target: "api.checkout.local",
+                            OperationName: "POST /api/checkout/.env",
+                            DurationMs: 180.0,
+                            StatusCode: 401,
+                            Success: false,
+                            Timestamp: t0
+                        ),
+                        new IngestDependencySpanItem(
+                            TraceId: traceId,
+                            SpanId: sqlSpanId,
+                            ParentSpanId: apiSpanId,
+                            SpanKind: DependencySpanKind.EfCoreSql,
+                            Target: "CheckoutDb",
+                            OperationName: "SELECT * FROM Orders",
+                            DurationMs: 18.5,
+                            Success: true,
+                            MetadataJson: """{"command":"SELECT * FROM Orders"}""",
+                            Timestamp: t0.AddMilliseconds(40)
+                        ),
+                        new IngestDependencySpanItem(
+                            TraceId: traceId,
+                            SpanId: httpSpanId,
+                            ParentSpanId: apiSpanId,
+                            SpanKind: DependencySpanKind.HttpClient,
+                            Target: "stripe.example",
+                            OperationName: "POST https://stripe.example/charge",
+                            DurationMs: 44.0,
+                            StatusCode: 200,
+                            Success: true,
+                            Timestamp: t0.AddMilliseconds(70)
+                        ),
+                    ],
+                    Logs:
+                    [
+                        new IngestLogEntryItem(
+                            TelemetrySourceRole.DotNetApi,
+                            TelemetryLogLevel.Warning,
+                            "CheckoutController",
+                            "Checkout token rejected",
+                            TraceId: traceId,
+                            SpanId: apiSpanId,
+                            Timestamp: t0.AddMilliseconds(50)
+                        ),
+                    ]
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", plaintextKey);
+        var ingestResp = await httpClient.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        // 3. Inspect in Explorer with Threat Probes Only + Redacted Request Detail Dialog
+        await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+
+        await Page.GetByTestId("threat-only-checkbox").Locator("input").ClickAsync();
+        var matchingRow = Page.GetByTestId("explorer-request-row")
+            .Filter(new() { HasText = "/api/checkout/.env" })
+            .First;
+        await Expect(matchingRow).ToBeVisibleAsync();
+        await Expect(matchingRow).ToContainTextAsync("DotEnvProbe");
+        await Expect(matchingRow).ToContainTextAsync("AuthFailure");
+
+        await matchingRow.ClickAsync();
+        var detailDialog = Page.Locator("app-request-detail-dialog");
+        await Expect(detailDialog).ToBeVisibleAsync();
+
+        var headersPre = detailDialog.GetByTestId("request-headers-pre");
+        var bodyPre = detailDialog.GetByTestId("request-body-pre");
+        await Expect(headersPre).ToContainTextAsync("[REDACTED]");
+        await Expect(bodyPre).ToContainTextAsync("[REDACTED]");
+        var dialogText = await detailDialog.InnerTextAsync();
+        Assert.IsFalse(dialogText.Contains("super-secret-jwt", StringComparison.Ordinal));
+        Assert.IsFalse(dialogText.Contains("top-secret-pw", StringComparison.Ordinal));
+        Assert.IsFalse(dialogText.Contains("raw-query-secret", StringComparison.Ordinal));
+
+        // 4. Open Trace Waterfall and verify all 4 spans + correlated log
+        await detailDialog.GetByTestId("view-trace-waterfall-btn").ClickAsync();
+        await Expect(Page)
+            .ToHaveURLAsync(new System.Text.RegularExpressions.Regex($".*/traces/{traceId}.*"));
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Trace Waterfall");
+
+        var spanRows = Page.GetByTestId("waterfall-span-row");
+        await Expect(spanRows).ToHaveCountAsync(4);
+        var timelineText = await Page.GetByTestId("waterfall-timeline").InnerTextAsync();
+        StringAssert.Contains(timelineText, "BrowserHttp");
+        StringAssert.Contains(timelineText, "InboundRequest");
+        StringAssert.Contains(timelineText, "EfCoreSql");
+        StringAssert.Contains(timelineText, "HttpClient");
+
+        await Expect(Page.GetByTestId("waterfall-log-row").First)
+            .ToContainTextAsync("Checkout token rejected");
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task RetentionAndStorageInspector_ConfigurePolicyAndPurgeExpiredTelemetryInUI()
+    {
+        await RegisterAndLoginAsync();
+
+        // Register app & mint key via UI
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+        await Page.GetByTestId("apps-register-btn").ClickAsync();
+        var appDialog = Page.Locator("app-application-dialog");
+        await appDialog
+            .Locator("input[formcontrolname='name']")
+            .FillAsync($"Retention UI {Guid.NewGuid():N}"[..20]);
+        await appDialog.Locator("button[type='submit']").ClickAsync();
+        await Expect(appDialog).Not.ToBeVisibleAsync();
+
+        await Page.GetByTestId("create-key-btn").ClickAsync();
+        var keyDialog = Page.Locator("app-ingestion-key-dialog");
+        await keyDialog.Locator("input[formcontrolname='name']").FillAsync("Retention Key");
+        await keyDialog.GetByTestId("create-key-submit").ClickAsync();
+        var plaintextKey = (
+            await keyDialog.GetByTestId("created-ingestion-key").InnerTextAsync()
+        ).Trim();
+        await keyDialog.Locator("button", new() { HasText = "Done" }).ClickAsync();
+
+        // Ingest expired telemetry (-45 days)
+        var oldTs = DateTimeOffset.UtcNow.AddDays(-45);
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            oldTs,
+                            "GET",
+                            "/legacy",
+                            "/legacy",
+                            null,
+                            200,
+                            5.0
+                        ),
+                    ],
+                    Logs:
+                    [
+                        new IngestLogEntryItem(
+                            TelemetrySourceRole.DotNetApi,
+                            TelemetryLogLevel.Information,
+                            "RetentionTest",
+                            "Expired log entry",
+                            Timestamp: oldTs
+                        ),
+                    ]
+                )
+            ),
+        };
+        req.Headers.Add("X-Lenser-Key", plaintextKey);
+        var resp = await httpClient.SendAsync(req);
+        Assert.AreEqual(HttpStatusCode.Accepted, resp.StatusCode);
+
+        await Page.Locator("a[routerlink='/settings']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Retention & Storage Inspector");
+
+        var expiredBadge = Page.GetByTestId("total-expired-rows");
+        await Expect(expiredBadge).ToBeVisibleAsync();
+        await Expect(expiredBadge).Not.ToContainTextAsync("Expired rows: 0");
+
+        await Page.GetByTestId("purge-expired-btn").ClickAsync();
+        await Expect(Page.GetByTestId("purge-result-banner")).ToBeVisibleAsync();
+        await Expect(expiredBadge).ToContainTextAsync("Expired rows: 0");
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task MobileViewport_360px_AllMilestone1ViewsRenderWithZeroOverflow()
+    {
+        await RegisterAndLoginAsync();
+        await Page.SetViewportSizeAsync(360, 640);
+
+        await Expect(Page.GetByTestId("mobile-bottom-nav")).ToBeVisibleAsync();
+
+        foreach (
+            var route in new[]
+            {
+                "/dashboard",
+                "/explorer",
+                "/traces",
+                "/applications",
+                "/settings",
+            }
+        )
+        {
+            await Page.GotoAsync($"{ServerUrl}{route}");
+            await Expect(Page.Locator("h1")).ToBeVisibleAsync();
+            await Expect(Page.GetByTestId("mobile-bottom-nav")).ToBeVisibleAsync();
+
+            var hasOverflow = await Page.EvaluateAsync<bool>(
+                "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+            );
+            Assert.IsFalse(hasOverflow, $"Route '{route}' overflowed horizontally at 360px width.");
+        }
+    }
+}

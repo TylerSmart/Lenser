@@ -1,6 +1,9 @@
 using App.Core.Account;
+using App.Core.Applications;
 using App.Core.Authentication;
-using App.Core.Todos;
+using App.Core.Ingestion;
+using App.Core.Retention;
+using App.Core.Telemetry;
 using App.Data.Auditing;
 using App.Data.Services;
 using Microsoft.EntityFrameworkCore;
@@ -19,11 +22,15 @@ public static class DataServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddMemoryCache();
         services.AddScoped<AuditSaveChangesInterceptor>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IPersonalAccessTokenService, PersonalAccessTokenService>();
-        services.AddScoped<ITodoService, TodoService>();
+        services.AddScoped<IApplicationService, ApplicationService>();
+        services.AddScoped<IIngestionService, IngestionService>();
+        services.AddScoped<ITelemetryQueryService, TelemetryQueryService>();
+        services.AddScoped<IRetentionService, RetentionService>();
 
         if (
             string.Equals(

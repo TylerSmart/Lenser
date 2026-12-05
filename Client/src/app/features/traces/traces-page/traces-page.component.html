@@ -1,0 +1,85 @@
+<div class="traces-page">
+  <div class="page-header">
+    <div>
+      <h1>Distributed Traces</h1>
+      <p class="subtitle">
+        W3C correlated end-to-end transactions across browser, .NET API, HTTP clients, and SQL.
+      </p>
+    </div>
+
+    <button type="button" mat-flat-button (click)="loadTraces()">
+      <mat-icon>search</mat-icon>
+      <span>Search Traces</span>
+    </button>
+  </div>
+
+  <mat-card class="filter-card">
+    <div class="filter-row">
+      <mat-form-field appearance="outline" class="search-field">
+        <mat-label>Search TraceId, route, or path</mat-label>
+        <input
+          matInput
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          (keyup.enter)="loadTraces()"
+        />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="duration-field">
+        <mat-label>Min Duration (ms)</mat-label>
+        <input
+          matInput
+          type="number"
+          [ngModel]="minDurationMs()"
+          (ngModelChange)="minDurationMs.set($event)"
+          (keyup.enter)="loadTraces()"
+        />
+      </mat-form-field>
+
+      <mat-checkbox [ngModel]="errorsOnly()" (ngModelChange)="errorsOnly.set($event); loadTraces()">
+        Errors Only
+      </mat-checkbox>
+    </div>
+  </mat-card>
+
+  @if (isLoading()) {
+    <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (traces().length === 0) {
+    <p class="empty-state">No distributed traces found for the current filters.</p>
+  } @else {
+    <div class="trace-list">
+      @for (trace of traces(); track trace.traceId) {
+        <a class="trace-card-link" [routerLink]="['/traces', trace.traceId]">
+          <mat-card class="trace-card">
+            <div class="trace-top">
+              <div class="trace-title-group">
+                <strong>{{ trace.rootOperation }}</strong>
+                @if (trace.statusCode) {
+                  <span class="status-pill" [class.err]="trace.hasErrors">
+                    {{ trace.statusCode }}
+                  </span>
+                }
+                @if (trace.hasErrors) {
+                  <span class="error-pill">Error</span>
+                }
+              </div>
+              <strong class="duration-pill"
+                >{{ trace.totalDurationMs | number: '1.0-1' }} ms</strong
+              >
+            </div>
+
+            <div class="trace-meta">
+              <span>{{ trace.applicationName }}</span>
+              <code>{{ trace.traceId }}</code>
+              <span>{{ trace.spanCount }} spans</span>
+              <span>{{ trace.sqlSpanCount }} SQL</span>
+              <span>{{ trace.httpSpanCount }} HTTP</span>
+              <span>{{ trace.logCount }} logs</span>
+              <span>{{ trace.startedAt | date: 'short' }}</span>
+            </div>
+          </mat-card>
+        </a>
+      }
+    </div>
+  }
+</div>

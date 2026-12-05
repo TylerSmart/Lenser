@@ -16,8 +16,10 @@ import {
 } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
+import { TimeRangePreset } from '../../../core/models/observability.models';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeMode, ThemeService } from '../../../core/services/theme/theme.service';
 
@@ -32,6 +34,8 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   dark: 'Dark',
   system: 'System',
 };
+
+const TIME_RANGES: readonly TimeRangePreset[] = ['15m', '1h', '6h', '24h', '7d', '30d', '90d'];
 
 function hasFullWidthData(route: ActivatedRouteSnapshot): boolean {
   let current: ActivatedRouteSnapshot | null = route;
@@ -63,8 +67,10 @@ export class AppShellComponent {
   protected readonly appName = APP_NAME;
   protected readonly brandIcon = APP_BRAND_ICON;
   protected readonly brandMarkSrc = APP_BRAND_MARK_SRC;
+  protected readonly timeRanges = TIME_RANGES;
   protected readonly accountService = inject(AccountService);
   protected readonly authService = inject(AuthService);
+  protected readonly contextService = inject(ObservabilityContextService);
   protected readonly themeService = inject(ThemeService);
   protected readonly pwaService = inject(PwaService);
   private readonly dialog = inject(MatDialog);
@@ -75,6 +81,8 @@ export class AppShellComponent {
   private remountTimerId: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.contextService.loadApplications();
+
     this.authService.backendRecovered$
       ?.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((bootedWhileOffline) => {
@@ -103,6 +111,16 @@ export class AppShellComponent {
 
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
   protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
+
+  onAppChange(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    this.contextService.setApplication(select.value || null);
+  }
+
+  onTimeRangeChange(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    this.contextService.setTimeRange(select.value as TimeRangePreset);
+  }
 
   onLogout(): void {
     this.authService.logout();
