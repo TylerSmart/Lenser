@@ -1,0 +1,87 @@
+<h2 mat-dialog-title>
+  {{ data?.channel ? 'Edit Notification Channel' : 'Add Notification Channel' }}
+</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="dialog-form">
+    <mat-form-field appearance="outline">
+      <mat-label>Channel Name</mat-label>
+      <input matInput formControlName="name" placeholder="e.g. Ops ntfy" />
+    </mat-form-field>
+
+    <div class="row-two">
+      <mat-form-field appearance="outline">
+        <mat-label>Channel Type</mat-label>
+        <mat-select formControlName="channelType">
+          <mat-option [value]="0">ntfy</mat-option>
+          <mat-option [value]="1">Slack Webhook</mat-option>
+          <mat-option [value]="2">Pushover</mat-option>
+          <mat-option [value]="3">SMTP Email</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Minimum Severity</mat-label>
+        <mat-select formControlName="minSeverity">
+          <mat-option [value]="0">Info</mat-option>
+          <mat-option [value]="1">Warning</mat-option>
+          <mat-option [value]="2">Critical</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    @if (
+      form.controls.channelType.value === 0 ||
+      form.controls.channelType.value === 1 ||
+      form.controls.channelType.value === 2
+    ) {
+      <mat-form-field appearance="outline">
+        <mat-label>Endpoint URL (https://... or mock://...)</mat-label>
+        <input matInput formControlName="endpointUrl" placeholder="https://ntfy.sh/lenser-ops" />
+      </mat-form-field>
+    }
+
+    @if (form.controls.channelType.value === 2 || form.controls.channelType.value === 3) {
+      <mat-form-field appearance="outline">
+        <mat-label>
+          {{ form.controls.channelType.value === 3 ? 'Recipient Email' : 'Pushover User Key' }}
+        </mat-label>
+        <input matInput formControlName="recipientOrUserKey" />
+      </mat-form-field>
+    }
+
+    @if (form.controls.channelType.value === 3) {
+      <div class="row-two">
+        <mat-form-field appearance="outline">
+          <mat-label>SMTP Host</mat-label>
+          <input matInput formControlName="smtpHost" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>SMTP Port</mat-label>
+          <input matInput type="number" formControlName="smtpPort" />
+        </mat-form-field>
+      </div>
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>Access Token / API Key / Password (optional)</mat-label>
+      <input matInput type="password" formControlName="accessTokenOrKey" />
+    </mat-form-field>
+
+    <div class="checks-row">
+      <mat-checkbox formControlName="isEnabled">Enabled</mat-checkbox>
+      <mat-checkbox formControlName="enableScheduledDigest">Include in Health Digests</mat-checkbox>
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button type="button" mat-button mat-dialog-close>Cancel</button>
+    <button
+      type="submit"
+      mat-flat-button
+      data-testid="save-channel-submit"
+      [disabled]="form.invalid || isSaving()"
+    >
+      {{ isSaving() ? 'Saving...' : 'Save Channel' }}
+    </button>
+  </mat-dialog-actions>
+</form>

@@ -1,0 +1,102 @@
+using App.Core.Alarms;
+using App.Core.Common;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace App.API.Controllers;
+
+[ApiController]
+[Route("alarms")]
+[Authorize]
+public sealed class AlarmsController(IAlarmService alarmService) : ControllerBase
+{
+    [HttpGet("rules")]
+    [ProducesResponseType(typeof(IReadOnlyList<AlarmRuleDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRules(
+        [FromQuery] Guid? applicationId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var rules = await alarmService.GetRulesAsync(applicationId, cancellationToken);
+        return Ok(rules);
+    }
+
+    [HttpPost("rules")]
+    [ProducesResponseType(typeof(AlarmRuleDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateRule(
+        [FromBody] CreateAlarmRuleRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var created = await alarmService.CreateRuleAsync(request, cancellationToken);
+        return Created($"/api/alarms/rules/{created.Id}", created);
+    }
+
+    [HttpPut("rules/{id:guid}")]
+    [ProducesResponseType(typeof(AlarmRuleDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateRule(
+        Guid id,
+        [FromBody] UpdateAlarmRuleRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var updated = await alarmService.UpdateRuleAsync(id, request, cancellationToken);
+        return Ok(updated);
+    }
+
+    [HttpDelete("rules/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteRule(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await alarmService.DeleteRuleAsync(id, cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    [HttpGet("incidents")]
+    [ProducesResponseType(typeof(PagedResultDto<AlarmIncidentDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SearchIncidents(
+        [FromQuery] AlarmIncidentQuery query,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await alarmService.SearchIncidentsAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("incidents/{id:guid}")]
+    [ProducesResponseType(typeof(AlarmIncidentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetIncidentById(Guid id, CancellationToken cancellationToken)
+    {
+        var incident = await alarmService.GetIncidentByIdAsync(id, cancellationToken);
+        return incident is not null ? Ok(incident) : NotFound();
+    }
+
+    [HttpPost("incidents/{id:guid}/acknowledge")]
+    [ProducesResponseType(typeof(AlarmIncidentDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AcknowledgeIncident(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var updated = await alarmService.AcknowledgeIncidentAsync(id, cancellationToken);
+        return Ok(updated);
+    }
+
+    [HttpPost("incidents/{id:guid}/resolve")]
+    [ProducesResponseType(typeof(AlarmIncidentDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ResolveIncident(Guid id, CancellationToken cancellationToken)
+    {
+        var updated = await alarmService.ResolveIncidentAsync(id, cancellationToken);
+        return Ok(updated);
+    }
+
+    [HttpPost("evaluate")]
+    [ProducesResponseType(typeof(AlarmEvaluationSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> EvaluateRules(CancellationToken cancellationToken)
+    {
+        var result = await alarmService.EvaluateRulesAsync(cancellationToken);
+        return Ok(result);
+    }
+}

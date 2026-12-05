@@ -185,6 +185,8 @@ public sealed class McpServerIntegrationTests
         Assert.Contains("search_inbound_requests", toolNames);
         Assert.Contains("get_trace_waterfall", toolNames);
         Assert.Contains("get_host_metrics", toolNames);
+        Assert.Contains("list_alarm_incidents", toolNames);
+        Assert.HasCount(10, toolNames);
 
         var appsResult = await mcpClient.CallToolAsync("list_applications");
         Assert.AreNotEqual(true, appsResult.IsError);
@@ -260,6 +262,16 @@ public sealed class McpServerIntegrationTests
             new Dictionary<string, object?> { ["applicationId"] = app.Id }
         );
         Assert.AreNotEqual(true, hostsResult.IsError);
+
+        var alarmsResult = await mcpClient.CallToolAsync(
+            "list_alarm_incidents",
+            new Dictionary<string, object?> { ["applicationId"] = app.Id }
+        );
+        Assert.AreNotEqual(true, alarmsResult.IsError);
+        StringAssert.Contains(
+            ((TextContentBlock)alarmsResult.Content[0]).Text,
+            "MCP searchable order failure"
+        );
     }
 
     private async Task<AuthResponse> RegisterAndAuthorizeAsync(

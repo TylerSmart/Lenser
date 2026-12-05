@@ -38,6 +38,14 @@
         <mat-icon>sensors</mat-icon>
         <span>Live Tail</span>
       </a>
+      <a mat-button routerLink="/security" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>shield</mat-icon>
+        <span>Security</span>
+      </a>
+      <a mat-button routerLink="/alarms" routerLinkActive="active-nav-link" class="nav-link">
+        <mat-icon>notifications_active</mat-icon>
+        <span>Alarms</span>
+      </a>
       <a mat-button routerLink="/applications" routerLinkActive="active-nav-link" class="nav-link">
         <mat-icon>apps</mat-icon>
         <span>Applications</span>
@@ -225,6 +233,35 @@
     </div>
   }
 
+  <!-- Live SignalR Alarm Alert Banner -->
+  @if (activeAlarmBanner(); as alarm) {
+    <div class="alarm-alert-banner" role="alert" data-testid="live-alarm-banner">
+      <div class="connection-banner-content">
+        <mat-icon aria-hidden="true">notifications_active</mat-icon>
+        <span class="connection-banner-text">
+          <strong>Live Alarm:</strong> {{ alarm.title }} — {{ alarm.summary }}
+        </span>
+      </div>
+      <div class="alarm-banner-actions">
+        <a
+          mat-stroked-button
+          routerLink="/alarms"
+          [queryParams]="alarm.incidentId ? { incidentId: alarm.incidentId } : null"
+        >
+          Triage
+        </a>
+        <button
+          type="button"
+          mat-icon-button
+          aria-label="Dismiss live alarm banner"
+          (click)="dismissAlarmBanner(alarm.id)"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </div>
+  }
+
   <!-- Main View Area -->
   <main
     class="main-content"
@@ -276,13 +313,13 @@
       <span>Hosts</span>
     </a>
     <a
-      routerLink="/live-tail"
+      routerLink="/alarms"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"
-      aria-label="Live Tail"
+      aria-label="Alarms"
     >
-      <mat-icon>sensors</mat-icon>
-      <span>Live</span>
+      <mat-icon>notifications_active</mat-icon>
+      <span>Alarms</span>
     </a>
     <a
       routerLink="/settings"

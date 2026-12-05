@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeService } from '../../../core/services/theme/theme.service';
@@ -47,6 +48,11 @@ describe('AppShellComponent', () => {
     setTimeRange: vi.fn(),
   };
 
+  const mockLiveTailService = {
+    latestAlarms: signal([]),
+    connect: vi.fn().mockResolvedValue(undefined),
+  };
+
   const mockCanShowInstallOption = signal<boolean>(false);
   const mockUpdateAvailable = signal<boolean>(false);
   const mockIsApplyingUpdate = signal<boolean>(false);
@@ -80,6 +86,7 @@ describe('AppShellComponent', () => {
         { provide: AuthService, useValue: mockAuthService },
         { provide: AccountService, useValue: mockAccountService },
         { provide: ObservabilityContextService, useValue: mockContextService },
+        { provide: LiveTailService, useValue: mockLiveTailService },
         { provide: ThemeService, useValue: mockThemeService },
         { provide: PwaService, useValue: mockPwaService },
         { provide: MatDialog, useValue: mockDialog },
@@ -103,6 +110,8 @@ describe('AppShellComponent', () => {
     expect(text).toContain('Traces');
     expect(text).toContain('Hosts');
     expect(text).toContain('Live Tail');
+    expect(text).toContain('Security');
+    expect(text).toContain('Alarms');
     expect(text).toContain('Applications');
     expect(text).toContain('Settings');
 

@@ -1,0 +1,128 @@
+<div class="security-page">
+  <div class="page-header">
+    <div>
+      <h1>Passive Security Threat Radar</h1>
+      <p class="subtitle">
+        Real-time visibility into exploit scanners, SQLi/XSS/traversal probes, and brute-force
+        patterns. Strictly passive—SDK middleware never blocks or alters host HTTP traffic.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <a mat-stroked-button routerLink="/alarms">
+        <mat-icon>notifications_active</mat-icon>
+        <span>Alarm Rules &amp; Incidents</span>
+      </a>
+      <button type="button" mat-stroked-button (click)="loadRadar()">
+        <mat-icon>refresh</mat-icon>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </div>
+
+  <mat-card class="passive-banner" data-testid="passive-mode-banner">
+    <mat-icon aria-hidden="true">visibility</mat-icon>
+    <span>
+      <strong>Passive Observation Guarantee:</strong> All tagged requests complete normally on the
+      host service while Lenser logs threat vectors, offending client IPs, and triggers optional
+      alarms.
+    </span>
+  </mat-card>
+
+  @if (isLoading()) {
+    <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (radar(); as data) {
+    <section class="kpi-grid" aria-label="Security Radar Metrics">
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Total Threat Events</span>
+        <strong class="kpi-value">{{ data.totalThreatEvents }}</strong>
+      </mat-card>
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Exploit &amp; Injection Probes</span>
+        <strong class="kpi-value">{{ data.exploitProbeEvents }}</strong>
+      </mat-card>
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Auth 401/403 Failures</span>
+        <strong class="kpi-value">{{ data.authFailureEvents }}</strong>
+      </mat-card>
+      <mat-card class="kpi-card">
+        <span class="kpi-label">Distinct Offending IPs</span>
+        <strong class="kpi-value">{{ data.distinctOffendingIps }}</strong>
+      </mat-card>
+    </section>
+
+    <mat-card class="section-card">
+      <h2>Threat Vector Breakdown</h2>
+      @if (data.tagBreakdown.length === 0) {
+        <p class="empty-note">No threat signatures detected in the selected window.</p>
+      } @else {
+        <div class="tag-pills">
+          @for (tag of data.tagBreakdown; track tag.tagName) {
+            <span class="pill tag-pill" data-testid="threat-tag-pill">
+              {{ tag.tagName }}: {{ tag.count }}
+            </span>
+          }
+        </div>
+      }
+    </mat-card>
+
+    <div class="radar-split">
+      <mat-card class="section-card">
+        <h2>Top Offending Client IPs</h2>
+        @if (data.topOffendingIps.length === 0) {
+          <p class="empty-note">No offending IPs observed.</p>
+        } @else {
+          <div class="list-stack">
+            @for (ip of data.topOffendingIps; track ip.clientIp) {
+              <div class="radar-row" data-testid="offending-ip-row">
+                <div class="row-top">
+                  <strong>{{ ip.clientIp }}</strong>
+                  <span class="pill warn-pill">{{ ip.probeCount }} events</span>
+                </div>
+                <div class="row-meta">
+                  <span>Latest: {{ ip.samplePath }}</span>
+                  <span>{{ ip.lastSeenAt | date: 'short' }}</span>
+                </div>
+                <div class="tag-pills">
+                  @for (t of ip.threatTags; track t) {
+                    <span class="pill sub-pill">{{ t }}</span>
+                  }
+                  @if (ip.sampleTraceId) {
+                    <a class="trace-link" [routerLink]="['/traces', ip.sampleTraceId]"
+                      >Inspect Trace</a
+                    >
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </mat-card>
+
+      <mat-card class="section-card">
+        <h2>Most Targeted Paths</h2>
+        @if (data.targetedPaths.length === 0) {
+          <p class="empty-note">No targeted paths observed.</p>
+        } @else {
+          <div class="list-stack">
+            @for (target of data.targetedPaths; track target.path) {
+              <div class="radar-row" data-testid="targeted-path-row">
+                <div class="row-top">
+                  <code>{{ target.path }}</code>
+                  <span class="pill sub-pill"
+                    >{{ target.hitCount }} hits · HTTP {{ target.lastStatusCode }}</span
+                  >
+                </div>
+                <div class="tag-pills">
+                  @for (t of target.threatTags; track t) {
+                    <span class="pill warn-pill">{{ t }}</span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </mat-card>
+    </div>
+  }
+</div>

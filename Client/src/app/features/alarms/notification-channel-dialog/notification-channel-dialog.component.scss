@@ -1,0 +1,25 @@
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: min(460px, 80vw);
+  padding-top: 0.35rem;
+}
+
+.row-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.checks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+@media (max-width: 600px) {
+  .row-two {
+    grid-template-columns: 1fr;
+  }
+}

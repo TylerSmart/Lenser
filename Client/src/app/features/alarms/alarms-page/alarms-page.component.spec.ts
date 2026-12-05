@@ -1,0 +1,89 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { AlarmService } from '../../../core/services/alarm/alarm.service';
+import { NotificationChannelService } from '../../../core/services/notification-channel/notification-channel.service';
+import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+import { AlarmsPageComponent } from './alarms-page.component';
+
+describe('AlarmsPageComponent', () => {
+  let fixture: ComponentFixture<AlarmsPageComponent>;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [AlarmsPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: of(convertToParamMap({})) },
+        },
+        {
+          provide: AlarmService,
+          useValue: {
+            searchIncidents: vi.fn().mockReturnValue(
+              of({
+                items: [
+                  {
+                    id: 'inc-1',
+                    alarmRuleId: 'rule-1',
+                    ruleName: 'HTTP 5xx Error Spike',
+                    ruleType: 2,
+                    applicationId: 'app-1',
+                    applicationName: 'Orders',
+                    hostNodeId: null,
+                    hostName: null,
+                    deduplicationKey: '5xx:app-1',
+                    status: 0,
+                    severity: 2,
+                    title: 'HTTP 5xx spike in Orders',
+                    summary: '8 errors observed',
+                    evidenceJson: null,
+                    triggeredAt: '2026-12-05T10:00:00Z',
+                    acknowledgedAt: null,
+                    acknowledgedByUserId: null,
+                    resolvedAt: null,
+                  },
+                ],
+                totalCount: 1,
+                page: 1,
+                pageSize: 50,
+              }),
+            ),
+            getRules: vi.fn().mockReturnValue(of([])),
+            acknowledgeIncident: vi.fn().mockReturnValue(of({ id: 'inc-1', status: 1 })),
+            resolveIncident: vi.fn().mockReturnValue(of({ id: 'inc-1', status: 2 })),
+            evaluateRules: vi
+              .fn()
+              .mockReturnValue(of({ rulesEvaluated: 7, incidentsTriggered: 1 })),
+          },
+        },
+        {
+          provide: NotificationChannelService,
+          useValue: {
+            getChannels: vi.fn().mockReturnValue(of([])),
+            getDeliveryLogs: vi.fn().mockReturnValue(of([])),
+          },
+        },
+        {
+          provide: ObservabilityContextService,
+          useValue: { selectedApplicationId: signal<string | null>(null) },
+        },
+        { provide: MatDialog, useValue: { open: vi.fn() } },
+        { provide: MatSnackBar, useValue: { open: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(AlarmsPageComponent);
+    fixture.detectChanges();
+  });
+
+  it('renders triggered incidents with acknowledge and resolve actions', () => {
+    expect(fixture.nativeElement.textContent).toContain('HTTP 5xx spike in Orders');
+    expect(fixture.nativeElement.textContent).toContain('Acknowledge');
+    expect(fixture.nativeElement.textContent).toContain('Resolve');
+  });
+});

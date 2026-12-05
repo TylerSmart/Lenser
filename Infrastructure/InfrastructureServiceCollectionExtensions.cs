@@ -1,5 +1,7 @@
 using App.Core.Authentication;
+using App.Core.Notifications;
 using App.Infrastructure.Authentication;
+using App.Infrastructure.Notifications;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +22,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<OidcOptions>(configuration.GetSection(OidcOptions.SectionName));
         services.AddHttpClient<IOidcService, OidcService>();
+        services.AddHttpClient<INotificationDispatcher, NotificationDispatcher>();
 
         return services;
     }

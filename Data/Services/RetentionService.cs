@@ -38,6 +38,10 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         var totalIssues = await dbContext.ExceptionIssues.LongCountAsync(cancellationToken);
         var totalSamples = await dbContext.MetricSamples.LongCountAsync(cancellationToken);
         var totalRollups = await dbContext.MetricRollups.LongCountAsync(cancellationToken);
+        var totalIncidents = await dbContext.AlarmIncidents.LongCountAsync(cancellationToken);
+        var totalDeliveryLogs = await dbContext.NotificationDeliveryLogs.LongCountAsync(
+            cancellationToken
+        );
 
         long expiredRequests = 0;
         long expiredSpans = 0;
@@ -46,6 +50,8 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         long expiredIssues = 0;
         long expiredSamples = 0;
         long expiredRollups = 0;
+        long expiredIncidents = 0;
+        long expiredDeliveryLogs = 0;
 
         foreach (var app in apps)
         {
@@ -101,6 +107,7 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         }
 
         var globalLogCutoff = now.AddDays(-settings.LogRetentionDays);
+        var globalReqCutoff = now.AddDays(-settings.RequestRetentionDays);
         var globalIssueCutoff = now.AddDays(-settings.IssueRetentionDays);
         expiredSamples += await dbContext
             .MetricSamples.AsNoTracking()
@@ -114,6 +121,12 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 r => r.ApplicationId == null && r.BucketStart < globalIssueCutoff,
                 cancellationToken
             );
+        expiredIncidents += await dbContext
+            .AlarmIncidents.AsNoTracking()
+            .LongCountAsync(i => i.TriggeredAt < globalIssueCutoff, cancellationToken);
+        expiredDeliveryLogs += await dbContext
+            .NotificationDeliveryLogs.AsNoTracking()
+            .LongCountAsync(l => l.DeliveredAt < globalReqCutoff, cancellationToken);
 
         var tables = new List<TableStorageStatDto>
         {
@@ -166,6 +179,20 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 expiredRollups,
                 $"{settings.IssueRetentionDays}d default TTL"
             ),
+            new(
+                "AlarmIncidents",
+                "Alarm Incidents",
+                totalIncidents,
+                expiredIncidents,
+                $"{settings.IssueRetentionDays}d default TTL"
+            ),
+            new(
+                "NotificationDeliveryLogs",
+                "Notification Deliveries",
+                totalDeliveryLogs,
+                expiredDeliveryLogs,
+                $"{settings.RequestRetentionDays}d default TTL"
+            ),
         };
 
         var overrides = apps.Where(a =>
@@ -190,14 +217,18 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 + totalOccurrences
                 + totalIssues
                 + totalSamples
-                + totalRollups,
+                + totalRollups
+                + totalIncidents
+                + totalDeliveryLogs,
             expiredRequests
                 + expiredSpans
                 + expiredLogs
                 + expiredOccurrences
                 + expiredIssues
                 + expiredSamples
-                + expiredRollups,
+                + expiredRollups
+                + expiredIncidents
+                + expiredDeliveryLogs,
             tables,
             overrides
         );
@@ -351,6 +382,7 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         }
 
         var globalLogCutoff = now.AddDays(-settings.LogRetentionDays);
+        var globalReqCutoff = now.AddDays(-settings.RequestRetentionDays);
         var globalIssueCutoff = now.AddDays(-settings.IssueRetentionDays);
         deletedSamples += await DeleteInChunksAsync(
             dbContext.MetricSamples.Where(m =>
@@ -366,6 +398,16 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
             r => r.Id,
             cancellationToken
         );
+        var deletedIncidents = await DeleteInChunksAsync(
+            dbContext.AlarmIncidents.Where(i => i.TriggeredAt < globalIssueCutoff),
+            i => i.Id,
+            cancellationToken
+        );
+        var deletedDeliveryLogs = await DeleteInChunksAsync(
+            dbContext.NotificationDeliveryLogs.Where(l => l.DeliveredAt < globalReqCutoff),
+            l => l.Id,
+            cancellationToken
+        );
 
         var totalDeleted =
             deletedLogs
@@ -374,7 +416,9 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
             + deletedOccurrences
             + deletedIssues
             + deletedSamples
-            + deletedRollups;
+            + deletedRollups
+            + deletedIncidents
+            + deletedDeliveryLogs;
         settings.LastPurgeAt = now;
         settings.LastPurgeDeletedRows = totalDeleted;
         await dbContext.SaveChangesAsync(cancellationToken);

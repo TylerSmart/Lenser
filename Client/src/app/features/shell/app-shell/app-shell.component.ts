@@ -19,6 +19,7 @@ import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.brand
 import { TimeRangePreset } from '../../../core/models/observability.models';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeMode, ThemeService } from '../../../core/services/theme/theme.service';
@@ -72,6 +73,7 @@ export class AppShellComponent {
   protected readonly accountService = inject(AccountService);
   protected readonly authService = inject(AuthService);
   protected readonly contextService = inject(ObservabilityContextService);
+  protected readonly liveTailService = inject(LiveTailService);
   protected readonly themeService = inject(ThemeService);
   protected readonly pwaService = inject(PwaService);
   private readonly dialog = inject(MatDialog);
@@ -79,7 +81,13 @@ export class AppShellComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isRemountingOutlet = signal<boolean>(false);
+  protected readonly dismissedAlarmIds = signal<ReadonlySet<string>>(new Set());
   private remountTimerId: ReturnType<typeof setTimeout> | null = null;
+
+  protected readonly activeAlarmBanner = computed(() => {
+    const dismissed = this.dismissedAlarmIds();
+    return this.liveTailService.latestAlarms().find((a) => !dismissed.has(a.id)) ?? null;
+  });
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -90,6 +98,10 @@ export class AppShellComponent {
 
   constructor() {
     this.contextService.loadApplications();
+
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      void this.liveTailService.connect();
+    }
 
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.handleKeyDown);
@@ -146,6 +158,14 @@ export class AppShellComponent {
       return;
     }
     this.dialog.open(GlobalSearchDialogComponent, { width: '560px' });
+  }
+
+  dismissAlarmBanner(alarmId: string): void {
+    this.dismissedAlarmIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(alarmId);
+      return next;
+    });
   }
 
   onLogout(): void {

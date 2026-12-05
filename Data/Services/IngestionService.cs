@@ -1,3 +1,4 @@
+using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Exceptions;
 using App.Core.Ingestion;
@@ -15,7 +16,8 @@ public sealed class IngestionService(
     AppDbContext dbContext,
     IMemoryCache memoryCache,
     ISourceMapService sourceMapService,
-    ITelemetryStreamBroadcaster? streamBroadcaster = null
+    ITelemetryStreamBroadcaster? streamBroadcaster = null,
+    IAlarmService? alarmService = null
 ) : IIngestionService
 {
     private readonly ITelemetryStreamBroadcaster _broadcaster =
@@ -416,6 +418,8 @@ public sealed class IngestionService(
         }
 
         var acceptedExceptions = 0;
+        var alertableIssues =
+            new List<(Guid IssueId, string Title, bool IsRegressed, string? TraceId)>();
         if (request.Exceptions is { Count: > 0 })
         {
             var pendingIssuesByFp = new Dictionary<string, ExceptionIssue>(StringComparer.Ordinal);
@@ -476,6 +480,7 @@ public sealed class IngestionService(
                             LastSeenAt = occTs,
                         };
                         dbContext.ExceptionIssues.Add(issue);
+                        alertableIssues.Add((issue.Id, issue.Title, false, item.TraceId));
                     }
 
                     pendingIssuesByFp[fingerprint] = issue;
@@ -492,6 +497,7 @@ public sealed class IngestionService(
                     issue.Status = ExceptionIssueStatus.Open;
                     issue.IsRegressed = true;
                     issue.RegressionCount++;
+                    alertableIssues.Add((issue.Id, issue.Title, true, item.TraceId));
                 }
 
                 issue.OccurrenceCount++;
@@ -673,6 +679,29 @@ public sealed class IngestionService(
             catch
             {
                 // Live stream broadcast failures must never block telemetry ingestion
+            }
+        }
+
+        if (alarmService is not null && alertableIssues.Count > 0)
+        {
+            foreach (var alertIssue in alertableIssues)
+            {
+                try
+                {
+                    await alarmService.NotifyNewOrRegressedIssueAsync(
+                        application.Id,
+                        application.Name,
+                        alertIssue.IssueId,
+                        alertIssue.Title,
+                        alertIssue.IsRegressed,
+                        alertIssue.TraceId,
+                        cancellationToken
+                    );
+                }
+                catch
+                {
+                    // Alarm notifications must never fail telemetry ingestion
+                }
             }
         }
 

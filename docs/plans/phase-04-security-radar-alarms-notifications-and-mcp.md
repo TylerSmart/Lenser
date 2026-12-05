@@ -1,7 +1,7 @@
 # Phase 04: Passive Security Radar, Default Alarms, Notification Engine & Complete MCP
 
 > **Branch:** `feature/phase-04-security-radar-alarms-notifications-and-mcp`
-> **Status:** `[~]` In Progress (`[ ]` Not Started | `[~]` In Progress | `[x]` Completed)
+> **Status:** `[x]` Completed (`[ ]` Not Started | `[~]` In Progress | `[x]` Completed)
 > **PRD Reference:** `docs/prd.md` — Sections 2, 3, 4.4, 4.5, 4.6, 5, 6 (Milestone 4)
 
 ---
@@ -17,8 +17,8 @@
 
 ## 2. Step-by-Step Execution Checklist
 
-- [ ] **Task 1: Domain Contracts (`App.Core`) & Outbound Notification Dispatcher (`App.Infrastructure`)**
-- [ ] **Task 2: SQL Server Entities, Migration (`Milestone4AlarmsAndNotifications`) & Data Services (`App.Data`)**
-- [ ] **Task 3: API Controllers, Background Workers, Startup Seed & 10th MCP Tool (`App.API`)**
-- [ ] **Task 4: Angular Security Radar, Alarms & Notifications UI, and Live Alert Banner (`Client/`)**
-- [ ] **Task 5: Full Verification, Pack SDKs, Local `main` Merge & Final PRD Audit**
+- [x] **Task 1: Domain Contracts (`App.Core`) & Outbound Notification Dispatcher (`App.Infrastructure`)**
+- [x] **Task 2: SQL Server Entities, Migration (`Milestone4AlarmsAndNotifications`) & Data Services (`App.Data`)**
+- [x] **Task 3: API Controllers, Background Workers, Startup Seed & 10th MCP Tool (`App.API`)**
+- [x] **Task 4: Angular Security Radar, Alarms & Notifications UI, and Live Alert Banner (`Client/`)**
+- [x] **Task 5: Full Verification, Pack SDKs, Local `main` Merge & Final PRD Audit**

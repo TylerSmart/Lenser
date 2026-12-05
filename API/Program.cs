@@ -4,6 +4,7 @@ using App.API.Http;
 using App.API.Hubs;
 using App.API.Mcp;
 using App.Core;
+using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Authentication;
 using App.Core.LiveTail;
@@ -182,6 +183,8 @@ builder.AddLenser(options =>
 });
 builder.Services.AddHostedService<RetentionPurgeBackgroundService>();
 builder.Services.AddHostedService<MetricRollupBackgroundService>();
+builder.Services.AddHostedService<AlarmEvaluationBackgroundService>();
+builder.Services.AddHostedService<ScheduledDigestBackgroundService>();
 
 // Every other Angular asset is content-hashed and safe to cache forever, while index.html,
 // the web manifest, and Angular Service Worker control files keep their names across deploys.
@@ -215,6 +218,9 @@ using (var scope = app.Services.CreateScope())
         : app.Environment.IsStaging() ? ApplicationEnvironment.Staging
         : ApplicationEnvironment.Production;
     await appService.EnsureSystemSelfMonitorSeededAsync(configuredEnv);
+
+    var alarmService = scope.ServiceProvider.GetRequiredService<IAlarmService>();
+    await alarmService.EnsureDefaultAlarmPackSeededAsync();
 }
 
 app.UseSerilogRequestLogging(options =>
