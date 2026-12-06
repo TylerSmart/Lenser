@@ -17,7 +17,13 @@
         <div class="title-col">
           <h2>{{ data.issue.title }}</h2>
           <div class="badge-row">
-            <span class="status-pill">{{ formatStatus(data.issue.status) }}</span>
+            <span
+              class="status-pill"
+              [class.open]="formatStatus(data.issue.status) === 'Open'"
+              [class.resolved]="formatStatus(data.issue.status) === 'Resolved'"
+            >
+              {{ formatStatus(data.issue.status) }}
+            </span>
             @if (data.issue.isRegressed) {
               <span class="regressed-pill" data-testid="detail-regressed-badge">
                 Regressed ({{ data.issue.regressionCount }})

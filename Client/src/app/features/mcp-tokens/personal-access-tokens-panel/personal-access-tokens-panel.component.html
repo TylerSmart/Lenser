@@ -1,10 +1,16 @@
 <div class="tokens-panel-container">
   <div class="panel-intro">
-    <p>
-      Personal access tokens allow external tools and AI agents (such as Antigravity, Claude
-      Desktop, or Open WebUI) to securely connect to {{ appName }} via the Model Context Protocol
-      (MCP).
-    </p>
+    <p>{{ mcpDescription }}</p>
+    @if (mcpCapabilities.length > 0) {
+      <div class="mcp-capabilities-row">
+        @for (cap of mcpCapabilities; track cap.label) {
+          <span class="mcp-cap-chip">
+            <mat-icon aria-hidden="true">{{ cap.icon }}</mat-icon>
+            <span>{{ cap.label }}</span>
+          </span>
+        }
+      </div>
+    }
   </div>
 
   <!-- One-Time Secret Reveal Banner -->
@@ -60,12 +66,7 @@
       <mat-form-field appearance="outline" class="field-name">
         <mat-label>Token Name</mat-label>
         <mat-icon matPrefix class="field-prefix-icon" aria-hidden="true">label</mat-icon>
-        <input
-          matInput
-          formControlName="name"
-          placeholder="e.g. Antigravity Agent"
-          maxlength="100"
-        />
+        <input matInput formControlName="name" [placeholder]="mcpPlaceholder" maxlength="100" />
         @if (tokenForm.controls.name.hasError('required')) {
           <mat-error>Token name is required</mat-error>
         } @else if (tokenForm.controls.name.hasError('minlength')) {
@@ -240,7 +241,7 @@
               <button
                 mat-icon-button
                 type="button"
-                class="delete-btn"
+                class="delete-btn btn-destructive-icon"
                 aria-label="Delete token"
                 [disabled]="busyTokenId() === token.id"
                 (click)="deleteToken(token)"

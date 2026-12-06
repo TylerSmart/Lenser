@@ -1,14 +1,9 @@
-h2[mat-dialog-title] {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .detail-body {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
-  min-width: min(640px, 85vw);
+  min-width: 0;
+  width: 100%;
 }
 
 .meta-grid {

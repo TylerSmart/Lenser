@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router } from '@angular/router';
 import { SwUpdate, UnrecoverableStateEvent, VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
+import { APP_PWA_SUPPRESS_UPDATE_URL_SEGMENTS } from '../../../app.branding';
 import {
   BeforeInstallPromptEvent,
   PwaService,
@@ -131,8 +132,23 @@ describe('PwaService', () => {
     );
   });
 
-  it('defers update snackbar during Cook Mode and displays it after leaving Cook Mode', () => {
-    mockRouter.url = '/recipes/123/cook';
+  it('defers update snackbar on suppressed routes and displays it after navigating away', () => {
+    const suppressedSegment = APP_PWA_SUPPRESS_UPDATE_URL_SEGMENTS[0];
+    if (!suppressedSegment) {
+      mockRouter.url = '/dashboard';
+
+      versionUpdates$.next({
+        type: 'VERSION_READY',
+        currentVersion: { hash: 'v1' },
+        latestVersion: { hash: 'v2' },
+      });
+
+      expect(service.updateAvailable()).toBe(true);
+      expect(mockSnackBar.open).toHaveBeenCalledTimes(1);
+      return;
+    }
+
+    mockRouter.url = `${suppressedSegment}123`;
 
     versionUpdates$.next({
       type: 'VERSION_READY',
@@ -143,8 +159,8 @@ describe('PwaService', () => {
     expect(service.updateAvailable()).toBe(true);
     expect(mockSnackBar.open).not.toHaveBeenCalled();
 
-    mockRouter.url = '/recipes/123';
-    routerEvents$.next(new NavigationEnd(1, '/recipes/123', '/recipes/123'));
+    mockRouter.url = '/';
+    routerEvents$.next(new NavigationEnd(1, '/', '/'));
 
     expect(mockSnackBar.open).toHaveBeenCalledTimes(1);
   });

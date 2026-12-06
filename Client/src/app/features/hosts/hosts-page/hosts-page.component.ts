@@ -161,6 +161,7 @@ export class HostsPageComponent {
 
     const ref = this.dialog.open(ConfirmDialogComponent, {
       width: '420px',
+      maxWidth: '95vw',
       data: {
         title: 'Prune Offline Hosts',
         message:

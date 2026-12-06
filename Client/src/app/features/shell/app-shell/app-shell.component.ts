@@ -142,6 +142,19 @@ export class AppShellComponent {
     { initialValue: false },
   );
 
+  protected readonly isMobileOverflowRouteActive = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() =>
+        ['/traces', '/live-tail', '/security', '/applications'].some((prefix) =>
+          this.router.url.startsWith(prefix),
+        ),
+      ),
+    ),
+    { initialValue: false },
+  );
+
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
   protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
 
@@ -253,7 +266,13 @@ export class AppShellComponent {
     ) {
       return;
     }
-    this.dialog.open(GlobalSearchDialogComponent, { width: '560px' });
+    this.dialog.open(GlobalSearchDialogComponent, {
+      width: '600px',
+      maxWidth: '95vw',
+      position: { top: 'min(8vh, 64px)' },
+      panelClass: 'search-dialog-panel',
+      autoFocus: false,
+    });
   }
 
   dismissAlarmBanner(alarmId: string): void {

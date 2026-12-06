@@ -195,4 +195,190 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
             );
         }
     }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task MobileCircularButtonsGlobalSearchAndDialogs_StayCircularAndInBounds()
+    {
+        await Page.SetViewportSizeAsync(360, 800);
+        await Page.GotoAsync($"{ServerUrl}/login");
+        await Expect(Page.Locator(".auth-card")).ToBeVisibleAsync();
+        await AssertNoHorizontalOverflowAsync("login at 360x800");
+        await AssertButtonCircularAndCenteredAsync(
+            Page.Locator("button.theme-toggle-btn"),
+            360,
+            "login theme toggle"
+        );
+
+        await Page.SetViewportSizeAsync(1280, 800);
+        await RegisterAndLoginAsync();
+
+        var searchBtn = Page.GetByTestId("global-search-btn");
+        await Expect(searchBtn).ToBeVisibleAsync();
+        var desktopSearchBox = await searchBtn.BoundingBoxAsync();
+        Assert.IsNotNull(desktopSearchBox);
+        Assert.IsTrue(
+            desktopSearchBox.Width > desktopSearchBox.Height + 20,
+            $"Desktop global search button should be a pill (got {desktopSearchBox.Width}x{desktopSearchBox.Height})."
+        );
+
+        await Page.SetViewportSizeAsync(360, 800);
+        await Page.WaitForTimeoutAsync(200);
+        await AssertNoHorizontalOverflowAsync("dashboard at 360x800");
+        await AssertVisibleIconButtonsCircularAsync(
+            Page.Locator(".top-actions button:visible"),
+            360,
+            "navbar at 360x800"
+        );
+
+        await searchBtn.ClickAsync();
+        var searchDialog = Page.Locator("app-global-search-dialog");
+        await Expect(searchDialog).ToBeVisibleAsync();
+        await Expect(Page.GetByTestId("global-search-quick-action").First).ToBeVisibleAsync();
+        var searchDialogBox = await searchDialog.BoundingBoxAsync();
+        Assert.IsNotNull(searchDialogBox);
+        Assert.IsTrue(
+            searchDialogBox.X >= -0.5f && searchDialogBox.X + searchDialogBox.Width <= 360.5f,
+            $"Global search dialog exceeded 360px viewport ({searchDialogBox.X}..{searchDialogBox.X + searchDialogBox.Width})."
+        );
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(searchDialog).Not.ToBeVisibleAsync();
+
+        await Page.Locator("button.user-profile-btn").ClickAsync();
+        await Page.Locator("button[role='menuitem']", new() { HasText = "Account Settings" })
+            .ClickAsync();
+        var accountDialog = Page.Locator("app-account-settings-dialog");
+        await Expect(accountDialog).ToBeVisibleAsync();
+        await AssertDialogMobileHeaderAndBoundsAsync(accountDialog, 360, "account dialog");
+        await accountDialog.Locator("button.close-btn").ClickAsync();
+        await Expect(accountDialog).Not.ToBeVisibleAsync();
+
+        await Page.Locator("button[aria-label*='Theme:']").First.ClickAsync();
+        await Page.Locator("button[role='menuitem']", new() { HasText = "Customize Theme" })
+            .ClickAsync();
+        var themeDialog = Page.Locator("app-theme-customizer-dialog");
+        await Expect(themeDialog).ToBeVisibleAsync();
+        await AssertDialogMobileHeaderAndBoundsAsync(themeDialog, 360, "theme dialog");
+        await themeDialog.Locator("button.close-btn").ClickAsync();
+        await Expect(themeDialog).Not.ToBeVisibleAsync();
+
+        foreach (
+            var route in new[]
+            {
+                "/explorer",
+                "/traces",
+                "/issues",
+                "/hosts",
+                "/live-tail",
+                "/security",
+                "/alarms",
+                "/applications",
+                "/settings",
+            }
+        )
+        {
+            await Page.GotoAsync($"{ServerUrl}{route}");
+            await Expect(Page.Locator(".top-bar")).ToBeVisibleAsync();
+            await Page.WaitForTimeoutAsync(200);
+            await AssertNoHorizontalOverflowAsync($"route {route} at 360x800");
+        }
+    }
+
+    private async Task AssertNoHorizontalOverflowAsync(string context)
+    {
+        var hasOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(hasOverflow, $"Horizontal overflow detected on {context}.");
+    }
+
+    private async Task AssertVisibleIconButtonsCircularAsync(
+        ILocator buttons,
+        int viewportWidth,
+        string context
+    )
+    {
+        var count = await buttons.CountAsync();
+        for (var i = 0; i < count; i++)
+        {
+            var btn = buttons.Nth(i);
+            if (await btn.IsVisibleAsync())
+            {
+                await AssertButtonCircularAndCenteredAsync(btn, viewportWidth, $"{context} #{i}");
+            }
+        }
+    }
+
+    private async Task AssertButtonCircularAndCenteredAsync(
+        ILocator button,
+        int viewportWidth,
+        string label
+    )
+    {
+        await Expect(button).ToBeVisibleAsync();
+        var box = await button.BoundingBoxAsync();
+        Assert.IsNotNull(box, $"Missing bounding box for {label}.");
+        Assert.IsTrue(
+            box.X >= -0.5f && box.X + box.Width <= viewportWidth + 0.5f,
+            $"{label} clipped horizontally ({box.X}..{box.X + box.Width}) for viewport {viewportWidth}."
+        );
+        Assert.IsTrue(
+            Math.Abs(box.Width - box.Height) <= 1.5f,
+            $"{label} must be circular (got {box.Width}x{box.Height})."
+        );
+
+        var iconOffset = await button.EvaluateAsync<double[]?>(
+            @"btn => {
+                const icon = btn.querySelector('mat-icon');
+                if (!icon) return null;
+                const b = btn.getBoundingClientRect();
+                const i = icon.getBoundingClientRect();
+                if (i.width <= 0 || i.height <= 0) return null;
+                return [
+                    Math.abs((i.left + i.width / 2) - (b.left + b.width / 2)),
+                    Math.abs((i.top + i.height / 2) - (b.top + b.height / 2))
+                ];
+            }"
+        );
+        if (iconOffset is not null)
+        {
+            Assert.IsTrue(
+                iconOffset[0] <= 2.5 && iconOffset[1] <= 2.5,
+                $"{label} icon should be centered (dx={iconOffset[0]:F2}, dy={iconOffset[1]:F2})."
+            );
+        }
+    }
+
+    private async Task AssertDialogMobileHeaderAndBoundsAsync(
+        ILocator dialogRoot,
+        int viewportWidth,
+        string label
+    )
+    {
+        await Page.WaitForTimeoutAsync(200);
+        var box = await dialogRoot.BoundingBoxAsync();
+        Assert.IsNotNull(box, $"Missing dialog box for {label}.");
+        Assert.IsTrue(
+            box.X >= -0.5f && box.X + box.Width <= viewportWidth + 0.5f,
+            $"{label} overflows mobile viewport ({box.X}..{box.X + box.Width})."
+        );
+
+        var badge = dialogRoot.Locator(".header-icon-badge, .dialog-icon-badge").First;
+        var title = dialogRoot.Locator("h2").First;
+        var badgeBox = await badge.BoundingBoxAsync();
+        var titleBox = await title.BoundingBoxAsync();
+        Assert.IsNotNull(badgeBox, $"Missing badge box for {label}.");
+        Assert.IsNotNull(titleBox, $"Missing title box for {label}.");
+        Assert.IsTrue(
+            badgeBox.X + badgeBox.Width <= titleBox.X + 4,
+            $"{label} badge and title must sit side by side cleanly (badge right={badgeBox.X + badgeBox.Width}, title left={titleBox.X})."
+        );
+
+        var closeBtn = dialogRoot.Locator("button.close-btn").First;
+        await AssertButtonCircularAndCenteredAsync(
+            closeBtn,
+            viewportWidth,
+            $"{label} close button"
+        );
+    }
 }

@@ -169,6 +169,7 @@ export class IssuesPageComponent {
     const appIds = this.contextService.selectedApplicationIds();
     const ref = this.dialog.open(SourceMapDialogComponent, {
       width: '660px',
+      maxWidth: '95vw',
       data: {
         applicationId: appIds[0] ?? null,
         applicationIds: appIds,

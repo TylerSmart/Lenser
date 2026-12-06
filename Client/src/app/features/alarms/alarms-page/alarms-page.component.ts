@@ -265,7 +265,10 @@ export class AlarmsPageComponent {
   }
 
   openCreateRuleDialog(): void {
-    const ref = this.dialog.open(AlarmRuleDialogComponent, { width: '520px' });
+    const ref = this.dialog.open(AlarmRuleDialogComponent, {
+      width: '520px',
+      maxWidth: '95vw',
+    });
     ref.afterClosed().subscribe((saved: AlarmRuleDto | null) => {
       if (saved) {
         this.loadAll();
@@ -275,7 +278,11 @@ export class AlarmsPageComponent {
   }
 
   openEditRuleDialog(rule: AlarmRuleDto): void {
-    const ref = this.dialog.open(AlarmRuleDialogComponent, { width: '520px', data: { rule } });
+    const ref = this.dialog.open(AlarmRuleDialogComponent, {
+      width: '520px',
+      maxWidth: '95vw',
+      data: { rule },
+    });
     ref.afterClosed().subscribe((saved: AlarmRuleDto | null) => {
       if (saved) {
         this.loadAll();
@@ -286,11 +293,13 @@ export class AlarmsPageComponent {
 
   deleteRule(rule: AlarmRuleDto): void {
     const ref = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: `Delete alarm rule "${rule.name}"?`,
         message: 'Removes this alarm rule and any associated historical incidents.',
-        confirmLabel: 'Delete Rule',
+        confirmText: 'Delete Rule',
+        isDestructive: true,
       },
     });
     ref.afterClosed().subscribe((confirmed: boolean) => {
@@ -305,7 +314,10 @@ export class AlarmsPageComponent {
   }
 
   openAddChannelDialog(): void {
-    const ref = this.dialog.open(NotificationChannelDialogComponent, { width: '520px' });
+    const ref = this.dialog.open(NotificationChannelDialogComponent, {
+      width: '520px',
+      maxWidth: '95vw',
+    });
     ref.afterClosed().subscribe((saved: NotificationChannelDto | null) => {
       if (saved) {
         this.loadAll();
@@ -319,6 +331,7 @@ export class AlarmsPageComponent {
   openEditChannelDialog(channel: NotificationChannelDto): void {
     const ref = this.dialog.open(NotificationChannelDialogComponent, {
       width: '520px',
+      maxWidth: '95vw',
       data: { channel },
     });
     ref.afterClosed().subscribe((saved: NotificationChannelDto | null) => {
@@ -364,11 +377,13 @@ export class AlarmsPageComponent {
 
   deleteChannel(channel: NotificationChannelDto): void {
     const ref = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: `Delete channel "${channel.name}"?`,
         message: 'Removes this notification destination and its delivery logs.',
-        confirmLabel: 'Delete Channel',
+        confirmText: 'Delete Channel',
+        isDestructive: true,
       },
     });
     ref.afterClosed().subscribe((confirmed: boolean) => {

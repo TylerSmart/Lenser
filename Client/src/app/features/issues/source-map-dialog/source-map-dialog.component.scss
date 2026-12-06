@@ -1,14 +1,9 @@
-h2[mat-dialog-title] {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .dialog-body {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  min-width: min(580px, 85vw);
+  min-width: 0;
+  width: 100%;
 }
 
 .upload-form {
@@ -32,7 +27,15 @@ h2[mat-dialog-title] {
 .file-picker-btn {
   height: 56px;
   width: 100%;
+  min-width: 0;
   justify-content: flex-start;
+
+  .file-picker-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .upload-actions {
@@ -78,6 +81,12 @@ h2[mat-dialog-title] {
   padding: 0.55rem 0.75rem;
   border-radius: 0.5rem;
   background: var(--mat-sys-surface-container-low);
+
+  > div {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
 }
 
 .artifact-meta {

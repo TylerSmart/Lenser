@@ -1,58 +1,105 @@
-<h2 mat-dialog-title>Global Search</h2>
-<mat-dialog-content class="search-dialog-content">
-  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
-    <mat-label>Search TraceId, ClientIp, path, exception, or host</mat-label>
-    <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+<div class="search-dialog-container">
+  <div class="search-input-wrapper">
+    <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
     <input
-      matInput
+      #searchInput
       id="global-search-input"
       type="search"
+      class="dialog-search-input"
       data-testid="global-search-input"
       aria-label="Global observability search"
+      placeholder="Search TraceId, ClientIp, path, exception, or host..."
       [value]="query()"
       (input)="onQueryInput($event)"
-      (keydown.enter)="executeSearch()"
+      cdkFocusInitial
     />
-    @if (query()) {
+    @if (isSearching()) {
+      <mat-spinner diameter="20" class="search-spinner"></mat-spinner>
+    } @else if (query().trim().length > 0) {
       <button
-        type="button"
-        matSuffix
         mat-icon-button
+        type="button"
+        class="clear-query-btn"
         aria-label="Clear search query"
         (click)="clearQuery()"
       >
-        <mat-icon>close</mat-icon>
+        <mat-icon>backspace</mat-icon>
       </button>
     }
-  </mat-form-field>
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      aria-label="Close search"
+      (click)="dialogRef.close()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-  @if (isSearching()) {
-    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-  }
+  <div class="results-list" role="listbox" aria-label="Search results">
+    @if (!query().trim()) {
+      @for (action of quickActions; track action.id; let idx = $index) {
+        <button
+          type="button"
+          class="result-item"
+          [class.active]="idx === activeIndex()"
+          data-testid="global-search-quick-action"
+          role="option"
+          [attr.aria-selected]="idx === activeIndex()"
+          (mouseenter)="activeIndex.set(idx)"
+          (click)="openAction(action)"
+        >
+          <span class="item-icon-wrapper type-action" aria-hidden="true">
+            <mat-icon>{{ action.icon }}</mat-icon>
+          </span>
+          <span class="item-content">
+            <span class="item-title">{{ action.title }}</span>
+            <span class="item-subtitle">{{ action.subtitle }}</span>
+          </span>
+          <span class="item-type-badge">Jump</span>
+        </button>
+      }
+    } @else {
+      @for (hit of hits(); track hit.kind + hit.id; let idx = $index) {
+        <button
+          type="button"
+          class="result-item"
+          [class.active]="idx === activeIndex()"
+          data-testid="global-search-hit"
+          role="option"
+          [attr.aria-selected]="idx === activeIndex()"
+          (mouseenter)="activeIndex.set(idx)"
+          (click)="openHit(hit)"
+        >
+          <span class="item-icon-wrapper" [class]="getHitBadgeClass(hit.kind)" aria-hidden="true">
+            <mat-icon>{{ getHitIcon(hit.kind) }}</mat-icon>
+          </span>
+          <span class="item-content">
+            <span class="item-title">{{ hit.title }}</span>
+            <span class="item-subtitle">{{ hit.subtitle }}</span>
+          </span>
+          <span class="item-type-badge">{{ hit.kind }}</span>
+        </button>
+      }
 
-  @if (query().trim() && !isSearching() && hits().length === 0) {
-    <p class="empty-note">No matching traces, exception issues, or host nodes found.</p>
-  }
-
-  <div class="hits-list">
-    @for (hit of hits(); track hit.kind + hit.id) {
-      <button
-        type="button"
-        matRipple
-        class="hit-row"
-        data-testid="global-search-hit"
-        (click)="openHit(hit)"
-      >
-        <span class="kind-pill">{{ hit.kind }}</span>
-        <div class="hit-body">
-          <strong>{{ hit.title }}</strong>
-          <span>{{ hit.subtitle }}</span>
+      @if (hits().length === 0 && !isSearching()) {
+        <div class="empty-state">
+          <div class="empty-icon-wrap" aria-hidden="true">
+            <mat-icon class="empty-icon">search_off</mat-icon>
+          </div>
+          <p class="empty-title">No matches for "{{ query() }}"</p>
+          <p class="empty-hint">No matching traces, exception issues, or host nodes found.</p>
         </div>
-        <mat-icon aria-hidden="true">arrow_forward</mat-icon>
-      </button>
+      }
     }
   </div>
-</mat-dialog-content>
-<mat-dialog-actions align="end">
-  <button type="button" mat-button mat-dialog-close>Close</button>
-</mat-dialog-actions>
+
+  <footer class="dialog-footer">
+    <div class="shortcut-hints">
+      <span class="hint-item"><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+      <span class="hint-item"><kbd>↵</kbd> Open</span>
+      <span class="hint-item"><kbd>esc</kbd> Close</span>
+    </div>
+  </footer>
+</div>

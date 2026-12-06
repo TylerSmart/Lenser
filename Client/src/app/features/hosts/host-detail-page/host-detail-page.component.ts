@@ -227,12 +227,14 @@ export class HostDetailPageComponent {
     if (!current) return;
 
     const ref = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: `Remove host "${current.summary.hostName}"?`,
         message:
           'Deletes this host node record and its hardware metric samples. Existing logs and requests remain detached.',
-        confirmLabel: 'Delete Host',
+        confirmText: 'Delete Host',
+        isDestructive: true,
       },
     });
 

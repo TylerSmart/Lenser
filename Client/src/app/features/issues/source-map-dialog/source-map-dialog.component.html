@@ -1,7 +1,22 @@
-<h2 mat-dialog-title>
-  <mat-icon aria-hidden="true">code</mat-icon>
-  <span>Angular Source Maps (.js.map)</span>
-</h2>
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>code</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">Angular Source Maps (.js.map)</h2>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
 
 <mat-dialog-content class="dialog-body">
   @if (errorMessage()) {
@@ -27,7 +42,7 @@
 
     <div class="row-two">
       <mat-form-field appearance="outline">
-        <mat-label>Minified File Path / Bundle Name</mat-label>
+        <mat-label>Bundle Name / Path</mat-label>
         <input matInput formControlName="minifiedFilePath" placeholder="main.js" required />
       </mat-form-field>
 
@@ -47,7 +62,7 @@
           (click)="fileInput.click()"
         >
           <mat-icon>upload_file</mat-icon>
-          <span>{{ selectedFileName() || 'Choose .js.map File' }}</span>
+          <span class="file-picker-label">{{ selectedFileName() || 'Choose .js.map File' }}</span>
         </button>
       </div>
     </div>
@@ -83,7 +98,7 @@
       <div class="artifact-list">
         @for (item of artifacts(); track item.id) {
           <div class="artifact-row">
-            <div>
+            <div class="artifact-info">
               <strong>{{ item.minifiedFilePath }}</strong>
               <div class="artifact-meta">
                 <span>{{ item.applicationName }}</span>
@@ -106,6 +121,6 @@
   </div>
 </mat-dialog-content>
 
-<mat-dialog-actions align="end">
+<mat-dialog-actions align="end" class="dialog-actions">
   <button type="button" mat-button (click)="close()">Done</button>
 </mat-dialog-actions>

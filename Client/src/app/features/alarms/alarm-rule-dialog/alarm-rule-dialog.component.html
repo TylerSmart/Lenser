@@ -1,4 +1,25 @@
-<h2 mat-dialog-title>{{ data?.rule ? 'Edit Alarm Rule' : 'Create Alarm Rule' }}</h2>
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>notifications_active</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">
+        {{ data?.rule ? 'Edit Alarm Rule' : 'Create Alarm Rule' }}
+      </h2>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    mat-dialog-close
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
 <form [formGroup]="form" (ngSubmit)="submit()">
   <mat-dialog-content class="dialog-form">
     <mat-form-field appearance="outline">
@@ -60,7 +81,7 @@
     <mat-checkbox formControlName="isEnabled">Rule Enabled</mat-checkbox>
   </mat-dialog-content>
 
-  <mat-dialog-actions align="end">
+  <mat-dialog-actions align="end" class="dialog-actions">
     <button type="button" mat-button mat-dialog-close>Cancel</button>
     <button type="submit" mat-flat-button [disabled]="form.invalid || isSaving()">
       {{ isSaving() ? 'Saving...' : 'Save Rule' }}

@@ -1,7 +1,23 @@
-<h2 mat-dialog-title>
-  <mat-icon aria-hidden="true">http</mat-icon>
-  <span>{{ detail.method }} {{ detail.path }}</span>
-</h2>
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>http</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">{{ detail.method }} {{ detail.path }}</h2>
+      <p class="dialog-subtitle">{{ detail.applicationName }} · Status {{ detail.statusCode }}</p>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
 
 <mat-dialog-content class="detail-body">
   <div class="meta-grid">
@@ -75,7 +91,7 @@
   }
 </mat-dialog-content>
 
-<mat-dialog-actions align="end">
+<mat-dialog-actions align="end" class="dialog-actions">
   <button type="button" mat-button (click)="close()">Close</button>
   <button
     type="button"

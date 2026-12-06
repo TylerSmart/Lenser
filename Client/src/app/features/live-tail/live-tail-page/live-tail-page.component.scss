@@ -1,7 +1,14 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
 .live-tail-page {
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-header {

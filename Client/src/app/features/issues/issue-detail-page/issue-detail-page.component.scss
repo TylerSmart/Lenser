@@ -1,7 +1,14 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
 .issue-detail-page {
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-header h1 {
@@ -82,6 +89,16 @@
 .status-pill {
   background: var(--mat-sys-secondary-container);
   color: var(--mat-sys-on-secondary-container);
+
+  &.open {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &.resolved {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
 }
 
 .regressed-pill {
@@ -162,7 +179,8 @@
 }
 
 .active-line {
-  display: block;
+  display: inline-block;
+  min-width: 100%;
   background: color-mix(in srgb, var(--mat-sys-error-container) 65%, transparent);
   font-weight: 700;
 }
@@ -209,4 +227,5 @@
 .crumb-ts {
   font-size: 0.75rem;
   color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
 }

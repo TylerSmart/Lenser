@@ -1,8 +1,24 @@
 @if (createdKey(); as created) {
-  <h2 mat-dialog-title>
-    <mat-icon aria-hidden="true">key</mat-icon>
-    <span>Ingestion Key Created</span>
-  </h2>
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <span class="header-icon-badge" aria-hidden="true">
+        <mat-icon>key</mat-icon>
+      </span>
+      <div>
+        <h2 mat-dialog-title class="dialog-title">Ingestion Key Created</h2>
+        <p class="dialog-subtitle">{{ data.applicationName }}</p>
+      </div>
+    </div>
+    <button
+      type="button"
+      mat-icon-button
+      class="close-btn"
+      (click)="onClose()"
+      aria-label="Close dialog"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
   <mat-dialog-content class="dialog-body">
     <p class="secret-warning">
@@ -26,16 +42,32 @@
     </div>
   </mat-dialog-content>
 
-  <mat-dialog-actions align="end">
+  <mat-dialog-actions align="end" class="dialog-actions">
     <button type="button" mat-flat-button (click)="onClose()">Done</button>
   </mat-dialog-actions>
 } @else {
-  <form [formGroup]="form" (ngSubmit)="onSubmit()">
-    <h2 mat-dialog-title>
-      <mat-icon aria-hidden="true">vpn_key</mat-icon>
-      <span>New Ingestion Key — {{ data.applicationName }}</span>
-    </h2>
+  <div class="dialog-header">
+    <div class="header-title-group">
+      <span class="header-icon-badge" aria-hidden="true">
+        <mat-icon>vpn_key</mat-icon>
+      </span>
+      <div>
+        <h2 mat-dialog-title class="dialog-title">New Ingestion Key</h2>
+        <p class="dialog-subtitle">{{ data.applicationName }}</p>
+      </div>
+    </div>
+    <button
+      type="button"
+      mat-icon-button
+      class="close-btn"
+      (click)="onClose()"
+      aria-label="Close dialog"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
     <mat-dialog-content class="dialog-body">
       @if (errorMessage()) {
         <div class="error-banner" role="alert">{{ errorMessage() }}</div>
@@ -71,7 +103,7 @@
       </mat-form-field>
     </mat-dialog-content>
 
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="dialog-actions">
       <button type="button" mat-button (click)="onClose()">Cancel</button>
       <button type="submit" mat-flat-button data-testid="create-key-submit" [disabled]="isSaving()">
         {{ isSaving() ? 'Creating...' : 'Create Key' }}

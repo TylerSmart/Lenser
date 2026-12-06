@@ -226,6 +226,7 @@ export class ExplorerPageComponent {
       next: (detail) => {
         this.dialog.open(RequestDetailDialogComponent, {
           width: '720px',
+          maxWidth: '95vw',
           data: detail,
         });
       },

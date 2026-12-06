@@ -108,7 +108,10 @@ export class ApplicationsPageComponent {
   }
 
   openCreateDialog(): void {
-    const ref = this.dialog.open(ApplicationDialogComponent, { width: '520px' });
+    const ref = this.dialog.open(ApplicationDialogComponent, {
+      width: '520px',
+      maxWidth: '95vw',
+    });
     ref.afterClosed().subscribe((created: ApplicationDto | null) => {
       if (created) {
         this.loadApplications(created.id);
@@ -120,6 +123,7 @@ export class ApplicationsPageComponent {
   openEditDialog(app: ApplicationDto): void {
     const ref = this.dialog.open(ApplicationDialogComponent, {
       width: '520px',
+      maxWidth: '95vw',
       data: { application: app },
     });
     ref.afterClosed().subscribe((updated: ApplicationDto | null) => {
@@ -134,7 +138,8 @@ export class ApplicationsPageComponent {
     if (app.isSystemSelfMonitor) return;
 
     const ref = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: 'Delete Application',
         message: `Delete "${app.name}" and all of its stored logs, requests, traces, and keys?`,
@@ -163,6 +168,7 @@ export class ApplicationsPageComponent {
   openCreateKeyDialog(app: ApplicationDto): void {
     const ref = this.dialog.open(IngestionKeyDialogComponent, {
       width: '540px',
+      maxWidth: '95vw',
       data: { applicationId: app.id, applicationName: app.name },
     });
     ref.afterClosed().subscribe(() => {
@@ -173,7 +179,8 @@ export class ApplicationsPageComponent {
 
   revokeKey(app: ApplicationDto, key: IngestionKeyDto): void {
     const ref = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
+      width: '420px',
+      maxWidth: '95vw',
       data: {
         title: 'Revoke Ingestion Key',
         message: `Revoke "${key.name}" (${key.keyPrefix}...)? SDKs using this key will immediately stop ingesting.`,

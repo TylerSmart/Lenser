@@ -20,6 +20,7 @@
 
     <nav class="desktop-nav" aria-label="Main Navigation">
       <a
+        mat-button
         routerLink="/dashboard"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -31,6 +32,7 @@
         <span class="nav-label">Overview</span>
       </a>
       <a
+        mat-button
         routerLink="/issues"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -42,6 +44,7 @@
         <span class="nav-label">Issues</span>
       </a>
       <a
+        mat-button
         routerLink="/explorer"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -53,6 +56,7 @@
         <span class="nav-label">Explorer</span>
       </a>
       <a
+        mat-button
         routerLink="/traces"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -64,6 +68,7 @@
         <span class="nav-label">Traces</span>
       </a>
       <a
+        mat-button
         routerLink="/hosts"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -75,6 +80,7 @@
         <span class="nav-label">Hosts</span>
       </a>
       <a
+        mat-button
         routerLink="/live-tail"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -86,6 +92,7 @@
         <span class="nav-label">Live Tail</span>
       </a>
       <a
+        mat-button
         routerLink="/security"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -97,6 +104,7 @@
         <span class="nav-label">Security</span>
       </a>
       <a
+        mat-button
         routerLink="/alarms"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -108,6 +116,7 @@
         <span class="nav-label">Alarms</span>
       </a>
       <a
+        mat-button
         routerLink="/applications"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -119,6 +128,7 @@
         <span class="nav-label">Applications</span>
       </a>
       <a
+        mat-button
         routerLink="/settings"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -136,6 +146,7 @@
         type="button"
         mat-icon-button
         class="mobile-more-btn"
+        [class.active-overflow-trigger]="isMobileOverflowRouteActive()"
         [matMenuTriggerFor]="mobileMoreMenu"
         aria-label="More pages"
         matTooltip="More pages"
@@ -143,19 +154,19 @@
         <mat-icon>more_horiz</mat-icon>
       </button>
       <mat-menu #mobileMoreMenu="matMenu">
-        <a mat-menu-item routerLink="/traces">
+        <a mat-menu-item routerLink="/traces" routerLinkActive="active-menu-item">
           <mat-icon>account_tree</mat-icon>
           <span>Traces</span>
         </a>
-        <a mat-menu-item routerLink="/live-tail">
+        <a mat-menu-item routerLink="/live-tail" routerLinkActive="active-menu-item">
           <mat-icon>sensors</mat-icon>
           <span>Live Tail</span>
         </a>
-        <a mat-menu-item routerLink="/security">
+        <a mat-menu-item routerLink="/security" routerLinkActive="active-menu-item">
           <mat-icon>shield</mat-icon>
           <span>Security Radar</span>
         </a>
-        <a mat-menu-item routerLink="/applications">
+        <a mat-menu-item routerLink="/applications" routerLinkActive="active-menu-item">
           <mat-icon>apps</mat-icon>
           <span>Applications &amp; Keys</span>
         </a>
@@ -163,13 +174,16 @@
 
       <button
         type="button"
-        mat-icon-button
+        mat-stroked-button
+        class="global-search-trigger compact-btn"
         data-testid="global-search-btn"
         aria-label="Global search (Ctrl+K)"
         matTooltip="Global Search (Ctrl+K)"
         (click)="openGlobalSearch()"
       >
-        <mat-icon>search</mat-icon>
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <span class="search-btn-label">Search</span>
+        <kbd class="search-btn-kbd">Ctrl+K</kbd>
       </button>
 
       <!-- Theme Switcher -->

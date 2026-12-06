@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -44,7 +45,7 @@ export class TraceWaterfallPageComponent {
   protected readonly notFound = signal(false);
 
   constructor() {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const traceId = params.get('traceId');
       if (traceId) {
         this.loadWaterfall(traceId);
@@ -90,6 +91,7 @@ export class TraceWaterfallPageComponent {
       next: (detail) => {
         this.dialog.open(RequestDetailDialogComponent, {
           width: '720px',
+          maxWidth: '95vw',
           data: detail,
         });
       },

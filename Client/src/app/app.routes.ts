@@ -116,6 +116,7 @@ export const routes: Routes = [
       },
       {
         path: 'settings',
+        data: { fullWidth: true },
         loadComponent: () =>
           import('./features/settings/settings-page/settings-page.component').then(
             (m) => m.SettingsPageComponent,

@@ -1,7 +1,14 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
 .alarms-page {
   display: flex;
   flex-direction: column;
   gap: 1.2rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-header {
@@ -135,12 +142,36 @@
 .severity-pill {
   background: var(--mat-sys-error-container);
   color: var(--mat-sys-on-error-container);
+
+  &[data-severity='warning'],
+  &[data-severity='medium'] {
+    background: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+
+  &[data-severity='info'],
+  &[data-severity='low'] {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
 }
 
 .status-pill,
 .sub-pill {
   background: var(--mat-sys-secondary-container);
   color: var(--mat-sys-on-secondary-container);
+}
+
+.status-pill {
+  &[data-status='triggered'] {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &[data-status='resolved'] {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
 }
 
 .default-pill {
@@ -191,4 +222,11 @@
   padding: 0 1rem 1rem;
   font-size: 0.84rem;
   color: var(--mat-sys-on-surface-variant);
+}
+
+@media (max-width: 600px) {
+  .alarms-page ::ng-deep .mat-mdc-tab {
+    padding-inline: 12px;
+    min-width: 0;
+  }
 }

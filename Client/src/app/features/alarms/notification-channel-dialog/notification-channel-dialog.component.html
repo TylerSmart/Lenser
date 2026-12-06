@@ -1,6 +1,25 @@
-<h2 mat-dialog-title>
-  {{ data?.channel ? 'Edit Notification Channel' : 'Add Notification Channel' }}
-</h2>
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>send</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">
+        {{ data?.channel ? 'Edit Notification Channel' : 'Add Notification Channel' }}
+      </h2>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    mat-dialog-close
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
 <form [formGroup]="form" (ngSubmit)="submit()">
   <mat-dialog-content class="dialog-form">
     <mat-form-field appearance="outline">
@@ -35,7 +54,7 @@
       form.controls.channelType.value === 2
     ) {
       <mat-form-field appearance="outline">
-        <mat-label>Endpoint URL (https://... or mock://...)</mat-label>
+        <mat-label>Endpoint URL</mat-label>
         <input matInput formControlName="endpointUrl" placeholder="https://ntfy.sh/lenser-ops" />
       </mat-form-field>
     }
@@ -63,7 +82,7 @@
     }
 
     <mat-form-field appearance="outline">
-      <mat-label>Access Token / API Key / Password (optional)</mat-label>
+      <mat-label>Access Token / API Key (optional)</mat-label>
       <input matInput type="password" formControlName="accessTokenOrKey" />
     </mat-form-field>
 
@@ -73,7 +92,7 @@
     </div>
   </mat-dialog-content>
 
-  <mat-dialog-actions align="end">
+  <mat-dialog-actions align="end" class="dialog-actions">
     <button type="button" mat-button mat-dialog-close>Cancel</button>
     <button
       type="submit"

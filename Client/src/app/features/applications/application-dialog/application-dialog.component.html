@@ -1,9 +1,26 @@
-<form [formGroup]="form" (ngSubmit)="onSubmit()">
-  <h2 mat-dialog-title>
-    <mat-icon aria-hidden="true">{{ isEdit ? 'edit' : 'add_box' }}</mat-icon>
-    <span>{{ isEdit ? 'Edit Application' : 'Register Application' }}</span>
-  </h2>
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>{{ isEdit ? 'edit' : 'add_box' }}</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">
+        {{ isEdit ? 'Edit Application' : 'Register Application' }}
+      </h2>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    (click)="onCancel()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
 
+<form [formGroup]="form" (ngSubmit)="onSubmit()">
   <mat-dialog-content class="dialog-body">
     @if (errorMessage()) {
       <div class="error-banner" role="alert">{{ errorMessage() }}</div>
@@ -61,7 +78,7 @@
     </div>
   </mat-dialog-content>
 
-  <mat-dialog-actions align="end">
+  <mat-dialog-actions align="end" class="dialog-actions">
     <button type="button" mat-button (click)="onCancel()">Cancel</button>
     <button type="submit" mat-flat-button [disabled]="isSaving()">
       {{ isSaving() ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Application' }}
