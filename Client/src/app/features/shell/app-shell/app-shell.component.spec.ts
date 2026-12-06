@@ -228,8 +228,7 @@ describe('AppShellComponent', () => {
     fixture.detectChanges();
 
     const triggerText = () =>
-      fixture.nativeElement.querySelector('#shell-app-select .mat-mdc-select-value-text')
-        ?.textContent;
+      fixture.nativeElement.querySelector('#shell-app-select .mat-mdc-select-value')?.textContent;
     expect(triggerText()).toContain('All Applications');
 
     const closeSpy = vi.fn();
@@ -238,38 +237,50 @@ describe('AppShellComponent', () => {
       close: closeSpy,
     } as unknown as MatSelectChange['source'];
 
-    // Selecting Alpha while All was active removes sentinel
-    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['__ALL__', 'app-1']));
+    // Deselecting Gamma while All Applications was active keeps Alpha + Beta checked and unchecks __ALL__
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['__ALL__', 'app-1', 'app-2']));
+    fixture.detectChanges();
+    expect(mockSelectedIds()).toEqual(['app-1', 'app-2']);
+    expect(fakeSource.value).toEqual(['app-1', 'app-2']);
+    expect(triggerText()).toContain('Alpha, Beta');
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Clicking All Applications while partial checks ALL checkboxes and resets selectedApplicationIds to []
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['__ALL__', 'app-1', 'app-2']));
+    fixture.detectChanges();
+    expect(mockSelectedIds()).toEqual([]);
+    expect(fakeSource.value).toEqual(['__ALL__', 'app-1', 'app-2', 'app-3']);
+    expect(triggerText()).toContain('All Applications');
+
+    // Clicking All Applications while all are checked unchecks ALL checkboxes
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1', 'app-2', 'app-3']));
+    fixture.detectChanges();
+    expect(mockSelectedIds()).toEqual([]);
+    expect(fakeSource.value).toEqual([]);
+    expect(triggerText()).toContain('Select applications…');
+
+    // Selecting Alpha from the cleared state checks only Alpha
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1']));
     fixture.detectChanges();
     expect(mockSelectedIds()).toEqual(['app-1']);
     expect(fakeSource.value).toEqual(['app-1']);
     expect(triggerText()).toContain('Alpha');
-    expect(closeSpy).not.toHaveBeenCalled();
 
-    // Adding Beta & Gamma formats trigger summary
-    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1', 'app-2']));
-    fixture.detectChanges();
-    expect(triggerText()).toContain('Alpha, Beta');
-
+    // Checking all individual apps promotes to All Applications (checks __ALL__ too)
     component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1', 'app-2', 'app-3']));
     fixture.detectChanges();
-    expect(triggerText()).toContain('Alpha, Beta +1');
-
-    // Clicking All Applications clears selection and closes panel
-    component.onAppSelectionChange(
-      new MatSelectChange(fakeSource, ['app-1', 'app-2', 'app-3', '__ALL__']),
-    );
-    fixture.detectChanges();
     expect(mockSelectedIds()).toEqual([]);
-    expect(fakeSource.value).toEqual(['__ALL__']);
-    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(fakeSource.value).toEqual(['__ALL__', 'app-1', 'app-2', 'app-3']);
     expect(triggerText()).toContain('All Applications');
 
-    // Unchecking the last selected app snaps back to All Applications
-    mockSelectedIds.set(['app-1']);
-    component.onAppSelectionChange(new MatSelectChange(fakeSource, []));
+    // Unchecking All Applications then closing panel restores All Applications
+    component.onAppSelectionChange(new MatSelectChange(fakeSource, ['app-1', 'app-2', 'app-3']));
+    fixture.detectChanges();
+    expect(triggerText()).toContain('Select applications…');
+    component.onAppSelectOpenedChange(false);
+    fixture.detectChanges();
     expect(mockSelectedIds()).toEqual([]);
-    expect(fakeSource.value).toEqual(['__ALL__']);
+    expect(triggerText()).toContain('All Applications');
   });
 
   it('renders and updates global granularity selector', async () => {

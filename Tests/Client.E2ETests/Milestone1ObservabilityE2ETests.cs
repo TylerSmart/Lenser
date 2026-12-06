@@ -394,6 +394,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         // Isolate global application filter to the newly created app
         await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
         await Page.Locator("mat-option", new() { HasText = appName }).ClickAsync();
         await Page.Keyboard.PressAsync("Escape");
 
@@ -544,7 +545,8 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         // 5. Register a second app with an open exception -> triage issue + incident -> recovers to Healthy
         await Page.Locator("#shell-app-select").ClickAsync();
-        await Page.Locator("mat-option", new() { HasText = "All Applications" }).ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
         await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
 
         var billingApp = $"Billing {Guid.NewGuid():N}"[..19];
@@ -611,7 +613,8 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         // Resolve the auto-triggered active incident via its chip deep-link -> card recovers to Healthy
         await Page.Locator("#shell-app-select").ClickAsync();
-        await Page.Locator("mat-option", new() { HasText = "All Applications" }).ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
         await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
         billingCard = Page.Locator("mat-card.app-card", new() { HasText = billingApp });
         var incidentChip = billingCard
@@ -629,7 +632,8 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         await Expect(incidentRow).ToContainTextAsync("Resolved");
 
         await Page.Locator("#shell-app-select").ClickAsync();
-        await Page.Locator("mat-option", new() { HasText = "All Applications" }).ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
         await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
         var recoveredCard = Page.Locator("mat-card.app-card", new() { HasText = billingApp });
         await Expect(recoveredCard).ToBeVisibleAsync();
@@ -721,23 +725,56 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         await Page.ReloadAsync();
         await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
 
-        // Open multi-select dropdown and select AlphaSvc + BetaSvc without closing between clicks
+        // Open multi-select dropdown: All Applications and every app checkbox start checked
         var appSelect = Page.Locator("#shell-app-select");
         await appSelect.ClickAsync();
 
         var alphaOption = Page.Locator("mat-option", new() { HasText = alphaName });
         var betaOption = Page.Locator("mat-option", new() { HasText = betaName });
+        var gammaOption = Page.Locator("mat-option", new() { HasText = gammaName });
         var allOption = Page.GetByTestId("shell-app-option-all");
 
-        await alphaOption.ClickAsync();
+        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(alphaOption).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "false");
+        await Expect(betaOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(gammaOption).ToHaveAttributeAsync("aria-selected", "true");
 
+        // Deselect a single app (GammaSvc) -> All Applications unchecks, Alpha/Beta stay checked
+        await gammaOption.ClickAsync();
+        await Expect(gammaOption).ToHaveAttributeAsync("aria-selected", "false");
+        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "false");
+        await Expect(alphaOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(betaOption).ToHaveAttributeAsync("aria-selected", "true");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(allOption).ToHaveCountAsync(0);
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = alphaName }))
+            .ToBeVisibleAsync();
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = betaName }))
+            .ToBeVisibleAsync();
+        await Expect(Page.Locator("mat-card.app-card", new() { HasText = gammaName }))
+            .ToHaveCountAsync(0);
+
+        // Toggle All Applications ON -> checks all; toggle All Applications OFF -> unchecks all
+        await appSelect.ClickAsync();
+        await allOption.ClickAsync();
+        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(gammaOption).ToHaveAttributeAsync("aria-selected", "true");
+
+        await allOption.ClickAsync();
+        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "false");
+        await Expect(alphaOption).ToHaveAttributeAsync("aria-selected", "false");
+        await Expect(betaOption).ToHaveAttributeAsync("aria-selected", "false");
+        await Expect(gammaOption).ToHaveAttributeAsync("aria-selected", "false");
+
+        // Pick AlphaSvc + BetaSvc cleanly from unchecked state
+        await alphaOption.ClickAsync();
         await betaOption.ClickAsync();
         await Expect(alphaOption).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(betaOption).ToHaveAttributeAsync("aria-selected", "true");
 
         await Page.Keyboard.PressAsync("Escape");
+        await Expect(allOption).ToHaveCountAsync(0);
         await Expect(appSelect).ToContainTextAsync($"{alphaName}, {betaName}");
 
         // Dashboard shows AlphaSvc and BetaSvc cards while excluding GammaSvc and Lenser
@@ -777,10 +814,12 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
             )
             .ToHaveCountAsync(0);
 
-        // Clicking All Applications resets filter and auto-closes panel in one click
+        // Clicking All Applications checks every option and restores all apps after closing
         await appSelect.ClickAsync();
         await allOption.ClickAsync();
-        await Expect(allOption).Not.ToBeVisibleAsync();
+        await Expect(allOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(gammaOption).ToHaveAttributeAsync("aria-selected", "true");
+        await Page.Keyboard.PressAsync("Escape");
         await Expect(appSelect).ToContainTextAsync("All Applications");
         await Expect(
                 Page.GetByTestId("explorer-request-row")

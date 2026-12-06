@@ -124,6 +124,7 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         // 1. Verify /dashboard rollup Chart.js canvases + Web Vitals scoped to Inference Cluster
         await Page.ReloadAsync();
         await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
         await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
         await Page.Keyboard.PressAsync("Escape");
         var overviewCard = Page.GetByTestId("overview-timeseries-card");
@@ -280,6 +281,7 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         await Page.ReloadAsync();
         await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
         await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
         await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
         await Page.Keyboard.PressAsync("Escape");
 
@@ -589,6 +591,7 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
 
         await Page.ReloadAsync();
         await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
         await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
         await Page.Keyboard.PressAsync("Escape");
 

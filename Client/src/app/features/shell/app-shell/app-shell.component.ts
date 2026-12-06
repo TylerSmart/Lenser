@@ -86,6 +86,7 @@ export class AppShellComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isRemountingOutlet = signal<boolean>(false);
+  protected readonly isAppSelectionCleared = signal<boolean>(false);
   protected readonly dismissedAlarmIds = signal<ReadonlySet<string>>(new Set());
   private remountTimerId: ReturnType<typeof setTimeout> | null = null;
 
@@ -144,15 +145,34 @@ export class AppShellComponent {
   protected readonly themeIcon = computed(() => THEME_ICONS[this.themeService.mode()]);
   protected readonly themeLabel = computed(() => THEME_LABELS[this.themeService.mode()]);
 
+  protected readonly isAllAppsChecked = computed<boolean>(() => {
+    const allIds = this.contextService.applications().map((a) => a.id);
+    const selected = this.contextService.selectedApplicationIds();
+    if (selected.length > 0) {
+      return allIds.length > 0 && allIds.every((id) => selected.includes(id));
+    }
+    return !this.isAppSelectionCleared();
+  });
+
   protected readonly selectedAppSelectValues = computed<string[]>(() => {
-    const ids = this.contextService.selectedApplicationIds();
-    return ids.length === 0 ? [this.allAppsSentinel] : [...ids];
+    const allIds = this.contextService.applications().map((a) => a.id);
+    const selected = this.contextService.selectedApplicationIds();
+    if (this.isAllAppsChecked()) {
+      return [this.allAppsSentinel, ...allIds];
+    }
+    if (selected.length > 0) {
+      return [...selected];
+    }
+    return [];
   });
 
   protected readonly selectedAppsTriggerLabel = computed<string>(() => {
+    if (this.isAllAppsChecked()) {
+      return 'All Applications';
+    }
     const ids = this.contextService.selectedApplicationIds();
     if (ids.length === 0) {
-      return 'All Applications';
+      return 'Select applications…';
     }
     const appMap = new Map(this.contextService.applications().map((a) => [a.id, a.name]));
     const names = ids.map((id) => appMap.get(id) ?? 'Application');
@@ -167,21 +187,54 @@ export class AppShellComponent {
 
   onAppSelectionChange(event: MatSelectChange): void {
     const rawValues: string[] = Array.isArray(event.value) ? event.value : [];
-    const wasAll = this.contextService.selectedApplicationIds().length === 0;
+    const allIds = this.contextService.applications().map((a) => a.id);
+    const wasAllChecked = this.isAllAppsChecked();
     const hasSentinel = rawValues.includes(this.allAppsSentinel);
     const realIds = rawValues.filter((v) => v && v !== this.allAppsSentinel);
 
-    if ((!wasAll && hasSentinel) || realIds.length === 0) {
+    // 1. User clicked "All Applications" while all were checked -> uncheck ALL checkboxes
+    if (wasAllChecked && !hasSentinel) {
+      this.isAppSelectionCleared.set(true);
       this.contextService.setApplications([]);
-      event.source.value = [this.allAppsSentinel];
-      if (!wasAll && hasSentinel) {
-        event.source.close();
-      }
+      event.source.value = [];
       return;
     }
 
+    // 2. User clicked "All Applications" while partial or none were checked -> check ALL checkboxes
+    if (!wasAllChecked && hasSentinel) {
+      this.isAppSelectionCleared.set(false);
+      this.contextService.setApplications([]);
+      event.source.value = [this.allAppsSentinel, ...allIds];
+      return;
+    }
+
+    // 3. No individual apps remain checked -> stay unchecked while menu is open
+    if (realIds.length === 0) {
+      this.isAppSelectionCleared.set(true);
+      this.contextService.setApplications([]);
+      event.source.value = [];
+      return;
+    }
+
+    // 4. User manually checked every individual app -> promote to All Applications (check sentinel too)
+    if (!wasAllChecked && allIds.length > 0 && allIds.every((id) => realIds.includes(id))) {
+      this.isAppSelectionCleared.set(false);
+      this.contextService.setApplications([]);
+      event.source.value = [this.allAppsSentinel, ...allIds];
+      return;
+    }
+
+    // 5. Partial subset (including deselecting a single app when all were checked -> unchecks sentinel)
+    this.isAppSelectionCleared.set(false);
     this.contextService.setApplications(realIds);
     event.source.value = realIds;
+  }
+
+  onAppSelectOpenedChange(opened: boolean): void {
+    if (!opened && this.isAppSelectionCleared()) {
+      this.isAppSelectionCleared.set(false);
+      this.contextService.setApplications([]);
+    }
   }
 
   onTimeRangeSelectionChange(range: TimeRangePreset): void {

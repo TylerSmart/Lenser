@@ -288,10 +288,12 @@
       <mat-select
         id="shell-app-select"
         multiple
+        placeholder="Select applications…"
         aria-label="Filter by application"
         panelClass="shell-app-select-panel"
         [value]="selectedAppSelectValues()"
         (selectionChange)="onAppSelectionChange($event)"
+        (openedChange)="onAppSelectOpenedChange($event)"
       >
         <mat-select-trigger>{{ selectedAppsTriggerLabel() }}</mat-select-trigger>
         <mat-option
