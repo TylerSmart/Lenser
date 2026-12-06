@@ -15,6 +15,7 @@ public interface IHostService
     Task<HostNodeDetailDto?> GetHostDetailAsync(
         Guid id,
         int windowMinutes = 60,
+        int? bucketMinutes = null,
         CancellationToken cancellationToken = default
     );
 

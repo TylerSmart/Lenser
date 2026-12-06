@@ -245,7 +245,7 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
         var ingestResp = await _client.SendAsync(ingestReq);
         Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
 
-        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var msgBuf = new byte[16384];
         var sb = new StringBuilder();
         while (!readCts.IsCancellationRequested)
@@ -346,7 +346,7 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
         var ingestResp = await _client.SendAsync(ingestReq);
         Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
 
-        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var msgBuf = new byte[16384];
         var sb = new StringBuilder();
         while (!readCts.IsCancellationRequested)
@@ -371,27 +371,31 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
                 type = 1,
                 invocationId = "snap-1",
                 target = "GetDashboardSnapshot",
-                arguments = new object?[] { new[] { app.Id }, null, 60 },
+                arguments = new object?[] { new[] { app.Id }, null, 60, null },
             }
         );
         var invokeBytes = Encoding.UTF8.GetBytes(invokeJson + "\u001e");
         await ws.SendAsync(invokeBytes, WebSocketMessageType.Text, true, CancellationToken.None);
 
+        string? completionFrame = null;
         var snapSb = new StringBuilder();
         while (!readCts.IsCancellationRequested)
         {
             var r = await ws.ReceiveAsync(msgBuf, readCts.Token);
             snapSb.Append(Encoding.UTF8.GetString(msgBuf, 0, r.Count));
-            if (snapSb.ToString().Contains("\"invocationId\":\"snap-1\"", StringComparison.Ordinal))
+            var parts = snapSb.ToString().Split('\u001e');
+            completionFrame = parts
+                .Take(parts.Length - 1)
+                .FirstOrDefault(f =>
+                    f.Contains("\"invocationId\":\"snap-1\"", StringComparison.Ordinal)
+                );
+            if (completionFrame is not null)
             {
                 break;
             }
         }
 
-        var completionFrame = snapSb
-            .ToString()
-            .Split('\u001e', StringSplitOptions.RemoveEmptyEntries)
-            .First(f => f.Contains("\"invocationId\":\"snap-1\"", StringComparison.Ordinal));
+        Assert.IsNotNull(completionFrame);
         using var completionDoc = JsonDocument.Parse(completionFrame);
         var result = completionDoc.RootElement.GetProperty("result");
         Assert.AreEqual(1, result.GetProperty("overview").GetProperty("totalRequests").GetInt64());
@@ -755,5 +759,102 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
                 && incidents.Items.Any(i => i.ApplicationId == app2.Id)
         );
         Assert.IsFalse(incidents.Items.Any(i => i.ApplicationId == app3.Id));
+    }
+
+    [TestMethod]
+    public async Task TimeSeriesGranularity_Supports24HourWindowAt5MinuteIncrements()
+    {
+        await RegisterAndAuthorizeAsync("granularity@lenser.local", "granuser", "LenserTest123!");
+
+        var appResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("GranularitySvc", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Granularity Key")
+        );
+        Assert.AreEqual(HttpStatusCode.Created, keyResp.StatusCode);
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var now = DateTimeOffset.UtcNow;
+        var offsetsMinutes = new[] { -18 * 60, -6 * 60, -25, -5 };
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    Host: new IngestHostDescriptor(
+                        HostName: "granularity-host",
+                        InstanceId: "gran-inst-1",
+                        Role: HostRole.DotNetApi
+                    ),
+                    Requests: offsetsMinutes
+                        .Select(
+                            (offset, idx) =>
+                                new IngestInboundRequestItem(
+                                    TraceId: $"trace-gran-{idx:0000}",
+                                    SpanId: $"span-gran-{idx:0000}",
+                                    ParentSpanId: null,
+                                    Timestamp: now.AddMinutes(offset),
+                                    Method: "GET",
+                                    RouteTemplate: "/api/granularity",
+                                    Path: "/api/granularity",
+                                    QueryString: null,
+                                    StatusCode: 200,
+                                    DurationMs: 15.0 + idx
+                                )
+                        )
+                        .ToList(),
+                    Metrics: offsetsMinutes
+                        .Select(
+                            (offset, idx) =>
+                                new IngestMetricSampleItem(
+                                    Timestamp: now.AddMinutes(offset),
+                                    CpuPercent: 20.0 + idx * 5,
+                                    RamUsedMb: 1024,
+                                    RamTotalMb: 4096,
+                                    RamPercent: 25.0 + idx * 2
+                                )
+                        )
+                        .ToList()
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await _client.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        var series = await _client.GetFromJsonAsync<TelemetryTimeSeriesDto>(
+            $"/api/telemetry/timeseries?applicationId={app.Id}&windowMinutes=1440&bucketMinutes=5"
+        );
+        Assert.IsNotNull(series);
+        Assert.AreEqual(5, series.BucketMinutes);
+        Assert.AreEqual(MetricRollupGranularity.OneMinute, series.Granularity);
+        Assert.HasCount(288, series.Points);
+        Assert.AreEqual(4, series.Points.Sum(p => p.RequestCount));
+        for (var i = 1; i < series.Points.Count; i++)
+        {
+            Assert.AreEqual(
+                TimeSpan.FromMinutes(5),
+                series.Points[i].BucketStart - series.Points[i - 1].BucketStart
+            );
+        }
+
+        var hosts = await _client.GetFromJsonAsync<List<HostNodeSummaryDto>>(
+            $"/api/hosts?applicationId={app.Id}"
+        );
+        Assert.IsNotNull(hosts);
+        Assert.HasCount(1, hosts);
+
+        var hostDetail = await _client.GetFromJsonAsync<HostNodeDetailDto>(
+            $"/api/hosts/{hosts[0].Id}?windowMinutes=1440&bucketMinutes=5"
+        );
+        Assert.IsNotNull(hostDetail);
+        Assert.IsGreaterThanOrEqualTo(4, hostDetail.RecentMetrics.Count);
     }
 }

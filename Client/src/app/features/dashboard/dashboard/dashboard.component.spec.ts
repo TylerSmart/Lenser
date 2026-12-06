@@ -98,8 +98,12 @@ describe('DashboardComponent', () => {
             selectedApplicationId: signal<string | null>(null),
             selectedEnvironment: signal<number | null>(null),
             selectedTimeRange: signal('24h'),
+            selectedGranularity: signal('auto'),
             loadApplications: vi.fn(),
             getWindowMinutes: () => 1440,
+            getBucketMinutes: () => null,
+            getEffectiveBucketMinutes: () => 60,
+            formatBucketMinutes: (m: number) => (m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`),
             getTimeWindow: () => ({
               from: '2026-12-04T00:00:00Z',
               to: '2026-12-05T00:00:00Z',
@@ -288,7 +292,7 @@ describe('DashboardComponent', () => {
     await Promise.resolve();
     fixture.detectChanges();
 
-    expect(mockLiveTailService.requestDashboardSnapshot).toHaveBeenCalledWith([], null, 1440);
+    expect(mockLiveTailService.requestDashboardSnapshot).toHaveBeenCalledWith([], null, 1440, null);
     expect(fixture.nativeElement.textContent).toContain('99');
     expect(fixture.nativeElement.querySelector('[data-testid="vital-lcp"]')?.textContent).toContain(
       '880 ms',
@@ -342,5 +346,53 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
 
     expect(mockTelemetryService.getOverview.mock.calls.length).toBeGreaterThan(initialCalls);
+  });
+
+  it('reloads time-series with explicit bucketMinutes and displays active bucket badge when granularity changes', () => {
+    const context = TestBed.inject(ObservabilityContextService) as unknown as {
+      selectedGranularity: WritableSignal<string>;
+      getBucketMinutes: () => number | null;
+      getEffectiveBucketMinutes: () => number;
+    };
+    context.getBucketMinutes = () => 5;
+    context.getEffectiveBucketMinutes = () => 5;
+    mockTelemetryService.getTimeSeries.mockReturnValue(
+      of({
+        granularity: 0,
+        windowMinutes: 1440,
+        bucketMinutes: 5,
+        points: [
+          {
+            bucketStart: '2026-12-05T11:00:00Z',
+            requestCount: 12,
+            http4xxCount: 0,
+            http5xxCount: 0,
+            avgDurationMs: 14,
+            p50DurationMs: 12,
+            p95DurationMs: 25,
+            p99DurationMs: 30,
+            avgCpuPercent: 22,
+            avgRamPercent: 40,
+            avgGcHeapMb: 55,
+            avgLcpMs: 900,
+            avgInpMs: 20,
+            avgClsScore: 0.01,
+          },
+        ],
+      }),
+    );
+
+    context.selectedGranularity.set('5m');
+    fixture.detectChanges();
+
+    expect(mockTelemetryService.getTimeSeries).toHaveBeenCalledWith({
+      applicationIds: [],
+      windowMinutes: 1440,
+      bucketMinutes: 5,
+    });
+    const badge = fixture.nativeElement.querySelector(
+      '[data-testid="timeseries-granularity-badge"]',
+    );
+    expect(badge?.textContent).toContain('5m buckets');
   });
 });

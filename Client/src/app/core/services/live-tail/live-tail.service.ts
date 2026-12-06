@@ -159,6 +159,7 @@ export class LiveTailService {
     applicationIds: readonly string[] | null,
     environment: number | null,
     windowMinutes: number,
+    bucketMinutes: number | null = null,
   ): Promise<DashboardLiveSnapshotDto | null> {
     if (!this.hubConnection || this.hubConnection.state !== HubConnectionState.Connected) {
       return null;
@@ -171,6 +172,7 @@ export class LiveTailService {
         idsArg,
         environment,
         windowMinutes,
+        bucketMinutes,
       );
     } catch {
       return null;

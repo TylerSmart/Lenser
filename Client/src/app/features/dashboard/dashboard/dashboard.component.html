@@ -183,11 +183,14 @@
         <div>
           <h2>Time-Series Rollups &amp; Core Web Vitals</h2>
           <p class="subtitle">
-            Pre-aggregated 1m/1h throughput, P50/P95 latency, host saturation, and browser Core Web
-            Vitals.
+            Pre-aggregated {{ activeBucketLabel() }} throughput, P50/P95 latency, host saturation,
+            and browser Core Web Vitals.
           </p>
         </div>
         <div class="vitals-badges">
+          <span class="pill env-pill" data-testid="timeseries-granularity-badge">
+            {{ activeBucketLabel() }} buckets
+          </span>
           <span class="pill env-pill" data-testid="vital-lcp">
             LCP:
             {{

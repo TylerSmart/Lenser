@@ -42,15 +42,23 @@ describe('AppShellComponent', () => {
 
   const mockApplications = signal<{ id: string; name: string }[]>([]);
   const mockSelectedIds = signal<readonly string[]>([]);
+  const mockSelectedGranularity = signal('auto');
+  const mockAvailableGranularities = signal([
+    { value: 'auto', label: 'Auto (1h)' },
+    { value: '5m', label: 'Every 5m' },
+  ]);
   const mockContextService = {
     applications: mockApplications,
     selectedApplicationIds: mockSelectedIds,
     selectedApplicationId: signal<string | null>(null),
     selectedTimeRange: signal('24h'),
+    selectedGranularity: mockSelectedGranularity,
+    availableGranularities: mockAvailableGranularities,
     loadApplications: vi.fn(),
     setApplication: vi.fn(),
     setApplications: vi.fn((ids: readonly string[]) => mockSelectedIds.set(ids)),
     setTimeRange: vi.fn(),
+    setGranularity: vi.fn((g: string) => mockSelectedGranularity.set(g)),
   };
 
   const mockLiveTailService = {
@@ -82,6 +90,7 @@ describe('AppShellComponent', () => {
     mockContextService.setApplications.mockClear();
     mockApplications.set([]);
     mockSelectedIds.set([]);
+    mockSelectedGranularity.set('auto');
     mockDialog = {
       open: vi.fn(),
       openDialogs: [],
@@ -261,5 +270,21 @@ describe('AppShellComponent', () => {
     component.onAppSelectionChange(new MatSelectChange(fakeSource, []));
     expect(mockSelectedIds()).toEqual([]);
     expect(fakeSource.value).toEqual(['__ALL__']);
+  });
+
+  it('renders and updates global granularity selector', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const granularitySelect = fixture.nativeElement.querySelector('#shell-granularity-select');
+    expect(granularitySelect).toBeTruthy();
+    expect(granularitySelect.textContent).toContain('Auto (1h)');
+
+    component.onGranularitySelectionChange('5m');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(mockContextService.setGranularity).toHaveBeenCalledWith('5m');
+    expect(granularitySelect.textContent).toContain('Every 5m');
   });
 });

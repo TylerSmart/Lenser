@@ -43,6 +43,7 @@ public interface ITelemetryQueryService
         Guid? applicationId = null,
         int windowMinutes = 60,
         IReadOnlyList<Guid>? applicationIds = null,
+        int? bucketMinutes = null,
         CancellationToken cancellationToken = default
     );
 

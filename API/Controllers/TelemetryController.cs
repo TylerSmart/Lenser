@@ -113,6 +113,7 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
         [FromQuery] Guid? applicationId,
         [FromQuery] Guid[]? applicationIds,
         [FromQuery] int windowMinutes = 60,
+        [FromQuery] int? bucketMinutes = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -120,6 +121,7 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
             applicationId,
             windowMinutes,
             applicationIds,
+            bucketMinutes,
             cancellationToken
         );
         return Ok(series);

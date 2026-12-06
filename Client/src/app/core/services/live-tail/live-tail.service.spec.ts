@@ -148,4 +148,15 @@ describe('LiveTailService', () => {
 
     expect(received).toEqual(['app-42']);
   });
+
+  it('passes bucketMinutes as fourth argument when invoking GetDashboardSnapshot', async () => {
+    const invokeSpy = vi.fn().mockResolvedValue(null);
+    (service as unknown as { hubConnection: unknown }).hubConnection = {
+      state: 'Connected',
+      invoke: invokeSpy,
+    };
+
+    await service.requestDashboardSnapshot(['app-1'], 0, 1440, 5);
+    expect(invokeSpy).toHaveBeenCalledWith('GetDashboardSnapshot', ['app-1'], 0, 1440, 5);
+  });
 });

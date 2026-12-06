@@ -2,6 +2,7 @@ using System.Text.Json;
 using App.Core.Applications;
 using App.Core.Hosts;
 using App.Core.Observability;
+using App.Core.Telemetry;
 using Microsoft.EntityFrameworkCore;
 
 namespace App.Data.Services;
@@ -114,6 +115,7 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
     public async Task<HostNodeDetailDto?> GetHostDetailAsync(
         Guid id,
         int windowMinutes = 60,
+        int? bucketMinutes = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -146,17 +148,32 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
 
         var clampedWindow = Math.Clamp(windowMinutes, 5, 60 * 24 * 90);
         var since = DateTimeOffset.UtcNow.AddMinutes(-clampedWindow);
+        var isBucketed = bucketMinutes is > 0 || clampedWindow > 60;
 
-        var samples = await dbContext
-            .MetricSamples.AsNoTracking()
-            .Where(m => m.HostNodeId == id && m.Timestamp >= since)
-            .OrderByDescending(m => m.Timestamp)
-            .Take(240)
-            .ToListAsync(cancellationToken);
+        List<Entities.MetricSample> samples;
+        if (isBucketed)
+        {
+            samples = await dbContext
+                .MetricSamples.AsNoTracking()
+                .Where(m => m.HostNodeId == id && m.Timestamp >= since)
+                .OrderBy(m => m.Timestamp)
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            samples = await dbContext
+                .MetricSamples.AsNoTracking()
+                .Where(m => m.HostNodeId == id && m.Timestamp >= since)
+                .OrderByDescending(m => m.Timestamp)
+                .Take(240)
+                .ToListAsync(cancellationToken);
+        }
 
         // If no samples within short window, fetch the latest sample for card state
+        var usedFallbackSamples = false;
         if (samples.Count == 0)
         {
+            usedFallbackSamples = true;
             samples = await dbContext
                 .MetricSamples.AsNoTracking()
                 .Where(m => m.HostNodeId == id)
@@ -165,7 +182,7 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 .ToListAsync(cancellationToken);
         }
 
-        var latest = samples.FirstOrDefault();
+        var latest = samples.OrderByDescending(s => s.Timestamp).FirstOrDefault();
         var latestGpus = ParseGpus(latest?.GpuMetricsJson ?? node.GpuSummaryJson);
         var isOnline =
             node.LastHeartbeatAt.HasValue
@@ -194,23 +211,82 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
             latestGpus.Count > 0 ? latestGpus.Max(g => g.VramPercent) : null
         );
 
-        var points = samples
-            .OrderBy(s => s.Timestamp)
-            .Select(s => new HostMetricPointDto(
-                s.Timestamp,
-                s.CpuPercent,
-                s.ProcessCpuPercent,
-                s.RamUsedMb,
-                s.RamTotalMb,
-                s.RamPercent,
-                s.ContainerMemoryLimitMb,
-                s.ContainerCpuLimitCores,
-                s.GcHeapMb,
-                s.ThreadPoolQueueLength,
-                s.DiskUsedPercent,
-                ParseGpus(s.GpuMetricsJson)
-            ))
-            .ToList();
+        List<HostMetricPointDto> points;
+        if (isBucketed && !usedFallbackSamples)
+        {
+            var effectiveBucketMinutes = TimeSeriesBucketHelper.ResolveBucketMinutes(
+                clampedWindow,
+                bucketMinutes
+            );
+            points = samples
+                .GroupBy(s =>
+                    TimeSeriesBucketHelper.FloorToBucketMinutes(s.Timestamp, effectiveBucketMinutes)
+                )
+                .OrderBy(g => g.Key)
+                .Select(g =>
+                {
+                    var list = g.OrderBy(s => s.Timestamp).ToList();
+                    var procCpus = list.Where(s => s.ProcessCpuPercent.HasValue)
+                        .Select(s => s.ProcessCpuPercent!.Value)
+                        .ToList();
+                    var gcHeaps = list.Where(s => s.GcHeapMb.HasValue)
+                        .Select(s => s.GcHeapMb!.Value)
+                        .ToList();
+                    var queueLengths = list.Where(s => s.ThreadPoolQueueLength.HasValue)
+                        .Select(s => s.ThreadPoolQueueLength!.Value)
+                        .ToList();
+                    var disks = list.Where(s => s.DiskUsedPercent.HasValue)
+                        .Select(s => s.DiskUsedPercent!.Value)
+                        .ToList();
+                    var containerMem = list.Where(s => s.ContainerMemoryLimitMb.HasValue)
+                        .Select(s => s.ContainerMemoryLimitMb)
+                        .LastOrDefault();
+                    var containerCpu = list.Where(s => s.ContainerCpuLimitCores.HasValue)
+                        .Select(s => s.ContainerCpuLimitCores)
+                        .LastOrDefault();
+                    var latestGpuJson = list.OrderByDescending(s => s.Timestamp)
+                        .Select(s => s.GpuMetricsJson)
+                        .FirstOrDefault(j => !string.IsNullOrWhiteSpace(j));
+
+                    return new HostMetricPointDto(
+                        Timestamp: g.Key,
+                        CpuPercent: Math.Round(list.Average(s => s.CpuPercent), 2),
+                        ProcessCpuPercent: procCpus.Count > 0
+                            ? Math.Round(procCpus.Average(), 2)
+                            : null,
+                        RamUsedMb: Math.Round(list.Average(s => s.RamUsedMb), 2),
+                        RamTotalMb: Math.Round(list.Max(s => s.RamTotalMb), 2),
+                        RamPercent: Math.Round(list.Average(s => s.RamPercent), 2),
+                        ContainerMemoryLimitMb: containerMem,
+                        ContainerCpuLimitCores: containerCpu,
+                        GcHeapMb: gcHeaps.Count > 0 ? Math.Round(gcHeaps.Average(), 2) : null,
+                        ThreadPoolQueueLength: queueLengths.Count > 0 ? queueLengths.Max() : null,
+                        DiskUsedPercent: disks.Count > 0 ? Math.Round(disks.Average(), 2) : null,
+                        Gpus: ParseGpus(latestGpuJson)
+                    );
+                })
+                .ToList();
+        }
+        else
+        {
+            points = samples
+                .OrderBy(s => s.Timestamp)
+                .Select(s => new HostMetricPointDto(
+                    s.Timestamp,
+                    s.CpuPercent,
+                    s.ProcessCpuPercent,
+                    s.RamUsedMb,
+                    s.RamTotalMb,
+                    s.RamPercent,
+                    s.ContainerMemoryLimitMb,
+                    s.ContainerCpuLimitCores,
+                    s.GcHeapMb,
+                    s.ThreadPoolQueueLength,
+                    s.DiskUsedPercent,
+                    ParseGpus(s.GpuMetricsJson)
+                ))
+                .ToList();
+        }
 
         return new HostNodeDetailDto(
             summary,

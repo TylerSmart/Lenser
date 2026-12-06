@@ -324,6 +324,29 @@
         }
       </mat-select>
     </mat-form-field>
+
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="context-field context-granularity-field"
+    >
+      <mat-icon matPrefix aria-hidden="true">bar_chart</mat-icon>
+      <mat-select
+        id="shell-granularity-select"
+        aria-label="Filter by data granularity"
+        [value]="contextService.selectedGranularity()"
+        (selectionChange)="onGranularitySelectionChange($event.value)"
+      >
+        @for (opt of contextService.availableGranularities(); track opt.value) {
+          <mat-option
+            [value]="opt.value"
+            [attr.data-testid]="'shell-granularity-option-' + opt.value"
+          >
+            {{ opt.label }}
+          </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
   </div>
 
   <!-- Server Reconnection Banner -->

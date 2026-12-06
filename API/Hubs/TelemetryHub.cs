@@ -13,7 +13,8 @@ public sealed class TelemetryHub(ITelemetryQueryService telemetryQueryService) :
     public async Task<DashboardLiveSnapshotDto> GetDashboardSnapshot(
         Guid[]? applicationIds = null,
         ApplicationEnvironment? environment = null,
-        int windowMinutes = 1440
+        int windowMinutes = 1440,
+        int? bucketMinutes = null
     )
     {
         using var _1 = CoreSuppression.Begin();
@@ -36,6 +37,7 @@ public sealed class TelemetryHub(ITelemetryQueryService telemetryQueryService) :
             applicationId: null,
             windowMinutes: clampedWindow,
             applicationIds: applicationIds,
+            bucketMinutes: bucketMinutes,
             cancellationToken: Context.ConnectionAborted
         );
 

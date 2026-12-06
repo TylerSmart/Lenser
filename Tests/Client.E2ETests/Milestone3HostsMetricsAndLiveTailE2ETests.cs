@@ -514,6 +514,111 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         }
     }
 
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task DashboardGranularitySelector_Supports24hAt5MinuteIncrementsAndResponsive360pxLayout()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        await RegisterAndLoginAsync();
+        var token = await GetAccessTokenAsync();
+
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest($"GranE2E {suffix}", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Gran Key")
+        );
+        Assert.AreEqual(HttpStatusCode.Created, keyResp.StatusCode);
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var now = DateTimeOffset.UtcNow;
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            now.AddHours(-12),
+                            "GET",
+                            "/api/past",
+                            "/api/past",
+                            null,
+                            200,
+                            30.0
+                        ),
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            now.AddMinutes(-5),
+                            "GET",
+                            "/api/now",
+                            "/api/now",
+                            null,
+                            200,
+                            18.0
+                        ),
+                    ],
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(now.AddHours(-12), 20.0, 5.0, 1024, 4096, 25.0),
+                        new IngestMetricSampleItem(now.AddMinutes(-5), 35.0, 8.0, 1400, 4096, 34.0),
+                    ]
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await httpClient.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        await Page.ReloadAsync();
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        var rangeSelect = Page.Locator("#shell-range-select");
+        await Expect(rangeSelect).ToContainTextAsync("Last 24h");
+
+        var granularitySelect = Page.Locator("#shell-granularity-select");
+        await Expect(granularitySelect).ToContainTextAsync("Auto (1h)");
+        await Expect(Page.GetByTestId("timeseries-granularity-badge"))
+            .ToContainTextAsync("1h buckets");
+
+        await granularitySelect.ClickAsync();
+        await Page.GetByTestId("shell-granularity-option-5m").ClickAsync();
+
+        await Expect(granularitySelect).ToContainTextAsync("Every 5m");
+        await Expect(Page.GetByTestId("timeseries-granularity-badge"))
+            .ToContainTextAsync("5m buckets");
+        await Expect(
+                Page.GetByTestId("overview-timeseries-card").GetByTestId("telemetry-chart-canvas")
+            )
+            .ToHaveCountAsync(4);
+
+        await Page.SetViewportSizeAsync(360, 640);
+        await Expect(granularitySelect).ToBeVisibleAsync();
+        var overflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(overflow, "/dashboard with granularity selector overflowed at 360px width.");
+    }
+
     private async Task<string> GetAccessTokenAsync()
     {
         var token = await Page.EvaluateAsync<string?>(

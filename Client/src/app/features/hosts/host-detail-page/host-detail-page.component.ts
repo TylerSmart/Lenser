@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -49,16 +49,33 @@ export class HostDetailPageComponent {
 
   protected readonly detail = signal<HostNodeDetailDto | null>(null);
   protected readonly isLoading = signal(true);
+  private readonly hostId = signal<string | null>(null);
 
-  protected readonly chartLabels = computed(() =>
-    (this.detail()?.recentMetrics ?? []).map((p) =>
-      new Date(p.timestamp).toLocaleTimeString(undefined, {
+  protected readonly chartLabels = computed(() => {
+    const windowMinutes = this.contextService.getWindowMinutes?.() ?? 60;
+    const bucketMinutes = this.contextService.getBucketMinutes?.() ?? null;
+    const isBucketed = (bucketMinutes !== null && bucketMinutes > 0) || windowMinutes > 60;
+    const showDate = windowMinutes > 1440;
+    return (this.detail()?.recentMetrics ?? []).map((p) => {
+      const dt = new Date(p.timestamp);
+      if (showDate) {
+        return dt.toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      }
+      if (isBucketed) {
+        return dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      }
+      return dt.toLocaleTimeString(undefined, {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
-      }),
-    ),
-  );
+      });
+    });
+  });
 
   protected readonly cpuRamDatasets = computed<readonly TelemetryChartDataset[]>(() => {
     const pts = this.detail()?.recentMetrics ?? [];
@@ -117,17 +134,40 @@ export class HostDetailPageComponent {
     void this.liveTailService.connect();
 
     this.liveTailService.hostMetric$.pipe(takeUntilDestroyed()).subscribe((update) => {
+      const windowMinutes = this.contextService.getWindowMinutes?.() ?? 60;
+      const bucketMinutes = this.contextService.getBucketMinutes?.() ?? null;
+      const isBucketed = (bucketMinutes !== null && bucketMinutes > 0) || windowMinutes > 60;
+      const effectiveBucketMinutes = isBucketed
+        ? (bucketMinutes ?? this.contextService.getEffectiveBucketMinutes?.() ?? 60)
+        : 0;
+      const stepMs = effectiveBucketMinutes > 0 ? effectiveBucketMinutes * 60_000 : 0;
+
       this.detail.update((curr) => {
         if (!curr || curr.summary.id !== update.summary.id) {
           return curr;
         }
         const existingMetrics = curr.recentMetrics;
-        const alreadyRecorded =
-          existingMetrics.length > 0 &&
-          existingMetrics[existingMetrics.length - 1].timestamp === update.point.timestamp;
-        const updatedMetrics = alreadyRecorded
-          ? [...existingMetrics.slice(0, -1), update.point]
-          : [...existingMetrics, update.point].slice(-240);
+        let updatedMetrics: typeof existingMetrics;
+        if (stepMs > 0) {
+          const tsMs = Date.parse(update.point.timestamp);
+          const bucketStartMs = tsMs - (tsMs % stepMs);
+          const bucketPoint = { ...update.point, timestamp: new Date(bucketStartMs).toISOString() };
+          const lastMs =
+            existingMetrics.length > 0
+              ? Date.parse(existingMetrics[existingMetrics.length - 1].timestamp)
+              : NaN;
+          const sameBucket = !Number.isNaN(lastMs) && lastMs - (lastMs % stepMs) === bucketStartMs;
+          updatedMetrics = sameBucket
+            ? [...existingMetrics.slice(0, -1), bucketPoint]
+            : [...existingMetrics, bucketPoint];
+        } else {
+          const alreadyRecorded =
+            existingMetrics.length > 0 &&
+            existingMetrics[existingMetrics.length - 1].timestamp === update.point.timestamp;
+          updatedMetrics = alreadyRecorded
+            ? [...existingMetrics.slice(0, -1), update.point]
+            : [...existingMetrics, update.point].slice(-240);
+        }
 
         return {
           summary: update.summary,
@@ -146,17 +186,29 @@ export class HostDetailPageComponent {
     });
 
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const id = params.get('id');
+      this.hostId.set(params.get('id'));
+    });
+
+    effect(() => {
+      const id = this.hostId();
+      const range = this.contextService.selectedTimeRange();
+      const granularity = this.contextService.selectedGranularity?.() ?? 'auto';
+      void range;
+      void granularity;
       if (id) {
-        this.loadHost(id);
+        untracked(() => {
+          this.loadHost(id);
+        });
       }
     });
   }
 
-  loadHost(id = this.route.snapshot.paramMap.get('id') ?? ''): void {
+  loadHost(id = this.hostId() ?? this.route.snapshot.paramMap.get('id') ?? ''): void {
     if (!id) return;
     this.isLoading.set(true);
-    this.hostService.getHostDetail(id, this.contextService.getWindowMinutes()).subscribe({
+    const windowMinutes = this.contextService.getWindowMinutes();
+    const bucketMinutes = this.contextService.getBucketMinutes?.() ?? null;
+    this.hostService.getHostDetail(id, windowMinutes, bucketMinutes).subscribe({
       next: (data) => {
         this.detail.set(data);
         this.isLoading.set(false);

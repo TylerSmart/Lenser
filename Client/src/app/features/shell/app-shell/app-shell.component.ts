@@ -18,7 +18,7 @@ import {
 } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
-import { TimeRangePreset } from '../../../core/models/observability.models';
+import { TimeGranularityPreset, TimeRangePreset } from '../../../core/models/observability.models';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
@@ -186,6 +186,10 @@ export class AppShellComponent {
 
   onTimeRangeSelectionChange(range: TimeRangePreset): void {
     this.contextService.setTimeRange(range);
+  }
+
+  onGranularitySelectionChange(granularity: TimeGranularityPreset): void {
+    this.contextService.setGranularity(granularity);
   }
 
   openGlobalSearch(): void {

@@ -36,8 +36,15 @@ export class HostService {
     return this.http.get<readonly HostNodeSummaryDto[]>(apiUrl('/hosts'), { params });
   }
 
-  getHostDetail(id: string, windowMinutes = 60): Observable<HostNodeDetailDto> {
-    const params = new HttpParams().set('windowMinutes', String(windowMinutes));
+  getHostDetail(
+    id: string,
+    windowMinutes = 60,
+    bucketMinutes: number | null = null,
+  ): Observable<HostNodeDetailDto> {
+    let params = new HttpParams().set('windowMinutes', String(windowMinutes));
+    if (bucketMinutes !== null && bucketMinutes > 0) {
+      params = params.set('bucketMinutes', String(bucketMinutes));
+    }
     return this.http.get<HostNodeDetailDto>(apiUrl(`/hosts/${id}`), { params });
   }
 

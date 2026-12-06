@@ -6,6 +6,7 @@ using App.Core.Ingestion;
 using App.Core.Issues;
 using App.Core.LiveTail;
 using App.Core.Observability;
+using App.Core.Rollups;
 using App.Core.SourceMaps;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,8 @@ public sealed class IngestionService(
     IMemoryCache memoryCache,
     ISourceMapService sourceMapService,
     ITelemetryStreamBroadcaster? streamBroadcaster = null,
-    IAlarmService? alarmService = null
+    IAlarmService? alarmService = null,
+    IMetricRollupService? rollupService = null
 ) : IIngestionService
 {
     private readonly ITelemetryStreamBroadcaster _broadcaster =
@@ -762,6 +764,63 @@ public sealed class IngestionService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (rollupService is not null)
+        {
+            var historicalThreshold = now.AddMinutes(-50);
+            DateTimeOffset? minHistoricalTs = null;
+            DateTimeOffset? maxHistoricalTs = null;
+
+            void TrackHistoricalTimestamp(DateTimeOffset? itemTs)
+            {
+                var ts = itemTs ?? now;
+                if (ts >= historicalThreshold)
+                {
+                    return;
+                }
+
+                if (minHistoricalTs is null || ts < minHistoricalTs.Value)
+                {
+                    minHistoricalTs = ts;
+                }
+                if (maxHistoricalTs is null || ts > maxHistoricalTs.Value)
+                {
+                    maxHistoricalTs = ts;
+                }
+            }
+
+            if (request.Requests is { Count: > 0 })
+            {
+                foreach (var item in request.Requests)
+                {
+                    TrackHistoricalTimestamp(item.Timestamp);
+                }
+            }
+
+            if (request.Metrics is { Count: > 0 })
+            {
+                foreach (var item in request.Metrics)
+                {
+                    TrackHistoricalTimestamp(item.Timestamp);
+                }
+            }
+
+            if (minHistoricalTs.HasValue && maxHistoricalTs.HasValue)
+            {
+                try
+                {
+                    await rollupService.RefreshRollupsAsync(
+                        minHistoricalTs.Value.AddMinutes(-1),
+                        maxHistoricalTs.Value.AddMinutes(1),
+                        cancellationToken
+                    );
+                }
+                catch
+                {
+                    // Historical rollup catch-up must never block telemetry ingestion
+                }
+            }
+        }
 
         if (liveEvents.Count > 0)
         {

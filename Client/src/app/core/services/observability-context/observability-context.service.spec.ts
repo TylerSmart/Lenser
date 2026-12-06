@@ -68,4 +68,45 @@ describe('ObservabilityContextService', () => {
     expect(service.selectedApplicationIds()).toEqual(['app-1']);
     expect(service.selectedApplicationId()).toBe('app-1');
   });
+
+  it('manages data granularity presets and clamps unsupported increments when time range widens or narrows', () => {
+    const mockAppService = {
+      getApplications: vi.fn().mockReturnValue(of([])),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        ObservabilityContextService,
+        { provide: ApplicationService, useValue: mockAppService },
+      ],
+    });
+
+    const service = TestBed.inject(ObservabilityContextService);
+    expect(service.selectedTimeRange()).toBe('24h');
+    expect(service.selectedGranularity()).toBe('auto');
+    expect(service.getBucketMinutes()).toBeNull();
+    expect(service.getEffectiveBucketMinutes()).toBe(60);
+    expect(service.availableGranularities().map((g) => g.value)).toEqual([
+      'auto',
+      '1m',
+      '5m',
+      '15m',
+      '1h',
+      '6h',
+    ]);
+
+    service.setGranularity('5m');
+    expect(service.selectedGranularity()).toBe('5m');
+    expect(service.getBucketMinutes()).toBe(5);
+    expect(service.getEffectiveBucketMinutes()).toBe(5);
+
+    // Switching to 7d keeps 5m allowed (10080 / 5 = 2016 <= 2160)
+    service.setTimeRange('7d');
+    expect(service.selectedGranularity()).toBe('5m');
+
+    // Switching to 30d clamps 5m (43200 / 5 > 2160) back to 'auto'
+    service.setTimeRange('30d');
+    expect(service.selectedGranularity()).toBe('auto');
+    expect(service.getEffectiveBucketMinutes()).toBe(360);
+  });
 });

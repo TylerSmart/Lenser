@@ -194,7 +194,8 @@ public sealed record TimeSeriesPointDto(
 public sealed record TelemetryTimeSeriesDto(
     MetricRollupGranularity Granularity,
     int WindowMinutes,
-    IReadOnlyList<TimeSeriesPointDto> Points
+    IReadOnlyList<TimeSeriesPointDto> Points,
+    int BucketMinutes = 1
 );
 
 public sealed record DashboardLiveSnapshotDto(

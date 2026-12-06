@@ -109,6 +109,10 @@ describe('HostDetailPageComponent', () => {
           provide: ObservabilityContextService,
           useValue: {
             getWindowMinutes: () => 60,
+            getBucketMinutes: () => null,
+            getEffectiveBucketMinutes: () => 1,
+            selectedTimeRange: signal('1h'),
+            selectedGranularity: signal('auto'),
             selectedApplicationIds: signal<readonly string[]>([]),
             selectedApplicationId: signal(null),
           },

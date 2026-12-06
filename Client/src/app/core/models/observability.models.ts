@@ -6,6 +6,7 @@ export type TelemetrySourceRole = 'DotNetApi' | 'AngularClient' | 'HostAgent' | 
 export type TelemetryLogLevel =
   'Trace' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Critical' | 0 | 1 | 2 | 3 | 4 | 5;
 export type TimeRangePreset = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | '90d';
+export type TimeGranularityPreset = 'auto' | '1m' | '5m' | '15m' | '1h' | '6h' | '1d';
 
 export interface ApplicationHealthSignalDto {
   readonly code: string;
@@ -527,6 +528,7 @@ export interface TelemetryTimeSeriesDto {
   readonly granularity: number | string;
   readonly windowMinutes: number;
   readonly points: readonly TimeSeriesPointDto[];
+  readonly bucketMinutes?: number;
 }
 
 export interface LiveDashboardRefreshSignalDto {

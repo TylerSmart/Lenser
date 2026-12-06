@@ -232,6 +232,10 @@ public sealed class LenserMcpTools(
         [Description("Optional application ID filter")] Guid? applicationId = null,
         [Description("Metric history window in minutes when hostId is provided (default 60)")]
             int windowMinutes = 60,
+        [Description(
+            "Optional metric bucket granularity in minutes (1, 5, 15, 60, 360, 1440) when hostId is provided"
+        )]
+            int? bucketMinutes = null,
         ClaimsPrincipal? user = null,
         CancellationToken cancellationToken = default
     )
@@ -246,6 +250,7 @@ public sealed class LenserMcpTools(
                         await hostService.GetHostDetailAsync(
                             hostId.Value,
                             windowMinutes,
+                            bucketMinutes,
                             cancellationToken
                         ) ?? throw new NotFoundException($"Host '{hostId}' was not found.")
                     );

@@ -114,12 +114,26 @@ export class DashboardComponent {
   protected readonly timeSeries = signal<TelemetryTimeSeriesDto | null>(null);
   protected readonly isLoading = signal(true);
 
+  protected readonly activeBucketLabel = computed<string>(() => {
+    const minutes =
+      this.timeSeries()?.bucketMinutes ?? this.contextService.getEffectiveBucketMinutes?.() ?? 60;
+    if (this.contextService.formatBucketMinutes) {
+      return this.contextService.formatBucketMinutes(minutes);
+    }
+    return minutes >= 60 ? `${Math.round(minutes / 60)}h` : `${minutes}m`;
+  });
+
   protected readonly chartLabels = computed(() => {
     const series = this.timeSeries();
     const pts = series?.points ?? [];
+    const bucketMinutes = series?.bucketMinutes ?? 1;
+    const showDateOnly = bucketMinutes >= 1440;
     const showDate = (series?.windowMinutes ?? 60) > 1440;
     return pts.map((p) => {
       const dt = new Date(p.bucketStart);
+      if (showDateOnly) {
+        return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      }
       if (showDate) {
         return dt.toLocaleString(undefined, {
           month: 'short',
@@ -243,8 +257,10 @@ export class DashboardComponent {
     effect(() => {
       const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
+      const granularity = this.contextService.selectedGranularity?.() ?? 'auto';
       const env = this.contextService.selectedEnvironment?.() ?? null;
       void range;
+      void granularity;
       void env;
       untracked(() => {
         this.loadOverview(appIds);
@@ -380,11 +396,13 @@ export class DashboardComponent {
     const appIds = this.contextService.selectedApplicationIds();
     const env = this.contextService.selectedEnvironment?.() ?? null;
     const windowMinutes = this.contextService.getWindowMinutes();
+    const bucketMinutes = this.contextService.getBucketMinutes?.() ?? null;
 
     const snapshot = await this.liveTailService.requestDashboardSnapshot(
       appIds,
       env,
       windowMinutes,
+      bucketMinutes,
     );
     if (seq !== this.refreshSeq || !this.isAutoRefreshEnabled()) {
       return;
@@ -408,6 +426,7 @@ export class DashboardComponent {
   ): void {
     const seq = ++this.refreshSeq;
     const windowMinutes = this.contextService.getWindowMinutes();
+    const bucketMinutes = this.contextService.getBucketMinutes?.() ?? null;
     const env = this.contextService.selectedEnvironment?.() ?? null;
 
     if (!silent) {
@@ -425,7 +444,7 @@ export class DashboardComponent {
         windowMinutes,
       }),
       timeSeries: this.telemetryService
-        .getTimeSeries({ applicationIds: appIds, windowMinutes })
+        .getTimeSeries({ applicationIds: appIds, windowMinutes, bucketMinutes })
         .pipe(catchError(() => of(null))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))

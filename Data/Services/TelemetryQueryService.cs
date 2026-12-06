@@ -781,16 +781,26 @@ public sealed class TelemetryQueryService(
         Guid? applicationId = null,
         int windowMinutes = 60,
         IReadOnlyList<Guid>? applicationIds = null,
+        int? bucketMinutes = null,
         CancellationToken cancellationToken = default
     )
     {
         var clampedWindow = Math.Clamp(windowMinutes, 5, 60 * 24 * 90);
-        var now = DateTimeOffset.UtcNow;
-        var since = now.AddMinutes(-clampedWindow);
+        var effectiveBucketMinutes = TimeSeriesBucketHelper.ResolveBucketMinutes(
+            clampedWindow,
+            bucketMinutes
+        );
         var gran =
-            clampedWindow <= 360
+            effectiveBucketMinutes < 60
                 ? MetricRollupGranularity.OneMinute
                 : MetricRollupGranularity.OneHour;
+        var bucketCount = Math.Max(
+            1,
+            (int)Math.Ceiling((double)clampedWindow / effectiveBucketMinutes)
+        );
+        var now = DateTimeOffset.UtcNow;
+        var endBucket = TimeSeriesBucketHelper.FloorToBucketMinutes(now, effectiveBucketMinutes);
+        var startBucket = endBucket.AddMinutes(-(long)(bucketCount - 1) * effectiveBucketMinutes);
         var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
 
         if (rollupService is not null)
@@ -804,7 +814,9 @@ public sealed class TelemetryQueryService(
 
         var query = dbContext
             .MetricRollups.AsNoTracking()
-            .Where(r => r.Granularity == gran && r.BucketStart >= since && r.HostNodeId == null);
+            .Where(r =>
+                r.Granularity == gran && r.BucketStart >= startBucket && r.HostNodeId == null
+            );
 
         if (filterIds is { Count: > 0 })
         {
@@ -815,95 +827,129 @@ public sealed class TelemetryQueryService(
 
         var rawBuckets = await query.OrderBy(r => r.BucketStart).ToListAsync(cancellationToken);
 
-        // When a broad window (e.g. default 24h) only has 1-2 hourly buckets on a fresh instance,
-        // fall back to 1-minute buckets so Overview time-series charts show granular progression.
-        if (
-            gran == MetricRollupGranularity.OneHour
-            && rawBuckets.Select(b => b.BucketStart).Distinct().Count() <= 2
-        )
+        if (rawBuckets.Count == 0)
         {
-            var minuteSince = now.AddMinutes(-Math.Min(clampedWindow, 360));
-            var minuteQuery = dbContext
-                .MetricRollups.AsNoTracking()
-                .Where(r =>
-                    r.Granularity == MetricRollupGranularity.OneMinute
-                    && r.BucketStart >= minuteSince
-                    && r.HostNodeId == null
-                );
-
-            if (filterIds is { Count: > 0 })
-            {
-                minuteQuery = minuteQuery.Where(r =>
-                    r.ApplicationId.HasValue && filterIds.Contains(r.ApplicationId.Value)
-                );
-            }
-
-            var minuteBuckets = await minuteQuery
-                .OrderBy(r => r.BucketStart)
-                .ToListAsync(cancellationToken);
-
-            if (minuteBuckets.Count > 0)
-            {
-                rawBuckets = minuteBuckets;
-                gran = MetricRollupGranularity.OneMinute;
-            }
+            return new TelemetryTimeSeriesDto(gran, clampedWindow, [], effectiveBucketMinutes);
         }
 
-        var points = rawBuckets
-            .GroupBy(r => r.BucketStart)
-            .OrderBy(g => g.Key)
-            .Select(g =>
-            {
-                var list = g.ToList();
-                var totalReqs = list.Sum(x => x.RequestCount);
-                var reqWeightSum = list.Sum(x => x.RequestCount);
-                var avgDur =
-                    reqWeightSum > 0
-                        ? list.Sum(x => x.AvgDurationMs * x.RequestCount) / reqWeightSum
-                        : 0;
-                var lcpVals = list.Where(x => x.AvgLcpMs.HasValue)
-                    .Select(x => x.AvgLcpMs!.Value)
-                    .ToList();
-                var inpVals = list.Where(x => x.AvgInpMs.HasValue)
-                    .Select(x => x.AvgInpMs!.Value)
-                    .ToList();
-                var clsVals = list.Where(x => x.AvgClsScore.HasValue)
-                    .Select(x => x.AvgClsScore!.Value)
-                    .ToList();
-                var sampleBuckets = list.Where(x => x.SampleCount > 0).ToList();
+        var aggregatedByBucket = rawBuckets
+            .GroupBy(r =>
+                TimeSeriesBucketHelper.FloorToBucketMinutes(r.BucketStart, effectiveBucketMinutes)
+            )
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    var list = g.ToList();
+                    var totalReqs = list.Sum(x => x.RequestCount);
+                    var reqBuckets = list.Where(x => x.RequestCount > 0).ToList();
+                    var avgDur =
+                        totalReqs > 0
+                            ? reqBuckets.Sum(x => x.AvgDurationMs * x.RequestCount) / totalReqs
+                            : 0;
+                    var p50Dur =
+                        totalReqs > 0
+                            ? reqBuckets.Sum(x => x.P50DurationMs * x.RequestCount) / totalReqs
+                            : 0;
+                    var sampleBuckets = list.Where(x => x.SampleCount > 0).ToList();
+                    var totalSamples = sampleBuckets.Sum(x => x.SampleCount);
 
-                return new TimeSeriesPointDto(
-                    BucketStart: g.Key,
-                    RequestCount: totalReqs,
-                    Http4xxCount: list.Sum(x => x.Http4xxCount),
-                    Http5xxCount: list.Sum(x => x.Http5xxCount),
-                    AvgDurationMs: Math.Round(avgDur, 2),
-                    P50DurationMs: reqWeightSum > 0
-                        ? Math.Round(list.Max(x => x.P50DurationMs), 2)
-                        : 0,
-                    P95DurationMs: reqWeightSum > 0
-                        ? Math.Round(list.Max(x => x.P95DurationMs), 2)
-                        : 0,
-                    P99DurationMs: reqWeightSum > 0
-                        ? Math.Round(list.Max(x => x.P99DurationMs), 2)
-                        : 0,
-                    AvgCpuPercent: sampleBuckets.Count > 0
-                        ? Math.Round(sampleBuckets.Average(x => x.AvgCpuPercent), 2)
-                        : 0,
-                    AvgRamPercent: sampleBuckets.Count > 0
-                        ? Math.Round(sampleBuckets.Average(x => x.AvgRamPercent), 2)
-                        : 0,
-                    AvgGcHeapMb: sampleBuckets.Count > 0
-                        ? Math.Round(sampleBuckets.Average(x => x.AvgGcHeapMb), 2)
-                        : 0,
-                    AvgLcpMs: lcpVals.Count > 0 ? Math.Round(lcpVals.Average(), 2) : null,
-                    AvgInpMs: inpVals.Count > 0 ? Math.Round(inpVals.Average(), 2) : null,
-                    AvgClsScore: clsVals.Count > 0 ? Math.Round(clsVals.Average(), 4) : null
-                );
-            })
-            .ToList();
+                    var lcpBuckets = list.Where(x => x.AvgLcpMs.HasValue).ToList();
+                    var lcpWeight = lcpBuckets.Sum(x => Math.Max(1, x.WebVitalSampleCount));
+                    var inpBuckets = list.Where(x => x.AvgInpMs.HasValue).ToList();
+                    var inpWeight = inpBuckets.Sum(x => Math.Max(1, x.WebVitalSampleCount));
+                    var clsBuckets = list.Where(x => x.AvgClsScore.HasValue).ToList();
+                    var clsWeight = clsBuckets.Sum(x => Math.Max(1, x.WebVitalSampleCount));
 
-        return new TelemetryTimeSeriesDto(gran, clampedWindow, points);
+                    return new TimeSeriesPointDto(
+                        BucketStart: g.Key,
+                        RequestCount: totalReqs,
+                        Http4xxCount: list.Sum(x => x.Http4xxCount),
+                        Http5xxCount: list.Sum(x => x.Http5xxCount),
+                        AvgDurationMs: Math.Round(avgDur, 2),
+                        P50DurationMs: Math.Round(p50Dur, 2),
+                        P95DurationMs: reqBuckets.Count > 0
+                            ? Math.Round(reqBuckets.Max(x => x.P95DurationMs), 2)
+                            : 0,
+                        P99DurationMs: reqBuckets.Count > 0
+                            ? Math.Round(reqBuckets.Max(x => x.P99DurationMs), 2)
+                            : 0,
+                        AvgCpuPercent: totalSamples > 0
+                            ? Math.Round(
+                                sampleBuckets.Sum(x => x.AvgCpuPercent * x.SampleCount)
+                                    / totalSamples,
+                                2
+                            )
+                            : 0,
+                        AvgRamPercent: totalSamples > 0
+                            ? Math.Round(
+                                sampleBuckets.Sum(x => x.AvgRamPercent * x.SampleCount)
+                                    / totalSamples,
+                                2
+                            )
+                            : 0,
+                        AvgGcHeapMb: totalSamples > 0
+                            ? Math.Round(
+                                sampleBuckets.Sum(x => x.AvgGcHeapMb * x.SampleCount)
+                                    / totalSamples,
+                                2
+                            )
+                            : 0,
+                        AvgLcpMs: lcpWeight > 0
+                            ? Math.Round(
+                                lcpBuckets.Sum(x =>
+                                    x.AvgLcpMs!.Value * Math.Max(1, x.WebVitalSampleCount)
+                                ) / lcpWeight,
+                                2
+                            )
+                            : null,
+                        AvgInpMs: inpWeight > 0
+                            ? Math.Round(
+                                inpBuckets.Sum(x =>
+                                    x.AvgInpMs!.Value * Math.Max(1, x.WebVitalSampleCount)
+                                ) / inpWeight,
+                                2
+                            )
+                            : null,
+                        AvgClsScore: clsWeight > 0
+                            ? Math.Round(
+                                clsBuckets.Sum(x =>
+                                    x.AvgClsScore!.Value * Math.Max(1, x.WebVitalSampleCount)
+                                ) / clsWeight,
+                                4
+                            )
+                            : null
+                    );
+                }
+            );
+
+        var points = new List<TimeSeriesPointDto>(bucketCount);
+        for (var i = 0; i < bucketCount; i++)
+        {
+            var bucketKey = startBucket.AddMinutes((long)i * effectiveBucketMinutes);
+            points.Add(
+                aggregatedByBucket.TryGetValue(bucketKey, out var point)
+                    ? point
+                    : new TimeSeriesPointDto(
+                        BucketStart: bucketKey,
+                        RequestCount: 0,
+                        Http4xxCount: 0,
+                        Http5xxCount: 0,
+                        AvgDurationMs: 0,
+                        P50DurationMs: 0,
+                        P95DurationMs: 0,
+                        P99DurationMs: 0,
+                        AvgCpuPercent: 0,
+                        AvgRamPercent: 0,
+                        AvgGcHeapMb: 0,
+                        AvgLcpMs: null,
+                        AvgInpMs: null,
+                        AvgClsScore: null
+                    )
+            );
+        }
+
+        return new TelemetryTimeSeriesDto(gran, clampedWindow, points, effectiveBucketMinutes);
     }
 
     public async Task<GlobalSearchResultDto> GlobalSearchAsync(

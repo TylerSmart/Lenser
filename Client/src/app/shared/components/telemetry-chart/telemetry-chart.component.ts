@@ -165,6 +165,7 @@ export class TelemetryChartComponent {
     const gridColor = toRgba(outline, 0.35);
 
     const datasetUnits = rawDatasets.map((d) => d.unit ?? yAxisUnit);
+    const isDense = xLabels.length > 72;
 
     const chartDatasets: ChartDataset<'line' | 'bar', (number | null)[]>[] = rawDatasets.map(
       (ds) => {
@@ -176,9 +177,11 @@ export class TelemetryChartComponent {
             data: [...ds.data],
             backgroundColor: toRgba(strokeColor, 0.85),
             borderColor: strokeColor,
-            borderWidth: 1,
-            borderRadius: 3,
+            borderWidth: isDense ? 0 : 1,
+            borderRadius: isDense ? 1 : 3,
             maxBarThickness: 22,
+            categoryPercentage: isDense ? 0.92 : 0.8,
+            barPercentage: isDense ? 0.95 : 0.9,
           };
           return barDataset;
         }
@@ -194,7 +197,7 @@ export class TelemetryChartComponent {
           borderDash: ds.dashed ? [5, 4] : [],
           tension: 0.25,
           spanGaps: true,
-          pointRadius: xLabels.length <= 2 ? 4 : 2,
+          pointRadius: xLabels.length <= 2 ? 4 : isDense ? 0 : 2,
           pointHoverRadius: 5,
           pointHitRadius: 10,
         };

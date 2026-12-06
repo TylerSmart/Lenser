@@ -36,10 +36,16 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
     public async Task<IActionResult> GetHostById(
         Guid id,
         [FromQuery] int windowMinutes = 60,
+        [FromQuery] int? bucketMinutes = null,
         CancellationToken cancellationToken = default
     )
     {
-        var host = await hostService.GetHostDetailAsync(id, windowMinutes, cancellationToken);
+        var host = await hostService.GetHostDetailAsync(
+            id,
+            windowMinutes,
+            bucketMinutes,
+            cancellationToken
+        );
         return host is not null ? Ok(host) : NotFound();
     }
 

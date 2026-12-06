@@ -102,6 +102,7 @@ export class TelemetryService {
     applicationId?: string | null;
     applicationIds?: readonly string[] | null;
     windowMinutes?: number | null;
+    bucketMinutes?: number | null;
   }): Observable<TelemetryTimeSeriesDto> {
     const params = this.buildParams(filters ?? {});
     return this.http.get<TelemetryTimeSeriesDto>(apiUrl('/telemetry/timeseries'), { params });

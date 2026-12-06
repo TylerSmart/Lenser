@@ -3,6 +3,7 @@ using App.Core.Exceptions;
 using App.Core.Ingestion;
 using App.Core.LiveTail;
 using App.Core.Observability;
+using App.Core.Telemetry;
 using App.Data;
 using App.Data.Entities;
 using App.Data.Services;
@@ -266,6 +267,29 @@ public sealed class IngestionAndRetentionServiceTests
             broadcaster.DashboardRefreshSignals.All(s => s.ApplicationId == app.Id),
             "Expected all dashboard refresh signals to be scoped to the ingested application."
         );
+    }
+
+    [TestMethod]
+    public void TimeSeriesBucketHelper_ResolvesAuto_Explicit24hAt5m_AndClampingBoundaries()
+    {
+        Assert.AreEqual(1, TimeSeriesBucketHelper.ResolveBucketMinutes(60, null));
+        Assert.AreEqual(5, TimeSeriesBucketHelper.ResolveBucketMinutes(360, null));
+        Assert.AreEqual(60, TimeSeriesBucketHelper.ResolveBucketMinutes(1440, null));
+        Assert.AreEqual(360, TimeSeriesBucketHelper.ResolveBucketMinutes(43200, null));
+        Assert.AreEqual(1440, TimeSeriesBucketHelper.ResolveBucketMinutes(129600, null));
+
+        // Explicit 24h at 5-minute increments -> 5m (288 buckets)
+        Assert.AreEqual(5, TimeSeriesBucketHelper.ResolveBucketMinutes(1440, 5));
+
+        // Guard against excessive bucket counts on multi-month windows (e.g. 90d at 1m -> 60m)
+        Assert.AreEqual(60, TimeSeriesBucketHelper.ResolveBucketMinutes(129600, 1));
+
+        // Guard against bucket size >= window size (e.g. 15m window requesting 1h -> 5m)
+        Assert.AreEqual(5, TimeSeriesBucketHelper.ResolveBucketMinutes(15, 60));
+
+        var sampleTs = new DateTimeOffset(2026, 12, 5, 14, 23, 47, TimeSpan.Zero);
+        var floored = TimeSeriesBucketHelper.FloorToBucketMinutes(sampleTs, 5);
+        Assert.AreEqual(new DateTimeOffset(2026, 12, 5, 14, 20, 0, TimeSpan.Zero), floored);
     }
 
     private sealed class RecordingTelemetryStreamBroadcaster : ITelemetryStreamBroadcaster
