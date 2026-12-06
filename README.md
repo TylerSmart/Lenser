@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/branding/social-banner-1280x640.svg" alt="Lenser — Self-hosted Application Insights, distributed tracing &amp; security radar" width="100%" />
+</p>
+
 # Lenser (.NET 10 + Angular 22)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -114,6 +118,7 @@ Run `docker compose up -d` and open `http://localhost:58417` in your web browser
 - 🛠️ **[Contributing & Development Guide](docs/contributing.md)** — Workstation setup, EF Core migrations, code formatting, and test execution.
 - 🏷️ **[Versioning & Release Guide](docs/releasing.md)** — Cutting versioned `v*.*.*` releases via Git tags or GitHub Releases to publish GHCR images and SDK packages.
 - 🔄 **[Upstream Template Sync Guide](docs/template-sync.md)** — How to merge upstream `FullStackTemplate` updates cleanly using `scripts/merge-template.ps1`.
+- 🎨 **[Brand Assets & Monochrome Guidelines](docs/branding/README.md)** — VectorCraft master brand suite, monochrome SVG/PNG assets, and Material 3 adaptive tokens.
 
 ---
 

@@ -6,10 +6,16 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#1a1c1e",
-  "theme_color": "#1a1c1e",
+  "background_color": "#121418",
+  "theme_color": "#121418",
   "categories": ["developer tools", "utilities", "productivity"],
   "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "icons/icon-192.png",
       "sizes": "192x192",
