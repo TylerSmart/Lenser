@@ -1,13 +1,13 @@
 {
   "/api": {
-    "target": "http://localhost:5041",
+    "target": "http://localhost:5549",
     "secure": false,
     "changeOrigin": true,
     "ws": true,
     "logLevel": "silent"
   },
   "/HealthCheck.svc": {
-    "target": "http://localhost:5041",
+    "target": "http://localhost:5549",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "silent"

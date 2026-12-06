@@ -9,7 +9,7 @@ services:
       MSSQL_SA_PASSWORD: Lenser_Local_Dev_1
       MSSQL_PID: Developer
     ports:
-      - "14333:1433"
+      - "14576:1433"
     volumes:
       - lenser-sqlserver:/var/opt/mssql
     healthcheck:
