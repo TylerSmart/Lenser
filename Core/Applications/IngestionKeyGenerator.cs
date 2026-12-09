@@ -42,6 +42,28 @@ public static class IngestionKeyGenerator
         }
 
         var trimmed = key.Trim();
-        return trimmed.StartsWith(Prefix, StringComparison.Ordinal) && trimmed.Length >= 24;
+        if (
+            !trimmed.StartsWith(Prefix, StringComparison.Ordinal) || trimmed.Length is < 24 or > 128
+        )
+        {
+            return false;
+        }
+
+        for (var i = Prefix.Length; i < trimmed.Length; i++)
+        {
+            if (!char.IsAsciiHexDigit(trimmed[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static bool FixedTimeHashEquals(string expectedHex, string actualHex)
+    {
+        var expectedBytes = Encoding.UTF8.GetBytes(expectedHex);
+        var actualBytes = Encoding.UTF8.GetBytes(actualHex);
+        return CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
     }
 }

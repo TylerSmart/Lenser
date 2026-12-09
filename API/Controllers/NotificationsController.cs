@@ -1,6 +1,8 @@
+using App.API.Http;
 using App.Core.Notifications;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace App.API.Controllers;
 
@@ -11,6 +13,12 @@ public sealed class NotificationsController(INotificationChannelService channelS
     : ControllerBase
 {
     [HttpGet("channels")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
     [ProducesResponseType(typeof(IReadOnlyList<NotificationChannelDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetChannels(CancellationToken cancellationToken)
     {
@@ -19,6 +27,13 @@ public sealed class NotificationsController(INotificationChannelService channelS
     }
 
     [HttpPost("channels")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(NotificationChannelDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateChannel(
         [FromBody] CreateNotificationChannelRequest request,
@@ -30,6 +45,13 @@ public sealed class NotificationsController(INotificationChannelService channelS
     }
 
     [HttpPut("channels/{id:guid}")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(NotificationChannelDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateChannel(
         Guid id,
@@ -42,6 +64,13 @@ public sealed class NotificationsController(INotificationChannelService channelS
     }
 
     [HttpDelete("channels/{id:guid}")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteChannel(Guid id, CancellationToken cancellationToken)
@@ -51,6 +80,13 @@ public sealed class NotificationsController(INotificationChannelService channelS
     }
 
     [HttpPost("channels/{id:guid}/test")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(NotificationDispatchResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> TestChannel(Guid id, CancellationToken cancellationToken)
     {
@@ -59,6 +95,13 @@ public sealed class NotificationsController(INotificationChannelService channelS
     }
 
     [HttpPost("digest")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(NotificationDispatchResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> SendDigest(
         [FromBody] SendNotificationDigestRequest? request,
@@ -73,6 +116,12 @@ public sealed class NotificationsController(INotificationChannelService channelS
     }
 
     [HttpGet("deliveries")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
     [ProducesResponseType(
         typeof(IReadOnlyList<NotificationDeliveryLogDto>),
         StatusCodes.Status200OK

@@ -22,7 +22,11 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<OidcOptions>(configuration.GetSection(OidcOptions.SectionName));
         services.AddHttpClient<IOidcService, OidcService>();
-        services.AddHttpClient<INotificationDispatcher, NotificationDispatcher>();
+        services
+            .AddHttpClient<INotificationDispatcher, NotificationDispatcher>()
+            .ConfigurePrimaryHttpMessageHandler(() =>
+                new HttpClientHandler { AllowAutoRedirect = false }
+            );
 
         return services;
     }

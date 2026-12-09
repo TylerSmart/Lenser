@@ -1,7 +1,9 @@
+using App.API.Http;
 using App.Core.Ingestion;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace App.API.Controllers;
 
@@ -12,6 +14,8 @@ namespace App.API.Controllers;
 public sealed class IngestController(IIngestionService ingestionService) : ControllerBase
 {
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.TelemetryIngest)]
+    [RequestSizeLimit(2 * 1024 * 1024)]
     [ProducesResponseType(typeof(IngestBatchResultDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -58,6 +62,13 @@ public sealed class IngestController(IIngestionService ingestionService) : Contr
 
     internal static string? ResolveClientIp(HttpContext context)
     {
+        var remoteIp = context.Connection.RemoteIpAddress;
+        if (remoteIp is not null)
+        {
+            var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+            return normalized.ToString();
+        }
+
         var cfIp = context.Request.Headers["CF-Connecting-IP"].FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(cfIp))
         {
@@ -78,6 +89,6 @@ public sealed class IngestController(IIngestionService ingestionService) : Contr
             }
         }
 
-        return context.Connection.RemoteIpAddress?.ToString();
+        return null;
     }
 }

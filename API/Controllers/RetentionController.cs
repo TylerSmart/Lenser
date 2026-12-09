@@ -1,6 +1,8 @@
+using App.API.Http;
 using App.Core.Retention;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace App.API.Controllers;
 
@@ -18,6 +20,13 @@ public sealed class RetentionController(IRetentionService retentionService) : Co
     }
 
     [HttpPut]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(RetentionSettingsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> UpdateGlobalSettings(
@@ -30,6 +39,13 @@ public sealed class RetentionController(IRetentionService retentionService) : Co
     }
 
     [HttpPost("purge")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(RetentionPurgeResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> PurgeExpired(CancellationToken cancellationToken)
     {

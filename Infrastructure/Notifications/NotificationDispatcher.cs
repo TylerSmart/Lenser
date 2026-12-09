@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Mail;
+using System.Net.Sockets;
 using System.Text;
 using App.Core.Notifications;
 using App.Core.Observability;
@@ -83,6 +84,11 @@ public sealed class NotificationDispatcher(HttpClient httpClient) : INotificatio
             return new NotificationTransportOutcome(true, $"Simulated 200 OK (Ntfy -> {uri.Host})");
         }
 
+        if (await ValidateWebhookTargetAsync(uri, cancellationToken) is { } ssrfError)
+        {
+            return new NotificationTransportOutcome(false, ssrfError);
+        }
+
         var priority = command.Severity switch
         {
             AlarmSeverity.Critical => "urgent",
@@ -135,6 +141,11 @@ public sealed class NotificationDispatcher(HttpClient httpClient) : INotificatio
             );
         }
 
+        if (await ValidateWebhookTargetAsync(uri, cancellationToken) is { } ssrfError)
+        {
+            return new NotificationTransportOutcome(false, ssrfError);
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, uri)
         {
             Content = JsonContent.Create(
@@ -181,6 +192,11 @@ public sealed class NotificationDispatcher(HttpClient httpClient) : INotificatio
                 true,
                 $"Simulated 200 OK (Pushover -> {uri.Host})"
             );
+        }
+
+        if (await ValidateWebhookTargetAsync(uri, cancellationToken) is { } ssrfError)
+        {
+            return new NotificationTransportOutcome(false, ssrfError);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, uri)
@@ -293,5 +309,101 @@ public sealed class NotificationDispatcher(HttpClient httpClient) : INotificatio
             || host.EndsWith("example.com", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".example", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".invalid", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<string?> ValidateWebhookTargetAsync(
+        Uri uri,
+        CancellationToken cancellationToken
+    )
+    {
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return "Webhook URLs must use http:// or https://.";
+        }
+
+        var host = uri.DnsSafeHost.Trim().Trim('[', ']').TrimEnd('.').ToLowerInvariant();
+        if (
+            string.IsNullOrWhiteSpace(host)
+            || host == "localhost"
+            || host.EndsWith(".localhost", StringComparison.Ordinal)
+            || host.EndsWith(".local", StringComparison.Ordinal)
+            || host.EndsWith(".internal", StringComparison.Ordinal)
+        )
+        {
+            return "Local or internal webhook hosts are not permitted.";
+        }
+
+        if (IPAddress.TryParse(host, out var literalIp))
+        {
+            return IsPrivateOrReservedIp(literalIp)
+                ? "Private, loopback, or link-local IP webhook URLs are not permitted."
+                : null;
+        }
+
+        try
+        {
+            var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken);
+            if (addresses.Any(IsPrivateOrReservedIp))
+            {
+                return $"Webhook host '{uri.DnsSafeHost}' resolves to a restricted IP address.";
+            }
+        }
+        catch (SocketException)
+        {
+            // Let HTTP client handle transient DNS/test-mock errors.
+        }
+
+        return null;
+    }
+
+    private static bool IsPrivateOrReservedIp(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var bytes = address.GetAddressBytes();
+            return bytes[0] switch
+            {
+                0 => true,
+                10 => true,
+                100 when bytes[1] >= 64 && bytes[1] <= 127 => true,
+                127 => true,
+                169 when bytes[1] == 254 => true,
+                172 when bytes[1] >= 16 && bytes[1] <= 31 => true,
+                192 when bytes[1] == 168 => true,
+                _ => false,
+            };
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (
+                address.Equals(IPAddress.IPv6Any)
+                || address.Equals(IPAddress.IPv6Loopback)
+                || address.IsIPv6LinkLocal
+                || address.IsIPv6SiteLocal
+                || address.IsIPv6Multicast
+            )
+            {
+                return true;
+            }
+
+            var bytes = address.GetAddressBytes();
+            if ((bytes[0] & 0xfe) == 0xfc)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

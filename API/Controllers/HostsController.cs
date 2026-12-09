@@ -1,7 +1,9 @@
+using App.API.Http;
 using App.Core.Hosts;
 using App.Core.Observability;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace App.API.Controllers;
 
@@ -50,6 +52,13 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteHost(Guid id, CancellationToken cancellationToken)
@@ -59,6 +68,13 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
     }
 
     [HttpPost("prune-offline")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(HostPruneResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> PruneOfflineHosts(
         [FromQuery] Guid? applicationId,

@@ -242,6 +242,13 @@
         <mat-tab label="MCP Tokens">
           <app-personal-access-tokens-panel />
         </mat-tab>
+
+        @if (isAdmin()) {
+          <!-- Admin Invites Tab -->
+          <mat-tab label="Invites">
+            <app-user-invites-panel />
+          </mat-tab>
+        }
       </mat-tab-group>
     }
   </mat-dialog-content>

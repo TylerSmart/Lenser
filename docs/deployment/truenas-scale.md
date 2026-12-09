@@ -104,6 +104,9 @@ services:
       Authentication__Jwt__Audience: "Lenser"
       Authentication__Jwt__ExpirationMinutes: 1440
 
+      # Registration & Onboarding Policy (FirstUserOnly | InviteOnly | Disabled | Open)
+      Authentication__Registration__Mode: "FirstUserOnly"
+
       # Optional: External OIDC / SSO (Google, Authentik, Keycloak, Entra ID)
       # Authentication__Oidc__Enabled: "true"
       # Authentication__Oidc__ProviderName: "Google"

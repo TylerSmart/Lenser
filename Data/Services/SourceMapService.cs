@@ -45,6 +45,20 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
         }
 
         var appVersion = request.AppVersion.Trim();
+        if (
+            string.IsNullOrWhiteSpace(appVersion)
+            || appVersion is "." or ".."
+            || appVersion.Contains("..", StringComparison.Ordinal)
+            || appVersion.Contains('\0')
+            || Path.IsPathRooted(appVersion)
+            || normalizedKey.Contains("..", StringComparison.Ordinal)
+            || normalizedKey.Contains('\0')
+            || Path.IsPathRooted(normalizedKey)
+        )
+        {
+            throw new DomainValidationException("Invalid source map path.", "Invalid file path");
+        }
+
         var bytes = Encoding.UTF8.GetBytes(request.SourceMapJson);
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
 
@@ -54,9 +68,10 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
             app.Id.ToString("N"),
             SanitizePathSegment(appVersion)
         );
-        Directory.CreateDirectory(targetDir);
-
         var filePath = Path.Combine(targetDir, $"{SanitizePathSegment(normalizedKey)}.map");
+        EnsureWithinStorageRoot(storageRoot, filePath);
+
+        Directory.CreateDirectory(targetDir);
         await File.WriteAllBytesAsync(filePath, bytes, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
@@ -150,9 +165,13 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
             return false;
         }
 
+        var storageRoot = ResolveStorageRoot();
         try
         {
-            if (File.Exists(artifact.StoragePath))
+            if (
+                IsWithinStorageRoot(storageRoot, artifact.StoragePath)
+                && File.Exists(artifact.StoragePath)
+            )
             {
                 File.Delete(artifact.StoragePath);
             }
@@ -250,9 +269,14 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
             StringComparer.OrdinalIgnoreCase
         );
 
+        var storageRoot = ResolveStorageRoot();
         foreach (var artifact in artifacts)
         {
-            if (result.ContainsKey(artifact.MinifiedFilePath) || !File.Exists(artifact.StoragePath))
+            if (
+                result.ContainsKey(artifact.MinifiedFilePath)
+                || !IsWithinStorageRoot(storageRoot, artifact.StoragePath)
+                || !File.Exists(artifact.StoragePath)
+            )
             {
                 continue;
             }
@@ -286,6 +310,29 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
         return Directory.Exists("/data")
             ? "/data/sourcemaps"
             : Path.Combine(AppContext.BaseDirectory, "data", "sourcemaps");
+    }
+
+    private static void EnsureWithinStorageRoot(string storageRoot, string filePath)
+    {
+        if (!IsWithinStorageRoot(storageRoot, filePath))
+        {
+            throw new DomainValidationException("Invalid source map path.", "Invalid file path");
+        }
+    }
+
+    private static bool IsWithinStorageRoot(string storageRoot, string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        var fullRoot =
+            Path.GetFullPath(storageRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(filePath);
+        return fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string SanitizePathSegment(string input)

@@ -1,4 +1,6 @@
+using System.Text.Json;
 using App.API.Authentication;
+using App.API.Controllers;
 using App.API.Hosting;
 using App.API.Http;
 using App.API.Hubs;
@@ -12,12 +14,15 @@ using App.Core.Observability;
 using App.Data;
 using App.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Events;
 using TylerSmart.Lenser.AspNetCore;
+using TylerSmart.Lenser.Protocol;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +41,14 @@ builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
 builder.Services.AddControllers();
 
+var allowedCorsOrigins = builder
+    .Configuration.GetSection("Cors:AllowedOrigins")
+    .GetChildren()
+    .Select(c => c.Value)
+    .Where(v => !string.IsNullOrWhiteSpace(v))
+    .Select(v => v!.Trim().TrimEnd('/'))
+    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -43,7 +56,18 @@ builder.Services.AddCors(options =>
         policy
             .SetIsOriginAllowed(origin =>
             {
-                if (Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+                var normalizedOrigin = origin.TrimEnd('/');
+                if (allowedCorsOrigins.Contains(normalizedOrigin))
+                {
+                    return true;
+                }
+
+                if (
+                    (
+                        builder.Environment.IsDevelopment()
+                        || builder.Environment.IsEnvironment("Testing")
+                    ) && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+                )
                 {
                     return uri.IsLoopback;
                 }
@@ -67,106 +91,122 @@ builder.Services.AddCors(options =>
     );
 });
 
-builder.Services.AddOpenApi(
-    "v1",
-    options =>
-    {
-        options.AddDocumentTransformer(
-            (document, context, cancellationToken) =>
-            {
-                document.Info.Title = builder.Configuration["App:Name"] ?? "App";
-                document.Info.Version = "v1";
-                document.Servers = [new OpenApiServer { Url = "/api" }];
-                document.Components ??= new OpenApiComponents();
-                document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
+var openApiEnabled =
+    builder.Configuration.GetValue<bool?>("OpenApi:Enabled")
+    ?? (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
+
+if (openApiEnabled)
+{
+    builder.Services.AddOpenApi(
+        "v1",
+        options =>
+        {
+            options.AddDocumentTransformer(
+                (document, context, cancellationToken) =>
                 {
-                    ["Bearer"] = new OpenApiSecurityScheme
+                    document.Info.Title = builder.Configuration["App:Name"] ?? "App";
+                    document.Info.Version = "v1";
+                    document.Servers = [new OpenApiServer { Url = "/api" }];
+                    document.Components ??= new OpenApiComponents();
+                    document.Components.SecuritySchemes = new Dictionary<
+                        string,
+                        IOpenApiSecurityScheme
+                    >
                     {
-                        Type = SecuritySchemeType.Http,
-                        Scheme = "bearer",
-                        BearerFormat = "JWT",
-                        Description =
-                            "JWT Authorization header using the Bearer scheme. Enter your JWT token to authorize requests across all endpoints.",
-                    },
-                };
-
-                var oidcOptions = builder
-                    .Configuration.GetSection(OidcOptions.SectionName)
-                    .Get<OidcOptions>();
-
-                if (oidcOptions?.Enabled == true)
-                {
-                    var authEndpoint = !string.IsNullOrWhiteSpace(oidcOptions.AuthorizationEndpoint)
-                        ? oidcOptions.AuthorizationEndpoint
-                        : (
-                            !string.IsNullOrWhiteSpace(oidcOptions.Authority)
-                                ? $"{oidcOptions.Authority}/o/oauth2/v2/auth"
-                                : null
-                        );
-
-                    var tokenEndpoint = !string.IsNullOrWhiteSpace(oidcOptions.TokenEndpoint)
-                        ? oidcOptions.TokenEndpoint
-                        : (
-                            !string.IsNullOrWhiteSpace(oidcOptions.Authority)
-                                ? $"{oidcOptions.Authority}/token"
-                                : null
-                        );
-
-                    if (
-                        Uri.TryCreate(authEndpoint, UriKind.Absolute, out var authUri)
-                        && Uri.TryCreate(tokenEndpoint, UriKind.Absolute, out var tokenUri)
-                    )
-                    {
-                        document.Components.SecuritySchemes["OAuth2"] = new OpenApiSecurityScheme
+                        ["Bearer"] = new OpenApiSecurityScheme
                         {
-                            Type = SecuritySchemeType.OAuth2,
+                            Type = SecuritySchemeType.Http,
+                            Scheme = "bearer",
+                            BearerFormat = "JWT",
                             Description =
-                                $"{oidcOptions.ProviderName} OAuth2 / OIDC authentication flow.",
-                            Flows = new OpenApiOAuthFlows
-                            {
-                                AuthorizationCode = new OpenApiOAuthFlow
-                                {
-                                    AuthorizationUrl = authUri,
-                                    TokenUrl = tokenUri,
-                                    Scopes = new Dictionary<string, string>
-                                    {
-                                        ["openid"] = "OpenID Connect",
-                                        ["profile"] = "User Profile",
-                                        ["email"] = "User Email",
-                                    },
-                                },
-                            },
-                        };
-                    }
-                }
+                                "JWT Authorization header using the Bearer scheme. Enter your JWT token to authorize requests across all endpoints.",
+                        },
+                    };
 
-                return Task.CompletedTask;
-            }
-        );
+                    var oidcOptions = builder
+                        .Configuration.GetSection(OidcOptions.SectionName)
+                        .Get<OidcOptions>();
 
-        options.AddOperationTransformer(
-            (operation, context, cancellationToken) =>
-            {
-                var metadata = context.Description.ActionDescriptor.EndpointMetadata;
-                var hasAuthorize = metadata.OfType<AuthorizeAttribute>().Any();
-                var allowAnonymous = metadata.OfType<AllowAnonymousAttribute>().Any();
+                    if (oidcOptions?.Enabled == true)
+                    {
+                        var authEndpoint = !string.IsNullOrWhiteSpace(
+                            oidcOptions.AuthorizationEndpoint
+                        )
+                            ? oidcOptions.AuthorizationEndpoint
+                            : (
+                                !string.IsNullOrWhiteSpace(oidcOptions.Authority)
+                                    ? $"{oidcOptions.Authority}/o/oauth2/v2/auth"
+                                    : null
+                            );
 
-                if (hasAuthorize && !allowAnonymous)
-                {
-                    operation.Security ??= [];
-                    operation.Security.Add(
-                        new OpenApiSecurityRequirement
+                        var tokenEndpoint = !string.IsNullOrWhiteSpace(oidcOptions.TokenEndpoint)
+                            ? oidcOptions.TokenEndpoint
+                            : (
+                                !string.IsNullOrWhiteSpace(oidcOptions.Authority)
+                                    ? $"{oidcOptions.Authority}/token"
+                                    : null
+                            );
+
+                        if (
+                            Uri.TryCreate(authEndpoint, UriKind.Absolute, out var authUri)
+                            && Uri.TryCreate(tokenEndpoint, UriKind.Absolute, out var tokenUri)
+                        )
                         {
-                            [new OpenApiSecuritySchemeReference("Bearer", null, null)] = [],
+                            document.Components.SecuritySchemes["OAuth2"] =
+                                new OpenApiSecurityScheme
+                                {
+                                    Type = SecuritySchemeType.OAuth2,
+                                    Description =
+                                        $"{oidcOptions.ProviderName} OAuth2 / OIDC authentication flow.",
+                                    Flows = new OpenApiOAuthFlows
+                                    {
+                                        AuthorizationCode = new OpenApiOAuthFlow
+                                        {
+                                            AuthorizationUrl = authUri,
+                                            TokenUrl = tokenUri,
+                                            Scopes = new Dictionary<string, string>
+                                            {
+                                                ["openid"] = "OpenID Connect",
+                                                ["profile"] = "User Profile",
+                                                ["email"] = "User Email",
+                                            },
+                                        },
+                                    },
+                                };
                         }
-                    );
-                }
+                    }
 
-                return Task.CompletedTask;
-            }
-        );
-    }
-);
+                    return Task.CompletedTask;
+                }
+            );
+
+            options.AddOperationTransformer(
+                (operation, context, cancellationToken) =>
+                {
+                    var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+                    var hasAuthorize = metadata.OfType<AuthorizeAttribute>().Any();
+                    var allowAnonymous = metadata.OfType<AllowAnonymousAttribute>().Any();
+
+                    if (hasAuthorize && !allowAnonymous)
+                    {
+                        operation.Security ??= [];
+                        operation.Security.Add(
+                            new OpenApiSecurityRequirement
+                            {
+                                [new OpenApiSecuritySchemeReference("Bearer", null, null)] = [],
+                            }
+                        );
+                    }
+
+                    return Task.CompletedTask;
+                }
+            );
+        }
+    );
+}
+
+builder.Services.AddAppForwardedHeaders(builder.Configuration);
+builder.Services.AddAppRateLimiting(builder.Configuration);
 
 builder.Services.AddCoreServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -179,6 +219,7 @@ builder.Services.AddSingleton<ILenserTransport, InProcessSelfMonitorLenserTransp
 builder.AddLenser(options =>
 {
     options.UseCustomTransport = true;
+    options.EnableBrowserRelay = false;
     options.AppVersion = ApiBuildVersion.Info.Version;
     options.MetricsSampleIntervalSeconds = 5;
 });
@@ -205,6 +246,27 @@ builder.Services.Configure<StaticFileOptions>(options =>
 
 var app = builder.Build();
 
+if (app.Environment.IsProduction())
+{
+    JwtSecretValidator.EnsureValidProductionSecret(
+        app.Configuration[$"{JwtOptions.SectionName}:Secret"]
+    );
+    if (
+        !string.Equals(
+            app.Configuration["UseInMemoryDatabase"],
+            "true",
+            StringComparison.OrdinalIgnoreCase
+        )
+        && DataServiceCollectionExtensions.ResolveConfiguredConnectionString(app.Configuration)
+            is null
+    )
+    {
+        throw new InvalidOperationException(
+            "ConnectionStrings:DefaultConnection (or ConnectionString:Lenser) must be configured in Production."
+        );
+    }
+}
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -223,6 +285,8 @@ using (var scope = app.Services.CreateScope())
     var alarmService = scope.ServiceProvider.GetRequiredService<IAlarmService>();
     await alarmService.EnsureDefaultAlarmPackSeededAsync();
 }
+
+app.UseForwardedHeaders();
 
 app.UseSerilogRequestLogging(options =>
 {
@@ -266,62 +330,243 @@ if (serveSpa)
     app.UseStaticFiles();
 }
 
-app.MapOpenApi("/api/openapi/{documentName}.json").AllowAnonymous();
+app.UseRouting();
 
-app.MapScalarApiReference(
-        "/api/scalar",
-        options =>
-        {
-            options.WithOpenApiRoutePattern("/api/openapi/{documentName}.json");
-            options.WithTitle(builder.Configuration["App:Name"] ?? "App");
-            options.PersistentAuthentication = true;
-            options.Authentication = new ScalarAuthenticationOptions
+if (openApiEnabled)
+{
+    app.MapOpenApi("/api/openapi/{documentName}.json").AllowAnonymous();
+
+    app.MapScalarApiReference(
+            "/api/scalar",
+            options =>
             {
-                PreferredSecuritySchemes = ["Bearer"],
-            };
+                options.WithOpenApiRoutePattern("/api/openapi/{documentName}.json");
+                options.WithTitle(builder.Configuration["App:Name"] ?? "App");
+                options.PersistentAuthentication = true;
+                options.Authentication = new ScalarAuthenticationOptions
+                {
+                    PreferredSecuritySchemes = ["Bearer"],
+                };
 
-            var oidcConfig = builder
-                .Configuration.GetSection(OidcOptions.SectionName)
-                .Get<OidcOptions>();
+                var oidcConfig = builder
+                    .Configuration.GetSection(OidcOptions.SectionName)
+                    .Get<OidcOptions>();
 
-            if (oidcConfig?.Enabled == true)
-            {
-                options.AddAuthorizationCodeFlow(
-                    "OAuth2",
-                    flow =>
-                    {
-                        flow.ClientId = oidcConfig.ClientId;
-                        flow.ClientSecret = oidcConfig.ClientSecret;
-                        flow.SelectedScopes = ["openid", "profile", "email"];
-                        flow.Pkce = Pkce.Sha256;
-                    }
-                );
+                if (oidcConfig?.Enabled == true)
+                {
+                    options.AddAuthorizationCodeFlow(
+                        "OAuth2",
+                        flow =>
+                        {
+                            flow.ClientId = oidcConfig.ClientId;
+                            flow.SelectedScopes = ["openid", "profile", "email"];
+                            flow.Pkce = Pkce.Sha256;
+                        }
+                    );
+                }
             }
-        }
-    )
-    .AllowAnonymous();
+        )
+        .AllowAnonymous();
+}
 
 app.UseCors();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGroup("/api").MapControllers();
+
+app.MapPost(
+        "/api/_lenser/ingest",
+        async (
+            HttpContext httpContext,
+            LenserTelemetryQueue queue,
+            IOptions<LenserOptions> lenserOptions,
+            CancellationToken cancellationToken
+        ) =>
+        {
+            const int maxRelayBytes = 512 * 1024;
+            if (httpContext.Request.ContentLength is > maxRelayBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            var origin = httpContext.Request.Headers.Origin.ToString();
+            if (!string.IsNullOrWhiteSpace(origin))
+            {
+                var normalizedOrigin = origin.Trim().TrimEnd('/');
+                if (!Uri.TryCreate(normalizedOrigin, UriKind.Absolute, out var originUri))
+                {
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                }
+
+                var isSameAuthority = string.Equals(
+                    originUri.Authority,
+                    httpContext.Request.Host.Value,
+                    StringComparison.OrdinalIgnoreCase
+                );
+                var isAllowedOrigin =
+                    isSameAuthority
+                    || allowedCorsOrigins.Contains(normalizedOrigin)
+                    || (
+                        (
+                            app.Environment.IsDevelopment()
+                            || app.Environment.IsEnvironment("Testing")
+                        ) && originUri.IsLoopback
+                    );
+                if (!isAllowedOrigin)
+                {
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                }
+            }
+
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            var totalBytes = 0;
+            while (true)
+            {
+                var read = await httpContext.Request.Body.ReadAsync(chunk, cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalBytes += read;
+                if (totalBytes > maxRelayBytes)
+                {
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+            }
+
+            if (buffer.Length == 0)
+            {
+                return Results.BadRequest(
+                    new ProblemDetails
+                    {
+                        Status = StatusCodes.Status400BadRequest,
+                        Title = "Empty telemetry payload",
+                        Detail = "Request body cannot be empty.",
+                    }
+                );
+            }
+
+            buffer.Position = 0;
+            LenserBatchPayload? payload;
+            try
+            {
+                payload = await JsonSerializer.DeserializeAsync<LenserBatchPayload>(
+                    buffer,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web),
+                    cancellationToken
+                );
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest(
+                    new ProblemDetails
+                    {
+                        Status = StatusCodes.Status400BadRequest,
+                        Title = "Invalid telemetry payload",
+                        Detail = "Request body is not valid JSON.",
+                    }
+                );
+            }
+
+            if (payload is null)
+            {
+                return Results.Accepted(value: new { accepted = true });
+            }
+
+            var totalItems =
+                (payload.Requests?.Count ?? 0)
+                + (payload.Spans?.Count ?? 0)
+                + (payload.Logs?.Count ?? 0)
+                + (payload.Exceptions?.Count ?? 0)
+                + (payload.Metrics?.Count ?? 0)
+                + (payload.WebVitals?.Count ?? 0);
+            if (totalItems > 250)
+            {
+                return Results.BadRequest(
+                    new ProblemDetails
+                    {
+                        Status = StatusCodes.Status400BadRequest,
+                        Title = "Telemetry batch too large",
+                        Detail = "Browser relay batch exceeds maximum of 250 items.",
+                    }
+                );
+            }
+
+            var opts = lenserOptions.Value;
+            var clientIp = IngestController.ResolveClientIp(httpContext);
+            var userAgent = httpContext.Request.Headers.UserAgent.FirstOrDefault();
+
+            if (payload.Spans is { Count: > 0 })
+            {
+                foreach (var span in payload.Spans)
+                {
+                    queue.EnqueueSpan(span);
+                }
+            }
+
+            if (payload.Logs is { Count: > 0 })
+            {
+                foreach (var log in payload.Logs)
+                {
+                    queue.EnqueueLog(log);
+                }
+            }
+
+            if (payload.Exceptions is { Count: > 0 })
+            {
+                foreach (var ex in payload.Exceptions)
+                {
+                    queue.EnqueueException(
+                        ex with
+                        {
+                            SourceRole = LenserSourceRole.AngularClient,
+                            ClientIp = ex.ClientIp ?? clientIp,
+                            UserAgent = ex.UserAgent ?? userAgent,
+                            AppVersion = ex.AppVersion ?? payload.AppVersion ?? opts.AppVersion,
+                        }
+                    );
+                }
+            }
+
+            if (payload.WebVitals is { Count: > 0 })
+            {
+                foreach (var vital in payload.WebVitals)
+                {
+                    queue.EnqueueWebVitals(vital);
+                }
+            }
+
+            return Results.Accepted(value: new { accepted = true });
+        }
+    )
+    .AllowAnonymous()
+    .RequireRateLimiting(RateLimitPolicies.TelemetryIngest)
+    .WithMetadata(new RequestSizeLimitAttribute(512 * 1024))
+    .ExcludeFromDescription();
 
 app.MapHub<TelemetryHub>("/api/hubs/telemetry");
 
 app.MapGet("/version", () => Results.Ok(ApiBuildVersion.Info))
     .AllowAnonymous()
+    .RequireRateLimiting(RateLimitPolicies.TelemetryIngest)
     .ExcludeFromDescription();
 
 app.MapMcp("/api/mcp")
     .RequireAuthorization(
         App.API.Authentication.AuthenticationServiceCollectionExtensions.McpAuthorizationPolicy
     )
+    .RequireRateLimiting(RateLimitPolicies.Mcp)
     .ExcludeFromDescription();
 
 if (serveSpa)
 {
-    app.MapFallbackToFile("index.html");
+    app.MapFallbackToFile("{*path:regex(^(?!api(?:/|$)).*)}", "index.html");
 }
 
 app.Run();

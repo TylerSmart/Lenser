@@ -8,6 +8,7 @@ import { AuthResponse } from '../../core/models/auth.models';
 import { AccountService } from '../../core/services/account/account.service';
 import { AuthService } from '../../core/services/auth/auth.service';
 import { PersonalAccessTokenService } from '../../core/services/personal-access-token/personal-access-token.service';
+import { UserInviteService } from '../../core/services/user-invite/user-invite.service';
 import {
   AccountSettingsDialogComponent,
   AccountSettingsDialogData,
@@ -33,6 +34,13 @@ describe('AccountSettingsDialogComponent', () => {
     createToken: ReturnType<typeof vi.fn>;
     revokeToken: ReturnType<typeof vi.fn>;
     deleteToken: ReturnType<typeof vi.fn>;
+  };
+
+  let mockInviteService: {
+    getInvites: ReturnType<typeof vi.fn>;
+    createInvite: ReturnType<typeof vi.fn>;
+    revokeInvite: ReturnType<typeof vi.fn>;
+    deleteInvite: ReturnType<typeof vi.fn>;
   };
 
   let mockSnackBar: {
@@ -77,6 +85,13 @@ describe('AccountSettingsDialogComponent', () => {
       deleteToken: vi.fn(),
     };
 
+    mockInviteService = {
+      getInvites: vi.fn().mockReturnValue(of([])),
+      createInvite: vi.fn(),
+      revokeInvite: vi.fn(),
+      deleteInvite: vi.fn(),
+    };
+
     mockSnackBar = {
       open: vi.fn(),
     };
@@ -92,6 +107,7 @@ describe('AccountSettingsDialogComponent', () => {
         { provide: AccountService, useValue: mockAccountService },
         { provide: AuthService, useValue: mockAuthService },
         { provide: PersonalAccessTokenService, useValue: mockTokenService },
+        { provide: UserInviteService, useValue: mockInviteService },
         { provide: MatSnackBar, useValue: mockSnackBar },
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useFactory: () => dialogData },
@@ -232,5 +248,23 @@ describe('AccountSettingsDialogComponent', () => {
 
     confirmControl.setValue('NewPassword123!');
     expect(component['confirmPasswordErrorMatcher'].isErrorState(confirmControl, null)).toBe(false);
+  });
+
+  it('hides Invites tab when user is not admin', () => {
+    createComponent();
+    expect(component['isAdmin']()).toBe(false);
+    expect(fixture.nativeElement.querySelector('app-user-invites-panel')).toBeNull();
+  });
+
+  it('shows Invites tab and selects it when user isAdmin and initialTab is invites', () => {
+    mockAccountService.getAccount.mockReturnValue(
+      of({ ...defaultAccount, isAdmin: true } satisfies AccountDto),
+    );
+    dialogData = { initialTab: 'invites' };
+    createComponent();
+
+    expect(component['isAdmin']()).toBe(true);
+    expect(component['selectedTabIndex']()).toBe(3);
+    expect(fixture.nativeElement.querySelector('app-user-invites-panel')).toBeTruthy();
   });
 });

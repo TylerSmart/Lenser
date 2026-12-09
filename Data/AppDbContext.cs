@@ -42,6 +42,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<SystemRetentionSettings> SystemRetentionSettings => Set<SystemRetentionSettings>();
 
+    public DbSet<UserInvite> UserInvites => Set<UserInvite>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

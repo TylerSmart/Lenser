@@ -136,11 +136,19 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=Lenser;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
 
-      # JWT Authentication Secret
+      # JWT Authentication Secret (must be >= 32 chars; startup fails in Production if left at placeholder)
       Authentication__Jwt__Secret: "${JWT_SECRET}"
       Authentication__Jwt__Issuer: "Lenser"
       Authentication__Jwt__Audience: "Lenser"
       Authentication__Jwt__ExpirationMinutes: 1440
+
+      # Registration & Onboarding Policy (FirstUserOnly | InviteOnly | Disabled | Open)
+      Authentication__Registration__Mode: "FirstUserOnly"
+      # Optional: Allowlisted OIDC/local emails permitted even when public signup is closed
+      # Authentication__Registration__AllowedEmails__0: "family@example.com"
+
+      # OpenAPI / Scalar UI (disabled by default in Production; set true only if needed)
+      # OpenApi__Enabled: "false"
 
       # Optional: External OIDC / SSO (Google, Authentik, Keycloak, Entra ID)
       # Authentication__Oidc__Enabled: "true"
@@ -228,10 +236,16 @@ The following environment variables can be customized in `.env` or passed direct
 | `ASPNETCORE_ENVIRONMENT`                      | `Production`          | ASP.NET Core environment mode. Always set to `Production`.                   |
 | `ASPNETCORE_HTTP_PORTS`                       | `8080`                | Internal listening port inside the container.                                |
 | `ConnectionStrings__DefaultConnection`        | Required              | ADO.NET connection string pointing to SQL Server.                            |
-| `Authentication__Jwt__Secret`                 | Required              | Secret signing key for JWT tokens. Must be >= 32 characters.                 |
+| `Authentication__Jwt__Secret`                 | Required              | Secret signing key for JWT tokens. Must be >= 32 characters (startup fails in Production if left at placeholder). |
 | `Authentication__Jwt__Issuer`                 | `Lenser`      | Token issuer claim.                                                          |
 | `Authentication__Jwt__Audience`               | `Lenser`      | Token audience claim.                                                        |
 | `Authentication__Jwt__ExpirationMinutes`      | `1440` (24 hours)     | Session token validity duration in minutes.                                  |
+| `Authentication__Registration__Mode`          | `FirstUserOnly`       | Registration mode: `FirstUserOnly` (locks after 1st user), `InviteOnly`, `Disabled`, or `Open`. |
+| `Authentication__Registration__AllowedEmails__0` | -                  | Optional allowlisted email(s) permitted to register/auto-provision via OIDC when signup is closed. |
+| `OpenApi__Enabled`                            | `false` in Production | Enables `/api/openapi/v1.json` and `/api/scalar`. Automatically enabled in `Development`/`Testing`. |
+| `RateLimiting__Enabled`                       | `true`                | Enables IP/user fixed-window rate limiting on `/api/*` and strict throttling on `/api/auth/*`. |
+| `RateLimiting__AuthPermitLimit`               | `10`                  | Max requests per `AuthWindowSeconds` (`60`s) per client IP on login/register/profile/password. |
+| `RateLimiting__TrustPrivateProxyNetworks`     | `true`                | Trusts `X-Forwarded-For` / `X-Forwarded-Proto` from RFC 1918 & loopback reverse proxies. |
 | `Authentication__Oidc__Enabled`               | `false`               | Set to `true` to enable external Single Sign-On.                             |
 | `Authentication__Oidc__ProviderName`          | `OIDC`                | Display label on the login screen (e.g. `Google`, `Authentik`, `Keycloak`).  |
 | `Authentication__Oidc__Authority`             | -                     | OIDC Identity Provider discovery authority URL.                              |

@@ -4,8 +4,17 @@
 
 ## 1. Tenancy & Access Model
 
-- **Single-Tenant Self-Hosted Instance:** Every authenticated user on a Lenser server has full access to all monitored `Application`s, `IngestionKey`s, `HostNode`s, telemetry events, `ExceptionIssue`s, `AlarmRule`s, `AlarmIncident`s, and `NotificationChannel`s.
-- **No Workspace/Tenant Isolation:** Do not add multi-tenant scoping or per-user ownership filters that hide shared observability resources from other signed-in users. Preserve `IAuditable` (`CreatedBy`/`ModifiedBy`) for attribution on settings, keys, rules, and issue triage updates.
+- **`User` (`IAuditable`):**
+  - Stores local credentials (`Email`, `NormalizedEmail`, `Username`, `NormalizedUsername`, `PasswordHash`), `IsAdmin` privilege flag (granted automatically to the first registered user), and optional external OIDC identity (`ExternalProvider`, `ExternalSubjectId`).
+  - Persists user-level UI preferences in `ThemeSettings` (JSON up to 4000 chars) via `AccountController` (`/api/account/theme`).
+- **`UserInvite` (`IAuditable`):**
+  - Stores single-use, expiring, SHA-256 hashed invitation tokens (`inv_...` prefix, `TokenPrefix`, `TokenHash`, optional `Email`/`NormalizedEmail`, `ExpiresAt`, `RedeemedAt`, `RedeemedByUserId`, `RevokedAt`) created by Admin users via `/api/account/invites`.
+  - Controls account onboarding when `Authentication:Registration:Mode` is `FirstUserOnly` (Production default) or `InviteOnly`.
+- **`PersonalAccessToken` (`IAuditable`):**
+  - Stores SHA-256 hashed API/MCP tokens (`pat_...` prefix, `TokenPrefix`, `TokenHash`, `ExpiresAt`, `RevokedAt`, `LastUsedAt`) scoped to `UserId`.
+  - Authenticated by `PersonalAccessTokenAuthenticationHandler` for `/api/mcp` Streamable HTTP MCP endpoints.
+- **Single-Tenant Self-Hosted Instance:** Every authenticated user on a Lenser server has read access to all monitored `Application`s, `HostNode`s, telemetry events, `ExceptionIssue`s, `AlarmRule`s, and `AlarmIncident`s, while instance-level configuration (`Application` CRUD/keys, `Retention` settings/purge, `NotificationChannel`s, `AlarmRule` CRUD, `Host` deletes) requires an `IsAdmin` user.
+- **No Workspace/Tenant Isolation:** Do not add multi-tenant workspace partitioning that isolates monitored applications into separate customer tenants; preserve `IAuditable` (`CreatedBy`/`ModifiedBy`) for attribution on settings, keys, rules, and issue triage updates.
 
 ## 2. Monorepo & Template Sync Discipline
 

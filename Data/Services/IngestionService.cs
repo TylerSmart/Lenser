@@ -48,7 +48,11 @@ public sealed class IngestionService(
             .IngestionKeys.Include(k => k.Application)
             .FirstOrDefaultAsync(k => k.KeyHash == keyHash, cancellationToken);
 
-        if (key is null || key.RevokedAt is not null)
+        if (
+            key is null
+            || key.RevokedAt is not null
+            || !IngestionKeyGenerator.FixedTimeHashEquals(key.KeyHash, keyHash)
+        )
         {
             throw new UnauthorizedIngestionException("Invalid or revoked Lenser ingestion key.");
         }
@@ -95,9 +99,20 @@ public sealed class IngestionService(
             .IngestionKeys.AsNoTracking()
             .FirstOrDefaultAsync(k => k.KeyHash == keyHash, cancellationToken);
 
-        if (key is null || key.RevokedAt is not null)
+        if (
+            key is null
+            || key.RevokedAt is not null
+            || !IngestionKeyGenerator.FixedTimeHashEquals(key.KeyHash, keyHash)
+        )
         {
             throw new UnauthorizedIngestionException("Invalid or revoked Lenser ingestion key.");
+        }
+
+        if (key.KeyType == IngestionKeyType.PublicBrowser)
+        {
+            throw new ForbiddenException(
+                "Public browser ingestion keys cannot upload source maps."
+            );
         }
 
         return key.ApplicationId;
@@ -147,6 +162,20 @@ public sealed class IngestionService(
         CancellationToken cancellationToken
     )
     {
+        var totalBatchItems =
+            (request.Requests?.Count ?? 0)
+            + (request.Spans?.Count ?? 0)
+            + (request.Logs?.Count ?? 0)
+            + (request.Exceptions?.Count ?? 0)
+            + (request.Metrics?.Count ?? 0)
+            + (request.WebVitals?.Count ?? 0);
+        if (totalBatchItems > 1000)
+        {
+            throw new DomainValidationException(
+                "Ingestion batch exceeds maximum of 1,000 telemetry items."
+            );
+        }
+
         application.LastSeenAt = now;
         Guid? hostNodeId = null;
         HostNode? hostNode = null;
