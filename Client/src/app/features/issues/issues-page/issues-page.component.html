@@ -139,28 +139,30 @@
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef class="actions-col">Actions</th>
             <td mat-cell *matCellDef="let issue" class="actions-col">
-              <div class="issue-actions">
-                @if (formatStatus(issue.status) !== 'Resolved') {
-                  <button
-                    type="button"
-                    mat-stroked-button
-                    data-testid="resolve-issue-btn"
-                    (click)="setStatus(issue, 1, $event)"
-                  >
-                    Resolve
-                  </button>
-                }
-                @if (formatStatus(issue.status) !== 'Ignored') {
-                  <button type="button" mat-button (click)="setStatus(issue, 2, $event)">
-                    Ignore
-                  </button>
-                }
-                @if (formatStatus(issue.status) !== 'Open') {
-                  <button type="button" mat-stroked-button (click)="setStatus(issue, 0, $event)">
-                    Reopen
-                  </button>
-                }
-              </div>
+              @if (canOperate()) {
+                <div class="issue-actions">
+                  @if (formatStatus(issue.status) !== 'Resolved') {
+                    <button
+                      type="button"
+                      mat-stroked-button
+                      data-testid="resolve-issue-btn"
+                      (click)="setStatus(issue, 1, $event)"
+                    >
+                      Resolve
+                    </button>
+                  }
+                  @if (formatStatus(issue.status) !== 'Ignored') {
+                    <button type="button" mat-button (click)="setStatus(issue, 2, $event)">
+                      Ignore
+                    </button>
+                  }
+                  @if (formatStatus(issue.status) !== 'Open') {
+                    <button type="button" mat-stroked-button (click)="setStatus(issue, 0, $event)">
+                      Reopen
+                    </button>
+                  }
+                </div>
+              }
             </td>
           </ng-container>
 

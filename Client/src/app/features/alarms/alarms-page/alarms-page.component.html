@@ -9,16 +9,18 @@
     </div>
 
     <div class="header-actions">
-      <button
-        type="button"
-        mat-flat-button
-        data-testid="evaluate-alarms-btn"
-        [disabled]="isEvaluating()"
-        (click)="evaluateNow()"
-      >
-        <mat-icon>play_circle</mat-icon>
-        <span>{{ isEvaluating() ? 'Evaluating...' : 'Evaluate Rules Now' }}</span>
-      </button>
+      @if (canOperate()) {
+        <button
+          type="button"
+          mat-flat-button
+          data-testid="evaluate-alarms-btn"
+          [disabled]="isEvaluating()"
+          (click)="evaluateNow()"
+        >
+          <mat-icon>play_circle</mat-icon>
+          <span>{{ isEvaluating() ? 'Evaluating...' : 'Evaluate Rules Now' }}</span>
+        </button>
+      }
       <button type="button" mat-stroked-button (click)="loadAll()">
         <mat-icon>refresh</mat-icon>
         <span>Refresh</span>
@@ -134,30 +136,32 @@
                 <ng-container matColumnDef="actions">
                   <th mat-header-cell *matHeaderCellDef class="actions-col">Actions</th>
                   <td mat-cell *matCellDef="let inc" class="actions-col">
-                    <div class="table-actions">
-                      @if (isTriggeredOnly(inc.status)) {
-                        <button
-                          type="button"
-                          mat-flat-button
-                          data-testid="ack-incident-btn"
-                          (click)="acknowledgeIncident(inc)"
-                        >
-                          <mat-icon>check</mat-icon>
-                          <span>Acknowledge</span>
-                        </button>
-                      }
-                      @if (isStatusOpenOrAck(inc.status)) {
-                        <button
-                          type="button"
-                          mat-stroked-button
-                          data-testid="resolve-incident-btn"
-                          (click)="resolveIncident(inc)"
-                        >
-                          <mat-icon>done_all</mat-icon>
-                          <span>Resolve</span>
-                        </button>
-                      }
-                    </div>
+                    @if (canOperate()) {
+                      <div class="table-actions">
+                        @if (isTriggeredOnly(inc.status)) {
+                          <button
+                            type="button"
+                            mat-flat-button
+                            data-testid="ack-incident-btn"
+                            (click)="acknowledgeIncident(inc)"
+                          >
+                            <mat-icon>check</mat-icon>
+                            <span>Acknowledge</span>
+                          </button>
+                        }
+                        @if (isStatusOpenOrAck(inc.status)) {
+                          <button
+                            type="button"
+                            mat-stroked-button
+                            data-testid="resolve-incident-btn"
+                            (click)="resolveIncident(inc)"
+                          >
+                            <mat-icon>done_all</mat-icon>
+                            <span>Resolve</span>
+                          </button>
+                        }
+                      </div>
+                    }
                   </td>
                 </ng-container>
 
@@ -195,17 +199,19 @@
       </ng-template>
 
       <div class="tab-pane">
-        <div class="toolbar-row">
-          <button
-            type="button"
-            mat-flat-button
-            data-testid="create-rule-btn"
-            (click)="openCreateRuleDialog()"
-          >
-            <mat-icon>add</mat-icon>
-            <span>Create Alarm Rule</span>
-          </button>
-        </div>
+        @if (isAdmin()) {
+          <div class="toolbar-row">
+            <button
+              type="button"
+              mat-flat-button
+              data-testid="create-rule-btn"
+              (click)="openCreateRuleDialog()"
+            >
+              <mat-icon>add</mat-icon>
+              <span>Create Alarm Rule</span>
+            </button>
+          </div>
+        }
 
         <mat-card class="app-table-card">
           <div class="app-table-scroll">
@@ -263,16 +269,18 @@
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef class="actions-col">Actions</th>
                 <td mat-cell *matCellDef="let rule" class="actions-col">
-                  <div class="table-actions">
-                    <button type="button" mat-stroked-button (click)="openEditRuleDialog(rule)">
-                      <mat-icon>edit</mat-icon>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button" mat-stroked-button (click)="deleteRule(rule)">
-                      <mat-icon>delete</mat-icon>
-                      <span>Delete</span>
-                    </button>
-                  </div>
+                  @if (isAdmin()) {
+                    <div class="table-actions">
+                      <button type="button" mat-stroked-button (click)="openEditRuleDialog(rule)">
+                        <mat-icon>edit</mat-icon>
+                        <span>Edit</span>
+                      </button>
+                      <button type="button" mat-stroked-button (click)="deleteRule(rule)">
+                        <mat-icon>delete</mat-icon>
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  }
                 </td>
               </ng-container>
 
@@ -288,170 +296,172 @@
       </div>
     </mat-tab>
 
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <span class="tab-label-inner" data-testid="tab-channels">
-          <mat-icon aria-hidden="true">send</mat-icon>
-          <span>Channels ({{ channels().length }})</span>
-        </span>
-      </ng-template>
+    @if (isAdmin()) {
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <span class="tab-label-inner" data-testid="tab-channels">
+            <mat-icon aria-hidden="true">send</mat-icon>
+            <span>Channels ({{ channels().length }})</span>
+          </span>
+        </ng-template>
 
-      <div class="tab-pane">
-        <div class="toolbar-row">
-          <button
-            type="button"
-            mat-flat-button
-            data-testid="add-channel-btn"
-            (click)="openAddChannelDialog()"
-          >
-            <mat-icon>add_alert</mat-icon>
-            <span>Add Notification Channel</span>
-          </button>
-          <button
-            type="button"
-            mat-stroked-button
-            data-testid="send-digest-btn"
-            (click)="sendHealthDigest()"
-          >
-            <mat-icon>summarize</mat-icon>
-            <span>Send Health Digest Now</span>
-          </button>
-        </div>
-
-        @if (channels().length === 0) {
-          <mat-card class="empty-card">
-            <p>
-              No notification channels configured yet. Add ntfy, Slack Webhook, Pushover, or SMTP
-              Email (<code>mock://...</code> supported for safe local simulation).
-            </p>
-          </mat-card>
-        } @else {
-          <div class="cards-stack">
-            @for (ch of channels(); track ch.id) {
-              <mat-card class="item-card" data-testid="channel-card">
-                <div class="card-top">
-                  <div class="pill-group">
-                    <strong>{{ ch.name }}</strong>
-                    <span class="pill sub-pill">{{ formatChannelType(ch.channelType) }}</span>
-                    <span class="pill severity-pill"
-                      >Min: {{ formatSeverity(ch.minSeverity) }}</span
-                    >
-                  </div>
-                  <span
-                    class="pill"
-                    [class.enabled-pill]="ch.isEnabled"
-                    [class.disabled-pill]="!ch.isEnabled"
-                  >
-                    {{ ch.isEnabled ? 'Enabled' : 'Disabled' }}
-                  </span>
-                </div>
-
-                <p class="item-summary">
-                  Target: {{ ch.endpointUrl || ch.smtpHost || ch.recipientOrUserKey || '—' }}
-                  @if (ch.lastDeliveryStatus) {
-                    · Last status: {{ ch.lastDeliveryStatus }}
-                  }
-                </p>
-
-                <div class="card-actions">
-                  <button
-                    type="button"
-                    mat-flat-button
-                    data-testid="test-channel-btn"
-                    (click)="testChannel(ch)"
-                  >
-                    <mat-icon>science</mat-icon>
-                    <span>Test Notification</span>
-                  </button>
-                  <button type="button" mat-stroked-button (click)="openEditChannelDialog(ch)">
-                    <mat-icon>edit</mat-icon>
-                    <span>Edit</span>
-                  </button>
-                  <button type="button" mat-stroked-button (click)="deleteChannel(ch)">
-                    <mat-icon>delete</mat-icon>
-                    <span>Delete</span>
-                  </button>
-                </div>
-              </mat-card>
-            }
+        <div class="tab-pane">
+          <div class="toolbar-row">
+            <button
+              type="button"
+              mat-flat-button
+              data-testid="add-channel-btn"
+              (click)="openAddChannelDialog()"
+            >
+              <mat-icon>add_alert</mat-icon>
+              <span>Add Notification Channel</span>
+            </button>
+            <button
+              type="button"
+              mat-stroked-button
+              data-testid="send-digest-btn"
+              (click)="sendHealthDigest()"
+            >
+              <mat-icon>summarize</mat-icon>
+              <span>Send Health Digest Now</span>
+            </button>
           </div>
-        }
 
-        <mat-card class="app-table-card">
-          <div class="logs-table-header">
-            <h2>Recent Delivery Logs</h2>
-          </div>
-          @if (deliveryLogs().length === 0) {
-            <p class="empty-delivery-note">No notifications dispatched yet.</p>
+          @if (channels().length === 0) {
+            <mat-card class="empty-card">
+              <p>
+                No notification channels configured yet. Add ntfy, Slack Webhook, Pushover, or SMTP
+                Email (<code>mock://...</code> supported for safe local simulation).
+              </p>
+            </mat-card>
           } @else {
-            <div class="app-table-scroll">
-              <table
-                mat-table
-                [dataSource]="pagedDeliveryLogs()"
-                class="app-data-table"
-                aria-label="Recent delivery logs"
-              >
-                <ng-container matColumnDef="subject">
-                  <th mat-header-cell *matHeaderCellDef>Subject</th>
-                  <td mat-cell *matCellDef="let log">
-                    <strong>{{ log.subject }}</strong>
-                  </td>
-                </ng-container>
-
-                <ng-container matColumnDef="channelName">
-                  <th mat-header-cell *matHeaderCellDef>Channel</th>
-                  <td mat-cell *matCellDef="let log">{{ log.channelName }}</td>
-                </ng-container>
-
-                <ng-container matColumnDef="status">
-                  <th mat-header-cell *matHeaderCellDef>Outcome</th>
-                  <td mat-cell *matCellDef="let log">
+            <div class="cards-stack">
+              @for (ch of channels(); track ch.id) {
+                <mat-card class="item-card" data-testid="channel-card">
+                  <div class="card-top">
+                    <div class="pill-group">
+                      <strong>{{ ch.name }}</strong>
+                      <span class="pill sub-pill">{{ formatChannelType(ch.channelType) }}</span>
+                      <span class="pill severity-pill"
+                        >Min: {{ formatSeverity(ch.minSeverity) }}</span
+                      >
+                    </div>
                     <span
                       class="pill"
-                      [class.enabled-pill]="log.success"
-                      [class.severity-pill]="!log.success"
+                      [class.enabled-pill]="ch.isEnabled"
+                      [class.disabled-pill]="!ch.isEnabled"
                     >
-                      {{ log.success ? 'Delivered' : 'Failed' }}
+                      {{ ch.isEnabled ? 'Enabled' : 'Disabled' }}
                     </span>
-                  </td>
-                </ng-container>
+                  </div>
 
-                <ng-container matColumnDef="responseSummary">
-                  <th mat-header-cell *matHeaderCellDef>Response</th>
-                  <td mat-cell *matCellDef="let log" class="muted-cell">
-                    {{ log.responseSummary }}
-                  </td>
-                </ng-container>
+                  <p class="item-summary">
+                    Target: {{ ch.endpointUrl || ch.smtpHost || ch.recipientOrUserKey || '—' }}
+                    @if (ch.lastDeliveryStatus) {
+                      · Last status: {{ ch.lastDeliveryStatus }}
+                    }
+                  </p>
 
-                <ng-container matColumnDef="deliveredAt">
-                  <th mat-header-cell *matHeaderCellDef>Delivered At</th>
-                  <td mat-cell *matCellDef="let log" class="muted-cell nowrap-cell">
-                    {{ log.deliveredAt | date: 'short' }}
-                  </td>
-                </ng-container>
-
-                <tr mat-header-row *matHeaderRowDef="deliveryColumns"></tr>
-                <tr
-                  mat-row
-                  *matRowDef="let log; columns: deliveryColumns"
-                  data-testid="delivery-log-row"
-                ></tr>
-              </table>
+                  <div class="card-actions">
+                    <button
+                      type="button"
+                      mat-flat-button
+                      data-testid="test-channel-btn"
+                      (click)="testChannel(ch)"
+                    >
+                      <mat-icon>science</mat-icon>
+                      <span>Test Notification</span>
+                    </button>
+                    <button type="button" mat-stroked-button (click)="openEditChannelDialog(ch)">
+                      <mat-icon>edit</mat-icon>
+                      <span>Edit</span>
+                    </button>
+                    <button type="button" mat-stroked-button (click)="deleteChannel(ch)">
+                      <mat-icon>delete</mat-icon>
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </mat-card>
+              }
             </div>
-
-            <mat-paginator
-              data-testid="delivery-logs-paginator"
-              [length]="deliveryLogs().length"
-              [pageIndex]="deliveryPageIndex()"
-              [pageSize]="deliveryPageSize()"
-              [pageSizeOptions]="[10, 25, 50]"
-              showFirstLastButtons
-              aria-label="Select delivery logs page"
-              (page)="onDeliveryPageChange($event)"
-            />
           }
-        </mat-card>
-      </div>
-    </mat-tab>
+
+          <mat-card class="app-table-card">
+            <div class="logs-table-header">
+              <h2>Recent Delivery Logs</h2>
+            </div>
+            @if (deliveryLogs().length === 0) {
+              <p class="empty-delivery-note">No notifications dispatched yet.</p>
+            } @else {
+              <div class="app-table-scroll">
+                <table
+                  mat-table
+                  [dataSource]="pagedDeliveryLogs()"
+                  class="app-data-table"
+                  aria-label="Recent delivery logs"
+                >
+                  <ng-container matColumnDef="subject">
+                    <th mat-header-cell *matHeaderCellDef>Subject</th>
+                    <td mat-cell *matCellDef="let log">
+                      <strong>{{ log.subject }}</strong>
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="channelName">
+                    <th mat-header-cell *matHeaderCellDef>Channel</th>
+                    <td mat-cell *matCellDef="let log">{{ log.channelName }}</td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="status">
+                    <th mat-header-cell *matHeaderCellDef>Outcome</th>
+                    <td mat-cell *matCellDef="let log">
+                      <span
+                        class="pill"
+                        [class.enabled-pill]="log.success"
+                        [class.severity-pill]="!log.success"
+                      >
+                        {{ log.success ? 'Delivered' : 'Failed' }}
+                      </span>
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="responseSummary">
+                    <th mat-header-cell *matHeaderCellDef>Response</th>
+                    <td mat-cell *matCellDef="let log" class="muted-cell">
+                      {{ log.responseSummary }}
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="deliveredAt">
+                    <th mat-header-cell *matHeaderCellDef>Delivered At</th>
+                    <td mat-cell *matCellDef="let log" class="muted-cell nowrap-cell">
+                      {{ log.deliveredAt | date: 'short' }}
+                    </td>
+                  </ng-container>
+
+                  <tr mat-header-row *matHeaderRowDef="deliveryColumns"></tr>
+                  <tr
+                    mat-row
+                    *matRowDef="let log; columns: deliveryColumns"
+                    data-testid="delivery-log-row"
+                  ></tr>
+                </table>
+              </div>
+
+              <mat-paginator
+                data-testid="delivery-logs-paginator"
+                [length]="deliveryLogs().length"
+                [pageIndex]="deliveryPageIndex()"
+                [pageSize]="deliveryPageSize()"
+                [pageSizeOptions]="[10, 25, 50]"
+                showFirstLastButtons
+                aria-label="Select delivery logs page"
+                (page)="onDeliveryPageChange($event)"
+              />
+            }
+          </mat-card>
+        </div>
+      </mat-tab>
+    }
   </mat-tab-group>
 </div>

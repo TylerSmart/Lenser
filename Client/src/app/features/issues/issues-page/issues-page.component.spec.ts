@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { IssuesPageComponent } from './issues-page.component';
@@ -49,6 +50,19 @@ describe('IssuesPageComponent', () => {
       providers: [
         provideRouter([]),
         { provide: IssueService, useValue: mockIssues },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
+          },
+        },
         {
           provide: ObservabilityContextService,
           useValue: {

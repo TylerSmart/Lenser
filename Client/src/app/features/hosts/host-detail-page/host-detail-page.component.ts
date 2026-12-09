@@ -11,6 +11,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { HostNodeDetailDto, formatHostRoleLabel } from '../../../core/models/observability.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { HostService } from '../../../core/services/host/host.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -40,6 +41,7 @@ export class HostDetailPageComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly hostService = inject(HostService);
+  private readonly authService = inject(AuthService);
   protected readonly liveTailService = inject(LiveTailService);
   private readonly contextService = inject(ObservabilityContextService);
   private readonly dialog = inject(MatDialog);
@@ -49,6 +51,7 @@ export class HostDetailPageComponent {
 
   protected readonly detail = signal<HostNodeDetailDto | null>(null);
   protected readonly isLoading = signal(true);
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
   private readonly hostId = signal<string | null>(null);
 
   protected readonly chartLabels = computed(() => {

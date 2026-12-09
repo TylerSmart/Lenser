@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -15,6 +15,7 @@ import {
   RetentionPurgeResultDto,
   StorageInspectionDto,
 } from '../../../core/models/observability.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { RetentionService } from '../../../core/services/retention/retention.service';
 
 @Component({
@@ -35,6 +36,7 @@ import { RetentionService } from '../../../core/services/retention/retention.ser
 })
 export class SettingsPageComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
   private readonly retentionService = inject(RetentionService);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -57,6 +59,7 @@ export class SettingsPageComponent {
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
   protected readonly isPurging = signal(false);
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
 
   protected readonly form = this.fb.nonNullable.group({
     logRetentionDays: [14, [Validators.required, Validators.min(1), Validators.max(3650)]],
@@ -65,6 +68,13 @@ export class SettingsPageComponent {
   });
 
   constructor() {
+    effect(() => {
+      if (this.isAdmin()) {
+        this.form.enable({ emitEvent: false });
+      } else {
+        this.form.disable({ emitEvent: false });
+      }
+    });
     this.loadInspection();
   }
 

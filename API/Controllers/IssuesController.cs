@@ -1,7 +1,9 @@
+using App.API.Http;
 using App.Core.Common;
 using App.Core.Issues;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace App.API.Controllers;
 
@@ -35,6 +37,13 @@ public sealed class IssuesController(IIssueService issueService) : ControllerBas
 
     [HttpPatch("{id:guid}/status")]
     [HttpPut("{id:guid}/status")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(ExceptionIssueSummaryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateIssueStatus(

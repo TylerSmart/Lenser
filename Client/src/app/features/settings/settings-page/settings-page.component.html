@@ -7,16 +7,18 @@
       </p>
     </div>
 
-    <button
-      type="button"
-      mat-flat-button
-      data-testid="purge-expired-btn"
-      [disabled]="isPurging()"
-      (click)="purgeExpiredNow()"
-    >
-      <mat-icon>delete_sweep</mat-icon>
-      <span>{{ isPurging() ? 'Purging...' : 'Purge Expired Now' }}</span>
-    </button>
+    @if (isAdmin()) {
+      <button
+        type="button"
+        mat-flat-button
+        data-testid="purge-expired-btn"
+        [disabled]="isPurging()"
+        (click)="purgeExpiredNow()"
+      >
+        <mat-icon>delete_sweep</mat-icon>
+        <span>{{ isPurging() ? 'Purging...' : 'Purge Expired Now' }}</span>
+      </button>
+    }
   </div>
 
   @if (lastPurgeResult(); as purge) {
@@ -62,9 +64,13 @@
               No retention purge executed yet.
             }
           </span>
-          <button type="submit" mat-stroked-button [disabled]="isSaving()">
-            {{ isSaving() ? 'Saving...' : 'Save Retention Policy' }}
-          </button>
+          @if (isAdmin()) {
+            <button type="submit" mat-stroked-button [disabled]="isSaving()">
+              {{ isSaving() ? 'Saving...' : 'Save Retention Policy' }}
+            </button>
+          } @else {
+            <span class="last-purge-note">Admin access required to edit retention policies.</span>
+          }
         </div>
       </form>
     </mat-card>

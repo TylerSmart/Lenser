@@ -13,6 +13,7 @@ public static class CoreServiceCollectionExtensions
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.TryAddSingleton<ITelemetryStreamBroadcaster, NoOpTelemetryStreamBroadcaster>();
+        services.TryAddSingleton<IRoleCatalog, LenserRoleCatalog>();
 
         return services;
     }

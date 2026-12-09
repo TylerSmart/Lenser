@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
@@ -18,6 +18,7 @@ import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { ApplicationDto, SourceMapArtifactDto } from '../../../core/models/observability.models';
 import { ApplicationService } from '../../../core/services/application/application.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
 
 export interface SourceMapDialogData {
@@ -46,6 +47,7 @@ export class SourceMapDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly issueService = inject(IssueService);
   private readonly applicationService = inject(ApplicationService);
+  private readonly authService = inject(AuthService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialogRef = inject(MatDialogRef<SourceMapDialogComponent>);
   private readonly data = inject<SourceMapDialogData | null>(MAT_DIALOG_DATA, { optional: true });
@@ -55,6 +57,7 @@ export class SourceMapDialogComponent {
   protected readonly isUploading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly selectedFileName = signal<string | null>(null);
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
 
   protected readonly form = this.fb.nonNullable.group({
     applicationId: [this.data?.applicationId ?? '', [Validators.required]],

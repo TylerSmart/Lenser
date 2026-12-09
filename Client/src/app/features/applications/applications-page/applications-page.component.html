@@ -7,15 +7,17 @@
       </p>
     </div>
 
-    <button
-      type="button"
-      mat-flat-button
-      data-testid="apps-register-btn"
-      (click)="openCreateDialog()"
-    >
-      <mat-icon>add</mat-icon>
-      <span>Register Application</span>
-    </button>
+    @if (isAdmin()) {
+      <button
+        type="button"
+        mat-flat-button
+        data-testid="apps-register-btn"
+        (click)="openCreateDialog()"
+      >
+        <mat-icon>add</mat-icon>
+        <span>Register Application</span>
+      </button>
+    }
   </div>
 
   @if (isLoading()) {
@@ -105,96 +107,100 @@
               }
             </div>
 
-            <div class="app-item-actions">
-              <button
-                type="button"
-                mat-stroked-button
-                (click)="$event.stopPropagation(); openEditDialog(app)"
-              >
-                <mat-icon>edit</mat-icon>
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                mat-stroked-button
-                [disabled]="app.isSystemSelfMonitor"
-                [matTooltip]="
-                  app.isSystemSelfMonitor
-                    ? 'Built-in self-monitoring app cannot be deleted'
-                    : 'Delete application'
-                "
-                (click)="$event.stopPropagation(); deleteApplication(app)"
-              >
-                <mat-icon>delete</mat-icon>
-                <span>Delete</span>
-              </button>
-            </div>
-          </mat-card>
-        }
-      </section>
-
-      <section class="keys-panel" aria-label="Ingestion Keys">
-        @if (selectedApp(); as app) {
-          <mat-card class="keys-card">
-            <div class="keys-header">
-              <div>
-                <h2>{{ app.name }} — Ingestion Keys</h2>
-                <p class="subtitle">
-                  Pass keys via <code>X-Lenser-Key</code> or <code>Lenser:IngestionKey</code>.
-                </p>
-              </div>
-              <button
-                type="button"
-                mat-flat-button
-                data-testid="create-key-btn"
-                (click)="openCreateKeyDialog(app)"
-              >
-                <mat-icon>vpn_key</mat-icon>
-                <span>Create Key</span>
-              </button>
-            </div>
-
-            @if (isLoadingKeys()) {
-              <div class="loading-box"><mat-spinner diameter="28"></mat-spinner></div>
-            } @else if (keys().length === 0) {
-              <p class="empty-keys">
-                No ingestion keys created yet for {{ app.name }}. Click "Create Key" to mint one.
-              </p>
-            } @else {
-              <div class="keys-list">
-                @for (key of keys(); track key.id) {
-                  <div class="key-row" [class.revoked-key]="!!key.revokedAt">
-                    <div class="key-main">
-                      <div class="key-title-row">
-                        <strong>{{ key.name }}</strong>
-                        <span class="type-pill">{{ formatKeyType(key.keyType) }}</span>
-                        @if (key.revokedAt) {
-                          <span class="revoked-pill">Revoked</span>
-                        }
-                      </div>
-                      <div class="key-meta">
-                        <code>{{ key.keyPrefix }}...</code>
-                        <span>{{ key.rateLimitRps }} req/s</span>
-                        @if (key.lastUsedAt) {
-                          <span>Last used: {{ key.lastUsedAt | date: 'short' }}</span>
-                        } @else {
-                          <span>Never used</span>
-                        }
-                      </div>
-                    </div>
-
-                    @if (!key.revokedAt) {
-                      <button type="button" mat-stroked-button (click)="revokeKey(app, key)">
-                        Revoke
-                      </button>
-                    }
-                  </div>
-                }
+            @if (isAdmin()) {
+              <div class="app-item-actions">
+                <button
+                  type="button"
+                  mat-stroked-button
+                  (click)="$event.stopPropagation(); openEditDialog(app)"
+                >
+                  <mat-icon>edit</mat-icon>
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  mat-stroked-button
+                  [disabled]="app.isSystemSelfMonitor"
+                  [matTooltip]="
+                    app.isSystemSelfMonitor
+                      ? 'Built-in self-monitoring app cannot be deleted'
+                      : 'Delete application'
+                  "
+                  (click)="$event.stopPropagation(); deleteApplication(app)"
+                >
+                  <mat-icon>delete</mat-icon>
+                  <span>Delete</span>
+                </button>
               </div>
             }
           </mat-card>
         }
       </section>
+
+      @if (isAdmin()) {
+        <section class="keys-panel" aria-label="Ingestion Keys">
+          @if (selectedApp(); as app) {
+            <mat-card class="keys-card">
+              <div class="keys-header">
+                <div>
+                  <h2>{{ app.name }} — Ingestion Keys</h2>
+                  <p class="subtitle">
+                    Pass keys via <code>X-Lenser-Key</code> or <code>Lenser:IngestionKey</code>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  mat-flat-button
+                  data-testid="create-key-btn"
+                  (click)="openCreateKeyDialog(app)"
+                >
+                  <mat-icon>vpn_key</mat-icon>
+                  <span>Create Key</span>
+                </button>
+              </div>
+
+              @if (isLoadingKeys()) {
+                <div class="loading-box"><mat-spinner diameter="28"></mat-spinner></div>
+              } @else if (keys().length === 0) {
+                <p class="empty-keys">
+                  No ingestion keys created yet for {{ app.name }}. Click "Create Key" to mint one.
+                </p>
+              } @else {
+                <div class="keys-list">
+                  @for (key of keys(); track key.id) {
+                    <div class="key-row" [class.revoked-key]="!!key.revokedAt">
+                      <div class="key-main">
+                        <div class="key-title-row">
+                          <strong>{{ key.name }}</strong>
+                          <span class="type-pill">{{ formatKeyType(key.keyType) }}</span>
+                          @if (key.revokedAt) {
+                            <span class="revoked-pill">Revoked</span>
+                          }
+                        </div>
+                        <div class="key-meta">
+                          <code>{{ key.keyPrefix }}...</code>
+                          <span>{{ key.rateLimitRps }} req/s</span>
+                          @if (key.lastUsedAt) {
+                            <span>Last used: {{ key.lastUsedAt | date: 'short' }}</span>
+                          } @else {
+                            <span>Never used</span>
+                          }
+                        </div>
+                      </div>
+
+                      @if (!key.revokedAt) {
+                        <button type="button" mat-stroked-button (click)="revokeKey(app, key)">
+                          Revoke
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </mat-card>
+          }
+        </section>
+      }
     </div>
   }
 </div>

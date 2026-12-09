@@ -12,6 +12,7 @@ import {
   ExceptionOccurrenceDto,
   formatIssueStatusLabel,
 } from '../../../core/models/observability.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
 
 interface ParsedBreadcrumb {
@@ -36,6 +37,7 @@ interface ParsedBreadcrumb {
 })
 export class IssueDetailPageComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly authService = inject(AuthService);
   private readonly issueService = inject(IssueService);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -45,6 +47,7 @@ export class IssueDetailPageComponent {
   protected readonly selectedOccurrence = signal<ExceptionOccurrenceDto | null>(null);
   protected readonly showRawStack = signal(false);
   protected readonly isLoading = signal(true);
+  protected readonly canOperate = computed(() => this.authService.hasRole('User', 'Admin'));
 
   protected readonly breadcrumbs = computed<ParsedBreadcrumb[]>(() => {
     const raw = this.selectedOccurrence()?.breadcrumbsJson;

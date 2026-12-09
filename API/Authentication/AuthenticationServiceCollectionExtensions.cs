@@ -11,6 +11,7 @@ public static class AuthenticationServiceCollectionExtensions
     public const string McpPatScheme = "McpPat";
     public const string McpAuthorizationPolicy = "McpPersonalAccessTokenPolicy";
     public const string AdminAuthorizationPolicy = "AdminPolicy";
+    public const string OperatorOrAdminAuthorizationPolicy = "OperatorOrAdmin";
 
     public static IServiceCollection AddAppAuthentication(
         this IServiceCollection services,
@@ -25,6 +26,10 @@ public static class AuthenticationServiceCollectionExtensions
         services.AddSingleton<
             Microsoft.AspNetCore.Authorization.IAuthorizationHandler,
             AdminAuthorizationHandler
+        >();
+        services.AddSingleton<
+            Microsoft.AspNetCore.Authorization.IAuthorizationHandler,
+            RoleAuthorizationHandler
         >();
         services.AddMemoryCache();
 
@@ -54,6 +59,13 @@ public static class AuthenticationServiceCollectionExtensions
             options.AddPolicy(
                 AdminAuthorizationPolicy,
                 policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement())
+            );
+            options.AddPolicy(
+                OperatorOrAdminAuthorizationPolicy,
+                policy =>
+                    policy
+                        .RequireAuthenticatedUser()
+                        .AddRequirements(new RoleRequirement(AppRoles.User, AppRoles.Admin))
             );
         });
 

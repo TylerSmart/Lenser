@@ -9,6 +9,7 @@ import { AccountService } from '../../core/services/account/account.service';
 import { AuthService } from '../../core/services/auth/auth.service';
 import { PersonalAccessTokenService } from '../../core/services/personal-access-token/personal-access-token.service';
 import { UserInviteService } from '../../core/services/user-invite/user-invite.service';
+import { UserManagementService } from '../../core/services/user-management/user-management.service';
 import {
   AccountSettingsDialogComponent,
   AccountSettingsDialogData,
@@ -41,6 +42,12 @@ describe('AccountSettingsDialogComponent', () => {
     createInvite: ReturnType<typeof vi.fn>;
     revokeInvite: ReturnType<typeof vi.fn>;
     deleteInvite: ReturnType<typeof vi.fn>;
+  };
+
+  let mockUserManagementService: {
+    getOverview: ReturnType<typeof vi.fn>;
+    updateUserRole: ReturnType<typeof vi.fn>;
+    deleteUser: ReturnType<typeof vi.fn>;
   };
 
   let mockSnackBar: {
@@ -92,6 +99,20 @@ describe('AccountSettingsDialogComponent', () => {
       deleteInvite: vi.fn(),
     };
 
+    mockUserManagementService = {
+      getOverview: vi.fn().mockReturnValue(
+        of({
+          users: [],
+          availableRoles: [
+            { name: 'User', displayName: 'User', description: 'Standard access', isAdmin: false },
+            { name: 'Admin', displayName: 'Admin', description: 'Admin access', isAdmin: true },
+          ],
+        }),
+      ),
+      updateUserRole: vi.fn(),
+      deleteUser: vi.fn(),
+    };
+
     mockSnackBar = {
       open: vi.fn(),
     };
@@ -108,6 +129,7 @@ describe('AccountSettingsDialogComponent', () => {
         { provide: AuthService, useValue: mockAuthService },
         { provide: PersonalAccessTokenService, useValue: mockTokenService },
         { provide: UserInviteService, useValue: mockInviteService },
+        { provide: UserManagementService, useValue: mockUserManagementService },
         { provide: MatSnackBar, useValue: mockSnackBar },
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useFactory: () => dialogData },
@@ -250,21 +272,21 @@ describe('AccountSettingsDialogComponent', () => {
     expect(component['confirmPasswordErrorMatcher'].isErrorState(confirmControl, null)).toBe(false);
   });
 
-  it('hides Invites tab when user is not admin', () => {
+  it('hides Users tab when user is not admin', () => {
     createComponent();
     expect(component['isAdmin']()).toBe(false);
-    expect(fixture.nativeElement.querySelector('app-user-invites-panel')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-users-management-panel')).toBeNull();
   });
 
-  it('shows Invites tab and selects it when user isAdmin and initialTab is invites', () => {
+  it('shows Users tab and selects it when user isAdmin and initialTab is users', () => {
     mockAccountService.getAccount.mockReturnValue(
-      of({ ...defaultAccount, isAdmin: true } satisfies AccountDto),
+      of({ ...defaultAccount, isAdmin: true, role: 'Admin' } satisfies AccountDto),
     );
-    dialogData = { initialTab: 'invites' };
+    dialogData = { initialTab: 'users' };
     createComponent();
 
     expect(component['isAdmin']()).toBe(true);
     expect(component['selectedTabIndex']()).toBe(3);
-    expect(fixture.nativeElement.querySelector('app-user-invites-panel')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('app-users-management-panel')).toBeTruthy();
   });
 });

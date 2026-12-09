@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
 import { IssueDetailPageComponent } from './issue-detail-page.component';
 
@@ -78,6 +80,19 @@ describe('IssueDetailPageComponent', () => {
       providers: [
         provideRouter([]),
         { provide: IssueService, useValue: mockIssues },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
+          },
+        },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
         {
           provide: ActivatedRoute,

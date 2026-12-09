@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AlarmService } from '../../../core/services/alarm/alarm.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { NotificationChannelService } from '../../../core/services/notification-channel/notification-channel.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { AlarmsPageComponent } from './alarms-page.component';
@@ -59,6 +60,19 @@ describe('AlarmsPageComponent', () => {
             evaluateRules: vi
               .fn()
               .mockReturnValue(of({ rulesEvaluated: 7, incidentsTriggered: 1 })),
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
           },
         },
         {

@@ -44,21 +44,23 @@
               <span>Trace Waterfall</span>
             </a>
           }
-          @if (formatStatus(data.issue.status) !== 'Resolved') {
-            <button
-              type="button"
-              mat-flat-button
-              data-testid="detail-resolve-btn"
-              (click)="updateStatus(1)"
-            >
-              Resolve
-            </button>
-          }
-          @if (formatStatus(data.issue.status) !== 'Ignored') {
-            <button type="button" mat-stroked-button (click)="updateStatus(2)">Ignore</button>
-          }
-          @if (formatStatus(data.issue.status) !== 'Open') {
-            <button type="button" mat-stroked-button (click)="updateStatus(0)">Reopen</button>
+          @if (canOperate()) {
+            @if (formatStatus(data.issue.status) !== 'Resolved') {
+              <button
+                type="button"
+                mat-flat-button
+                data-testid="detail-resolve-btn"
+                (click)="updateStatus(1)"
+              >
+                Resolve
+              </button>
+            }
+            @if (formatStatus(data.issue.status) !== 'Ignored') {
+              <button type="button" mat-stroked-button (click)="updateStatus(2)">Ignore</button>
+            }
+            @if (formatStatus(data.issue.status) !== 'Open') {
+              <button type="button" mat-stroked-button (click)="updateStatus(0)">Reopen</button>
+            }
           }
         </div>
       </div>

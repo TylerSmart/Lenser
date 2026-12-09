@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +20,7 @@ import {
   ExceptionIssueSummaryDto,
   formatIssueStatusLabel,
 } from '../../../core/models/observability.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog.component';
@@ -46,6 +47,7 @@ import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog
 })
 export class IssuesPageComponent {
   private readonly issueService = inject(IssueService);
+  private readonly authService = inject(AuthService);
   private readonly contextService = inject(ObservabilityContextService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
@@ -71,6 +73,8 @@ export class IssuesPageComponent {
   protected readonly pageIndex = signal(0);
   protected readonly pageSize = signal(25);
   protected readonly isLoading = signal(true);
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
+  protected readonly canOperate = computed(() => this.authService.hasRole('User', 'Admin'));
 
   constructor() {
     let initialized = false;

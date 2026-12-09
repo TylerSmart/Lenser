@@ -18,6 +18,7 @@ import {
   healthSignalIcon,
 } from '../../../core/models/observability.models';
 import { ApplicationService } from '../../../core/services/application/application.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ApplicationDialogComponent } from '../application-dialog/application-dialog.component';
@@ -39,6 +40,7 @@ import { IngestionKeyDialogComponent } from '../ingestion-key-dialog/ingestion-k
 })
 export class ApplicationsPageComponent {
   private readonly applicationService = inject(ApplicationService);
+  private readonly authService = inject(AuthService);
   private readonly contextService = inject(ObservabilityContextService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -57,6 +59,7 @@ export class ApplicationsPageComponent {
   protected readonly selectedApp = computed(
     () => this.applications().find((a) => a.id === this.selectedAppId()) ?? null,
   );
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
 
   constructor() {
     this.loadApplications();
@@ -94,6 +97,12 @@ export class ApplicationsPageComponent {
 
   selectApplication(id: string): void {
     this.selectedAppId.set(id);
+    if (!this.isAdmin()) {
+      this.keys.set([]);
+      this.isLoadingKeys.set(false);
+      return;
+    }
+
     this.isLoadingKeys.set(true);
     this.applicationService.getIngestionKeys(id).subscribe({
       next: (keys) => {

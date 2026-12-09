@@ -5,6 +5,7 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { ApplicationService } from '../../../core/services/application/application.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { ApplicationsPageComponent } from './applications-page.component';
 
@@ -45,6 +46,19 @@ describe('ApplicationsPageComponent', () => {
       providers: [
         provideRouter([]),
         { provide: ApplicationService, useValue: mockAppService },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
+          },
+        },
         { provide: ObservabilityContextService, useValue: { applications: signal([]) } },
         { provide: MatDialog, useValue: { open: vi.fn() } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },

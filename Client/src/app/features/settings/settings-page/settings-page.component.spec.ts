@@ -1,6 +1,8 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { RetentionService } from '../../../core/services/retention/retention.service';
 import { SettingsPageComponent } from './settings-page.component';
 
@@ -46,6 +48,19 @@ describe('SettingsPageComponent', () => {
       imports: [SettingsPageComponent],
       providers: [
         { provide: RetentionService, useValue: mockRetention },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
+          },
+        },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
       ],
     }).compileComponents();

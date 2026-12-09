@@ -23,72 +23,74 @@
     <div class="error-banner" role="alert">{{ errorMessage() }}</div>
   }
 
-  <form [formGroup]="form" (ngSubmit)="onUpload()" class="upload-form">
-    <div class="row-two">
-      <mat-form-field appearance="outline">
-        <mat-label>Application</mat-label>
-        <mat-select formControlName="applicationId">
-          @for (app of applications(); track app.id) {
-            <mat-option [value]="app.id">{{ app.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+  @if (isAdmin()) {
+    <form [formGroup]="form" (ngSubmit)="onUpload()" class="upload-form">
+      <div class="row-two">
+        <mat-form-field appearance="outline">
+          <mat-label>Application</mat-label>
+          <mat-select formControlName="applicationId">
+            @for (app of applications(); track app.id) {
+              <mat-option [value]="app.id">{{ app.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>App Version</mat-label>
+          <input matInput formControlName="appVersion" placeholder="1.0.0" required />
+        </mat-form-field>
+      </div>
+
+      <div class="row-two">
+        <mat-form-field appearance="outline">
+          <mat-label>Bundle Name / Path</mat-label>
+          <input matInput formControlName="minifiedFilePath" placeholder="main.js" required />
+        </mat-form-field>
+
+        <div class="file-picker-wrap">
+          <input
+            #fileInput
+            id="sourcemap-file-input"
+            type="file"
+            accept=".map,.json"
+            hidden
+            (change)="onFileSelected($event)"
+          />
+          <button
+            type="button"
+            mat-stroked-button
+            class="file-picker-btn"
+            (click)="fileInput.click()"
+          >
+            <mat-icon>upload_file</mat-icon>
+            <span class="file-picker-label">{{ selectedFileName() || 'Choose .js.map File' }}</span>
+          </button>
+        </div>
+      </div>
 
       <mat-form-field appearance="outline">
-        <mat-label>App Version</mat-label>
-        <input matInput formControlName="appVersion" placeholder="1.0.0" required />
+        <mat-label>Source Map v3 JSON</mat-label>
+        <textarea
+          matInput
+          rows="4"
+          formControlName="sourceMapJson"
+          placeholder='{"version":3,"sources":[...],"mappings":"..."}'
+          required
+        ></textarea>
       </mat-form-field>
-    </div>
 
-    <div class="row-two">
-      <mat-form-field appearance="outline">
-        <mat-label>Bundle Name / Path</mat-label>
-        <input matInput formControlName="minifiedFilePath" placeholder="main.js" required />
-      </mat-form-field>
-
-      <div class="file-picker-wrap">
-        <input
-          #fileInput
-          id="sourcemap-file-input"
-          type="file"
-          accept=".map,.json"
-          hidden
-          (change)="onFileSelected($event)"
-        />
+      <div class="upload-actions">
         <button
-          type="button"
-          mat-stroked-button
-          class="file-picker-btn"
-          (click)="fileInput.click()"
+          type="submit"
+          mat-flat-button
+          data-testid="upload-sourcemap-btn"
+          [disabled]="isUploading()"
         >
-          <mat-icon>upload_file</mat-icon>
-          <span class="file-picker-label">{{ selectedFileName() || 'Choose .js.map File' }}</span>
+          {{ isUploading() ? 'Uploading...' : 'Upload Source Map' }}
         </button>
       </div>
-    </div>
-
-    <mat-form-field appearance="outline">
-      <mat-label>Source Map v3 JSON</mat-label>
-      <textarea
-        matInput
-        rows="4"
-        formControlName="sourceMapJson"
-        placeholder='{"version":3,"sources":[...],"mappings":"..."}'
-        required
-      ></textarea>
-    </mat-form-field>
-
-    <div class="upload-actions">
-      <button
-        type="submit"
-        mat-flat-button
-        data-testid="upload-sourcemap-btn"
-        [disabled]="isUploading()"
-      >
-        {{ isUploading() ? 'Uploading...' : 'Upload Source Map' }}
-      </button>
-    </div>
-  </form>
+    </form>
+  }
 
   <div class="artifacts-section">
     <h3>Uploaded Source Maps ({{ artifacts().length }})</h3>
@@ -106,14 +108,16 @@
                 <span>{{ item.uploadedAt | date: 'short' }}</span>
               </div>
             </div>
-            <button
-              type="button"
-              mat-icon-button
-              aria-label="Delete source map"
-              (click)="deleteArtifact(item.id)"
-            >
-              <mat-icon>delete</mat-icon>
-            </button>
+            @if (isAdmin()) {
+              <button
+                type="button"
+                mat-icon-button
+                aria-label="Delete source map"
+                (click)="deleteArtifact(item.id)"
+              >
+                <mat-icon>delete</mat-icon>
+              </button>
+            }
           </div>
         }
       </div>

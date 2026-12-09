@@ -6,6 +6,7 @@ export interface AccountDto {
   externalProvider: string | null;
   themeSettings?: string | null;
   isAdmin?: boolean;
+  role?: string;
 }
 
 export interface UpdateProfileRequest {

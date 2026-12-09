@@ -30,7 +30,7 @@
         <mat-icon>terminal</mat-icon>
         <span>{{ showAgentSetup() ? 'Hide Agent Setup' : 'Install Lenser.Agent' }}</span>
       </button>
-      @if (stats().offline > 0) {
+      @if (isAdmin() && stats().offline > 0) {
         <button
           type="button"
           mat-stroked-button

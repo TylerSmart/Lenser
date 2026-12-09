@@ -25,6 +25,7 @@ import {
   formatNotificationChannelTypeLabel,
 } from '../../../core/models/observability.models';
 import { AlarmService } from '../../../core/services/alarm/alarm.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { NotificationChannelService } from '../../../core/services/notification-channel/notification-channel.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -52,6 +53,7 @@ type AlarmsTab = 'incidents' | 'rules' | 'channels';
 })
 export class AlarmsPageComponent {
   private readonly alarmService = inject(AlarmService);
+  private readonly authService = inject(AuthService);
   private readonly channelService = inject(NotificationChannelService);
   private readonly contextService = inject(ObservabilityContextService);
   private readonly route = inject(ActivatedRoute);
@@ -89,6 +91,8 @@ export class AlarmsPageComponent {
   ] as const;
 
   protected readonly activeTab = signal<AlarmsTab>('incidents');
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
+  protected readonly canOperate = computed(() => this.authService.hasRole('User', 'Admin'));
   protected readonly activeTabIndex = computed(() => {
     const t = this.activeTab();
     return t === 'rules' ? 1 : t === 'channels' ? 2 : 0;
@@ -203,16 +207,21 @@ export class AlarmsPageComponent {
       next: (rules) => this.rules.set(rules),
     });
 
-    this.channelService.getChannels().subscribe({
-      next: (channels) => this.channels.set(channels),
-    });
+    if (this.isAdmin()) {
+      this.channelService.getChannels().subscribe({
+        next: (channels) => this.channels.set(channels),
+      });
 
-    this.channelService.getDeliveryLogs(null, 50).subscribe({
-      next: (logs) => {
-        this.deliveryLogs.set(logs);
-        this.deliveryPageIndex.set(0);
-      },
-    });
+      this.channelService.getDeliveryLogs(null, 50).subscribe({
+        next: (logs) => {
+          this.deliveryLogs.set(logs);
+          this.deliveryPageIndex.set(0);
+        },
+      });
+    } else {
+      this.channels.set([]);
+      this.deliveryLogs.set([]);
+    }
   }
 
   evaluateNow(): void {

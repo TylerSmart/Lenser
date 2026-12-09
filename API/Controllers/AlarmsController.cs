@@ -102,6 +102,13 @@ public sealed class AlarmsController(IAlarmService alarmService) : ControllerBas
     }
 
     [HttpPost("incidents/{id:guid}/acknowledge")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(AlarmIncidentDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> AcknowledgeIncident(
         Guid id,
@@ -113,6 +120,13 @@ public sealed class AlarmsController(IAlarmService alarmService) : ControllerBas
     }
 
     [HttpPost("incidents/{id:guid}/resolve")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(AlarmIncidentDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ResolveIncident(Guid id, CancellationToken cancellationToken)
     {
@@ -121,6 +135,13 @@ public sealed class AlarmsController(IAlarmService alarmService) : ControllerBas
     }
 
     [HttpPost("evaluate")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
     [ProducesResponseType(typeof(AlarmEvaluationSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> EvaluateRules(CancellationToken cancellationToken)
     {

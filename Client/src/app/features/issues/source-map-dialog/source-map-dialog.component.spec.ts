@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
 import { ApplicationService } from '../../../core/services/application/application.service';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
 import { SourceMapDialogComponent } from './source-map-dialog.component';
 
@@ -29,6 +31,19 @@ describe('SourceMapDialogComponent', () => {
       imports: [SourceMapDialogComponent],
       providers: [
         { provide: IssueService, useValue: mockIssues },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
+          },
+        },
         {
           provide: ApplicationService,
           useValue: {

@@ -14,6 +14,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import { HostNodeSummaryDto, formatHostRoleLabel } from '../../../core/models/observability.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { HostService } from '../../../core/services/host/host.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -39,6 +40,7 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 })
 export class HostsPageComponent {
   private readonly hostService = inject(HostService);
+  private readonly authService = inject(AuthService);
   private readonly contextService = inject(ObservabilityContextService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   protected readonly liveTailService = inject(LiveTailService);
@@ -53,6 +55,7 @@ export class HostsPageComponent {
   protected readonly roleFilter = signal<number | null>(null);
   protected readonly onlineOnly = signal(false);
   protected readonly showAgentSetup = signal(false);
+  protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
 
   protected readonly stats = computed(() => {
     const all = this.hosts();

@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { LiveHostMetricUpdateDto } from '../../../core/models/observability.models';
+import { AuthService } from '../../../core/services/auth/auth.service';
 import { HostService } from '../../../core/services/host/host.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -26,6 +27,19 @@ describe('HostDetailPageComponent', () => {
           useValue: {
             paramMap: of(convertToParamMap({ id: 'host-1' })),
             snapshot: { paramMap: convertToParamMap({ id: 'host-1' }) },
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
           },
         },
         {

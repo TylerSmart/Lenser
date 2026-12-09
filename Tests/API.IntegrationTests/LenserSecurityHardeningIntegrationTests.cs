@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Authentication;
+using App.Core.Common;
+using App.Core.Ingestion;
+using App.Core.Issues;
 using App.Core.Observability;
 using App.Core.Retention;
 using App.Core.SourceMaps;
@@ -147,5 +151,222 @@ public sealed class LenserSecurityHardeningIntegrationTests
         serverUploadReq.Headers.Add("X-Lenser-Key", serverKey.PlaintextKey);
         var serverUploadResp = await anonClient.SendAsync(serverUploadReq);
         Assert.AreEqual(HttpStatusCode.Created, serverUploadResp.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task ViewerOperatorAdminThreeTierRoles_EnforceReadOnlyTriageAndAdminBoundaries()
+    {
+        using var factory = new AppWebApplicationFactory().WithWebHostBuilder(builder =>
+            builder.UseSetting("Authentication:Registration:Mode", "FirstUserOnly")
+        );
+
+        using var adminClient = factory.CreateClient();
+        var adminReg = await adminClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest("tieradmin@example.com", "tieradmin", "Password123!")
+        );
+        adminReg.EnsureSuccessStatusCode();
+        var adminAuth = await adminReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(adminAuth);
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            adminAuth.Token
+        );
+
+        // Seed app, ingestion key, exploit probes -> incident, and exception -> issue
+        var appResp = await adminClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("Tier Test API", ApplicationEnvironment.Production)
+        );
+        appResp.EnsureSuccessStatusCode();
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await adminClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Ingest Key", IngestionKeyType.BackendOrRelay)
+        );
+        keyResp.EnsureSuccessStatusCode();
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        using var ingestClient = factory.CreateClient();
+        var probeItems = Enumerable
+            .Range(0, 6)
+            .Select(i => new IngestInboundRequestItem(
+                W3cTraceHelper.NewTraceId(),
+                W3cTraceHelper.NewSpanId(),
+                null,
+                DateTimeOffset.UtcNow,
+                "GET",
+                "/.env",
+                "/.env",
+                "q=' OR 1=1--",
+                404,
+                2.0 + i,
+                ClientIp: "203.0.113.7",
+                UserAgent: "nikto"
+            ))
+            .ToList();
+        var excItem = new IngestExceptionItem(
+            ExceptionType: "InvalidOperationException",
+            Message: "Tier boom",
+            StackTrace: "System.InvalidOperationException: Tier boom\n   at Orders.Submit() in Orders.cs:line 10",
+            SourceRole: TelemetrySourceRole.AngularClient,
+            AppVersion: "1.0.0"
+        );
+        using var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(Requests: probeItems, Exceptions: [excItem])
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await ingestClient.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        var evalResp = await adminClient.PostAsync("/api/alarms/evaluate", null);
+        evalResp.EnsureSuccessStatusCode();
+
+        var incidents = await adminClient.GetFromJsonAsync<PagedResultDto<AlarmIncidentDto>>(
+            $"/api/alarms/incidents?applicationId={app.Id}"
+        );
+        Assert.IsNotNull(incidents);
+        Assert.IsGreaterThanOrEqualTo(1, incidents.Items.Count);
+        var incidentId = incidents.Items[0].Id;
+
+        var issues = await adminClient.GetFromJsonAsync<PagedResultDto<ExceptionIssueSummaryDto>>(
+            $"/api/issues?applicationId={app.Id}"
+        );
+        Assert.IsNotNull(issues);
+        Assert.IsGreaterThanOrEqualTo(1, issues.Items.Count);
+        var issueId = issues.Items[0].Id;
+
+        // Invite Viewer and Operator (User)
+        var viewerInviteResp = await adminClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest("Read Only Viewer", Role: LenserRoleCatalog.ViewerRole)
+        );
+        viewerInviteResp.EnsureSuccessStatusCode();
+        var viewerInvite = await viewerInviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>();
+        Assert.IsNotNull(viewerInvite);
+
+        var operatorInviteResp = await adminClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest("On-Call Operator", Role: AppRoles.User)
+        );
+        operatorInviteResp.EnsureSuccessStatusCode();
+        var operatorInvite =
+            await operatorInviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>();
+        Assert.IsNotNull(operatorInvite);
+
+        using var viewerClient = factory.CreateClient();
+        var viewerReg = await viewerClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(
+                "viewer@example.com",
+                "tierviewer",
+                "Password123!",
+                viewerInvite.PlaintextToken
+            )
+        );
+        viewerReg.EnsureSuccessStatusCode();
+        var viewerAuth = await viewerReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(viewerAuth);
+        Assert.AreEqual(LenserRoleCatalog.ViewerRole, viewerAuth.Role);
+        Assert.IsFalse(viewerAuth.IsAdmin);
+        viewerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            viewerAuth.Token
+        );
+
+        using var operatorClient = factory.CreateClient();
+        var operatorReg = await operatorClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(
+                "operator@example.com",
+                "tieroperator",
+                "Password123!",
+                operatorInvite.PlaintextToken
+            )
+        );
+        operatorReg.EnsureSuccessStatusCode();
+        var operatorAuth = await operatorReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(operatorAuth);
+        Assert.AreEqual(AppRoles.User, operatorAuth.Role);
+        Assert.IsFalse(operatorAuth.IsAdmin);
+        operatorClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            operatorAuth.Token
+        );
+
+        // Viewer can read telemetry/retention, but cannot triage, evaluate alarms, or access admin keys
+        Assert.AreEqual(
+            HttpStatusCode.OK,
+            (await viewerClient.GetAsync("/api/applications")).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.OK,
+            (await viewerClient.GetAsync("/api/retention")).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (await viewerClient.PostAsync("/api/alarms/evaluate", null)).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (
+                await viewerClient.PostAsync(
+                    $"/api/alarms/incidents/{incidentId}/acknowledge",
+                    null
+                )
+            ).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (
+                await viewerClient.PatchAsJsonAsync(
+                    $"/api/issues/{issueId}/status",
+                    new UpdateIssueStatusRequest(ExceptionIssueStatus.Resolved)
+                )
+            ).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (await viewerClient.GetAsync($"/api/applications/{app.Id}/keys")).StatusCode
+        );
+
+        // Operator (User) can acknowledge/resolve incidents & triage issues, but is blocked from Admin endpoints
+        Assert.AreEqual(
+            HttpStatusCode.OK,
+            (
+                await operatorClient.PostAsync(
+                    $"/api/alarms/incidents/{incidentId}/acknowledge",
+                    null
+                )
+            ).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.OK,
+            (
+                await operatorClient.PatchAsJsonAsync(
+                    $"/api/issues/{issueId}/status",
+                    new UpdateIssueStatusRequest(ExceptionIssueStatus.Resolved)
+                )
+            ).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (
+                await operatorClient.PostAsJsonAsync(
+                    "/api/applications",
+                    new CreateApplicationRequest("Operator Denied", ApplicationEnvironment.Staging)
+                )
+            ).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.Forbidden,
+            (await operatorClient.GetAsync($"/api/applications/{app.Id}/keys")).StatusCode
+        );
     }
 }
