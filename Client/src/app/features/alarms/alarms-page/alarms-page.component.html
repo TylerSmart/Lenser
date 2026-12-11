@@ -327,11 +327,47 @@
             </button>
           </div>
 
+          <mat-card class="item-card" data-testid="pwa-push-card">
+            <div class="card-top">
+              <div class="pill-group">
+                <strong>PWA Web Push (This App)</strong>
+                <span
+                  class="pill"
+                  [class.enabled-pill]="pushService.isCurrentDeviceSubscribed()"
+                  [class.sub-pill]="!pushService.isCurrentDeviceSubscribed()"
+                >
+                  {{
+                    pushService.isCurrentDeviceSubscribed()
+                      ? 'Subscribed on this device'
+                      : 'Not enabled on this device'
+                  }}
+                </span>
+              </div>
+              <span class="pill sub-pill">{{ enabledPushDeviceCount() }} enabled devices</span>
+            </div>
+            <p class="item-summary">
+              Receive instant browser &amp; mobile PWA push alerts when alarm incidents trigger or
+              health digests run.
+            </p>
+            <div class="card-actions">
+              <button
+                type="button"
+                mat-stroked-button
+                data-testid="manage-pwa-push-btn"
+                (click)="openPushNotificationsSettings()"
+              >
+                <mat-icon>notifications_active</mat-icon>
+                <span>Manage PWA Push Devices</span>
+              </button>
+            </div>
+          </mat-card>
+
           @if (channels().length === 0) {
             <mat-card class="empty-card">
               <p>
-                No notification channels configured yet. Add ntfy, Slack Webhook, Pushover, or SMTP
-                Email (<code>mock://...</code> supported for safe local simulation).
+                No notification channels configured yet. Add ntfy, Slack Webhook, Discord Webhook,
+                Pushover, or SMTP Email (<code>mock://...</code> supported for safe local
+                simulation).
               </p>
             </mat-card>
           } @else {

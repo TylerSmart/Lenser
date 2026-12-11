@@ -1,6 +1,7 @@
 using App.Core.Exceptions;
 using App.Core.Notifications;
 using App.Core.Observability;
+using App.Core.Push;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,8 @@ namespace App.Data.Services;
 
 public sealed class NotificationChannelService(
     AppDbContext dbContext,
-    INotificationDispatcher dispatcher
+    INotificationDispatcher dispatcher,
+    IPushNotificationService? pushNotificationService = null
 ) : INotificationChannelService
 {
     public async Task<IReadOnlyList<NotificationChannelDto>> GetChannelsAsync(
@@ -240,6 +242,27 @@ public sealed class NotificationChannelService(
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
+        if (!request.ChannelId.HasValue && pushNotificationService is not null)
+        {
+            try
+            {
+                await pushNotificationService.SendToAllSubscribedUsersAsync(
+                    new PushNotificationMessage(
+                        Title: subject,
+                        Body: TruncateForPush(body, 220),
+                        Url: "/alarms",
+                        Tag: "lenser-digest",
+                        Urgency: PushNotificationUrgency.Low
+                    ),
+                    cancellationToken
+                );
+            }
+            catch
+            {
+                // Push delivery failures must not fail digest dispatch
+            }
+        }
+
         return new NotificationDispatchResultDto(
             targets.Count,
             ok,
@@ -386,6 +409,7 @@ public sealed class NotificationChannelService(
         {
             case NotificationChannelType.Ntfy:
             case NotificationChannelType.SlackWebhook:
+            case NotificationChannelType.DiscordWebhook:
                 if (
                     string.IsNullOrWhiteSpace(endpointUrl)
                     || !Uri.TryCreate(endpointUrl.Trim(), UriKind.Absolute, out _)
@@ -424,6 +448,18 @@ public sealed class NotificationChannelService(
                 }
                 break;
         }
+    }
+
+    private static string TruncateForPush(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value.Length <= maxLength
+            ? value
+            : string.Concat(value.AsSpan(0, maxLength - 3), "...");
     }
 
     private static NotificationChannelDto ToDto(NotificationChannel c) =>

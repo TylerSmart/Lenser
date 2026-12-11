@@ -159,6 +159,43 @@ public sealed class Milestone4SecurityAlarmsAndMcpE2ETests : E2ETestBase
         );
     }
 
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task AlarmsChannels_DiscordWebhookAndPwaPushButton_WorkEndToEnd()
+    {
+        await RegisterAndLoginAsync();
+
+        await Page.Locator("a[routerlink='/alarms']").First.ClickAsync();
+        await Page.GetByTestId("tab-channels").ClickAsync();
+
+        // 1. Add and test a mock Discord Webhook channel
+        await Page.GetByTestId("add-channel-btn").ClickAsync();
+        var chDialog = Page.Locator("app-notification-channel-dialog");
+        await Expect(chDialog).ToBeVisibleAsync();
+
+        await chDialog.Locator("input[formcontrolname='name']").FillAsync("SecOps Discord");
+        await chDialog.Locator("mat-select[formcontrolname='channelType']").ClickAsync();
+        await Page.Locator("mat-option").Filter(new() { HasText = "Discord Webhook" }).ClickAsync();
+        await chDialog
+            .Locator("input[formcontrolname='endpointUrl']")
+            .FillAsync("mock://discord.mock.local/api/webhooks/1/tok");
+        await chDialog.GetByTestId("save-channel-submit").ClickAsync();
+        await Expect(chDialog).Not.ToBeVisibleAsync();
+
+        var card = Page.GetByTestId("channel-card").Filter(new() { HasText = "SecOps Discord" });
+        await Expect(card).ToContainTextAsync("SecOps Discord");
+        await Expect(card).ToContainTextAsync("Discord Webhook");
+
+        await card.GetByTestId("test-channel-btn").ClickAsync();
+        await Expect(Page.GetByTestId("delivery-log-row").First)
+            .ToContainTextAsync("Simulated 200 OK");
+
+        // 2. Open PWA Push Devices panel directly from Alarms -> Channels card
+        await Expect(Page.GetByTestId("pwa-push-card")).ToBeVisibleAsync();
+        await Page.GetByTestId("manage-pwa-push-btn").ClickAsync();
+        await Expect(Page.Locator("app-push-notifications-panel")).ToBeVisibleAsync();
+    }
+
     private async Task<string> GetAccessTokenAsync()
     {
         var token = await Page.EvaluateAsync<string?>(

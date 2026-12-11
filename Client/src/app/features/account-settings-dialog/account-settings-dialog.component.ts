@@ -37,6 +37,7 @@ import { AccountDto } from '../../core/models/account.models';
 import { AccountService, AccountSettingsTab } from '../../core/services/account/account.service';
 import { AuthService } from '../../core/services/auth/auth.service';
 import { PersonalAccessTokensPanelComponent } from '../mcp-tokens/personal-access-tokens-panel/personal-access-tokens-panel.component';
+import { PushNotificationsPanelComponent } from '../push-notifications/push-notifications-panel/push-notifications-panel.component';
 import { UsersManagementPanelComponent } from '../users-management/users-management-panel/users-management-panel.component';
 
 export interface AccountSettingsDialogData {
@@ -77,6 +78,7 @@ class ConfirmPasswordErrorStateMatcher implements ErrorStateMatcher {
     MatTabsModule,
     MatProgressSpinnerModule,
     PersonalAccessTokensPanelComponent,
+    PushNotificationsPanelComponent,
     UsersManagementPanelComponent,
   ],
   templateUrl: './account-settings-dialog.component.html',
@@ -335,6 +337,8 @@ export class AccountSettingsDialogComponent implements OnInit {
     switch (tab) {
       case 'users':
       case 'invites':
+        return 4;
+      case 'notifications':
         return 3;
       case 'tokens':
         return 2;

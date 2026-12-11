@@ -101,6 +101,7 @@ export class NotificationChannelDialogComponent {
     if (val === 'SlackWebhook') return 1;
     if (val === 'Pushover') return 2;
     if (val === 'SmtpEmail') return 3;
+    if (val === 'DiscordWebhook') return 4;
     return 0;
   }
 

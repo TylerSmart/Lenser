@@ -15,6 +15,8 @@ export const APP_LOGIN_SUBTITLE =
 export const APP_REGISTER_SUBTITLE =
   'Create an account to monitor applications, traces, hosts, and security alarms';
 export const APP_PWA_SUBTITLE = 'Add to your Home Screen for quick, full-screen access';
+export const APP_PUSH_DESCRIPTION =
+  'Receive instant push notifications on this device for triggered alarm incidents and scheduled health digests.';
 export const APP_PWA_SUPPRESS_UPDATE_URL_SEGMENTS: readonly string[] = [];
 
 export const APP_PREVIEW_HEADING = 'Lenser Observability';

@@ -110,6 +110,7 @@ public enum NotificationChannelType
     SlackWebhook = 1,
     Pushover = 2,
     SmtpEmail = 3,
+    DiscordWebhook = 4,
 }
 
 public enum NotificationEventType

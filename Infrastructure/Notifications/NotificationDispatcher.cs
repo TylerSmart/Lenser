@@ -46,6 +46,10 @@ public sealed class NotificationDispatcher(HttpClient httpClient) : INotificatio
                     command,
                     cancellationToken
                 ),
+                NotificationChannelType.DiscordWebhook => await DispatchDiscordAsync(
+                    command,
+                    cancellationToken
+                ),
                 NotificationChannelType.Pushover => await DispatchPushoverAsync(
                     command,
                     cancellationToken
@@ -159,6 +163,83 @@ public sealed class NotificationDispatcher(HttpClient httpClient) : INotificatio
             response.IsSuccessStatusCode,
             $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}"
         );
+    }
+
+    private async Task<NotificationTransportOutcome> DispatchDiscordAsync(
+        NotificationDispatchCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        if (
+            string.IsNullOrWhiteSpace(command.EndpointUrl)
+            || !Uri.TryCreate(command.EndpointUrl, UriKind.Absolute, out var uri)
+        )
+        {
+            return new NotificationTransportOutcome(
+                false,
+                "Invalid or missing Discord webhook URL."
+            );
+        }
+
+        if (IsSimulatedEndpoint(uri))
+        {
+            return new NotificationTransportOutcome(
+                true,
+                $"Simulated 200 OK (DiscordWebhook -> {uri.Host})"
+            );
+        }
+
+        if (await ValidateWebhookTargetAsync(uri, cancellationToken) is { } ssrfError)
+        {
+            return new NotificationTransportOutcome(false, ssrfError);
+        }
+
+        var color = command.Severity switch
+        {
+            AlarmSeverity.Critical => 0xED4245,
+            AlarmSeverity.Warning => 0xF59E0B,
+            _ => 0x5865F2,
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+        {
+            Content = JsonContent.Create(
+                new
+                {
+                    username = "Lenser",
+                    embeds = new[]
+                    {
+                        new
+                        {
+                            title = Truncate(command.Subject, 256),
+                            description = Truncate(command.MessageBody, 4096),
+                            color,
+                            footer = new { text = $"Lenser · {command.ChannelName}" },
+                            timestamp = DateTimeOffset.UtcNow.ToString("O"),
+                        },
+                    },
+                }
+            ),
+        };
+        request.Options.Set(LenserInternalRequestOption, true);
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        return new NotificationTransportOutcome(
+            response.IsSuccessStatusCode,
+            $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}"
+        );
+    }
+
+    private static string Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value.Length <= maxLength
+            ? value
+            : string.Concat(value.AsSpan(0, maxLength - 3), "...");
     }
 
     private async Task<NotificationTransportOutcome> DispatchPushoverAsync(

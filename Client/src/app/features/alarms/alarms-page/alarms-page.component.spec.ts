@@ -4,10 +4,12 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { AccountService } from '../../../core/services/account/account.service';
 import { AlarmService } from '../../../core/services/alarm/alarm.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { NotificationChannelService } from '../../../core/services/notification-channel/notification-channel.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+import { PushNotificationService } from '../../../core/services/push-notification/push-notification.service';
 import { AlarmsPageComponent } from './alarms-page.component';
 
 describe('AlarmsPageComponent', () => {
@@ -87,6 +89,20 @@ describe('AlarmsPageComponent', () => {
           useValue: {
             selectedApplicationIds: signal<readonly string[]>([]),
             selectedApplicationId: signal<string | null>(null),
+          },
+        },
+        {
+          provide: AccountService,
+          useValue: { openAccountSettingsDialog: vi.fn() },
+        },
+        {
+          provide: PushNotificationService,
+          useValue: {
+            isSupported: signal(true),
+            permission: signal('default'),
+            isCurrentDeviceSubscribed: signal(false),
+            subscriptions: signal([]),
+            loadState: vi.fn().mockResolvedValue(undefined),
           },
         },
         { provide: MatDialog, useValue: { open: vi.fn() } },

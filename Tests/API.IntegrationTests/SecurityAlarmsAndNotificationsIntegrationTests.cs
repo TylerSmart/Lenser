@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using App.Core.Alarms;
@@ -11,7 +12,9 @@ using App.Core.Common;
 using App.Core.Ingestion;
 using App.Core.Notifications;
 using App.Core.Observability;
+using App.Core.Push;
 using App.Core.Security;
+using App.Infrastructure.Push;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace App.API.IntegrationTests;
@@ -193,6 +196,127 @@ public sealed class SecurityAlarmsAndNotificationsIntegrationTests
         );
         Assert.IsNotNull(deliveryLogs);
         Assert.IsGreaterThanOrEqualTo(3, deliveryLogs.Count); // Test + Digest + Alarm
+    }
+
+    [TestMethod]
+    public async Task DiscordWebhook_AndWebPush_AlarmAndDigestDelivery_WorkEndToEnd()
+    {
+        await RegisterAndAuthorizeAsync("discordpush@example.com", "discordpush", "Password123!");
+
+        // 1. Create DiscordWebhook channel and test + digest
+        var chResp = await _client.PostAsJsonAsync(
+            "/api/notifications/channels",
+            new CreateNotificationChannelRequest(
+                Name: "SecOps Mock Discord",
+                ChannelType: NotificationChannelType.DiscordWebhook,
+                EndpointUrl: "mock://discord.mock.local/api/webhooks/1/tok",
+                MinSeverity: AlarmSeverity.Info,
+                EnableScheduledDigest: true
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Created, chResp.StatusCode);
+        var channel = await chResp.Content.ReadFromJsonAsync<NotificationChannelDto>();
+        Assert.IsNotNull(channel);
+        Assert.AreEqual(NotificationChannelType.DiscordWebhook, channel.ChannelType);
+
+        var testResp = await _client.PostAsync(
+            $"/api/notifications/channels/{channel.Id}/test",
+            null
+        );
+        Assert.AreEqual(HttpStatusCode.OK, testResp.StatusCode);
+        var testRes = await testResp.Content.ReadFromJsonAsync<NotificationDispatchResultDto>();
+        Assert.IsNotNull(testRes);
+        Assert.AreEqual(1, testRes.SuccessCount);
+
+        // 2. Register simulated Web Push subscription
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var p = ecdh.ExportParameters(false);
+        var pub = new byte[65];
+        pub[0] = 0x04;
+        Buffer.BlockCopy(p.Q.X!, 0, pub, 33 - p.Q.X!.Length, p.Q.X!.Length);
+        Buffer.BlockCopy(p.Q.Y!, 0, pub, 65 - p.Q.Y!.Length, p.Q.Y!.Length);
+        var p256dh = WebPushCrypto.Base64UrlEncode(pub);
+        var authSecret = WebPushCrypto.Base64UrlEncode(RandomNumberGenerator.GetBytes(16));
+
+        var subResp = await _client.PostAsJsonAsync(
+            "/api/push/subscriptions",
+            new RegisterPushSubscriptionRequest(
+                "https://push.example.com/lenser-alarm-device",
+                p256dh,
+                authSecret,
+                "OnCall Phone"
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.OK, subResp.StatusCode);
+
+        // 3. Broadcast health digest -> delivers Discord channel AND Web Push subscription
+        var digestResp = await _client.PostAsJsonAsync(
+            "/api/notifications/digest",
+            new SendNotificationDigestRequest(null, 24)
+        );
+        Assert.AreEqual(HttpStatusCode.OK, digestResp.StatusCode);
+
+        var subsAfterDigest = await _client.GetFromJsonAsync<List<PushSubscriptionDto>>(
+            "/api/push/subscriptions"
+        );
+        Assert.IsNotNull(subsAfterDigest);
+        Assert.HasCount(1, subsAfterDigest);
+        var firstDelivery = subsAfterDigest[0].LastDeliveredAt;
+        Assert.IsNotNull(firstDelivery);
+        StringAssert.Contains(subsAfterDigest[0].LastDeliveryStatus ?? "", "201");
+
+        // 4. Ingest probe burst & evaluate alarms -> pushes incident notification to Web Push device
+        var appResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("Push Edge API", ApplicationEnvironment.Production)
+        );
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+        var keyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Push Edge Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var probeItems = Enumerable
+            .Range(0, 6)
+            .Select(i => new IngestInboundRequestItem(
+                W3cTraceHelper.NewTraceId(),
+                W3cTraceHelper.NewSpanId(),
+                null,
+                DateTimeOffset.UtcNow,
+                "GET",
+                "/.env",
+                "/.env",
+                "q=' OR 1=1--",
+                404,
+                2.5 + i,
+                ClientIp: "198.51.100.77",
+                UserAgent: "nikto"
+            ))
+            .ToList();
+
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(new IngestBatchRequest(Requests: probeItems)),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await _client.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        var evalResp = await _client.PostAsync("/api/alarms/evaluate", null);
+        Assert.AreEqual(HttpStatusCode.OK, evalResp.StatusCode);
+        var evalSummary = await evalResp.Content.ReadFromJsonAsync<AlarmEvaluationSummaryDto>();
+        Assert.IsNotNull(evalSummary);
+        Assert.IsGreaterThanOrEqualTo(1, evalSummary.IncidentsTriggered);
+        Assert.IsGreaterThanOrEqualTo(2, evalSummary.NotificationsDispatched);
+
+        var subsAfterAlarm = await _client.GetFromJsonAsync<List<PushSubscriptionDto>>(
+            "/api/push/subscriptions"
+        );
+        Assert.IsNotNull(subsAfterAlarm);
+        Assert.IsTrue(subsAfterAlarm[0].LastDeliveredAt >= firstDelivery);
     }
 
     private async Task<AuthResponse> RegisterAndAuthorizeAsync(

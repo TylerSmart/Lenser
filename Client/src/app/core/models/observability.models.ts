@@ -849,6 +849,9 @@ export function formatNotificationChannelTypeLabel(value: number | string): stri
     case 3:
     case 'SmtpEmail':
       return 'SMTP Email';
+    case 4:
+    case 'DiscordWebhook':
+      return 'Discord Webhook';
     default:
       return String(value);
   }

@@ -6,6 +6,7 @@ using App.Core.Hosts;
 using App.Core.Ingestion;
 using App.Core.Issues;
 using App.Core.Notifications;
+using App.Core.Push;
 using App.Core.Retention;
 using App.Core.Rollups;
 using App.Core.Security;
@@ -79,6 +80,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<ISecurityRadarService, SecurityRadarService>();
         services.AddScoped<INotificationChannelService, NotificationChannelService>();
         services.AddScoped<IAlarmService, AlarmService>();
+        services.AddScoped<IPushNotificationService, PushNotificationService>();
 
         if (
             string.Equals(

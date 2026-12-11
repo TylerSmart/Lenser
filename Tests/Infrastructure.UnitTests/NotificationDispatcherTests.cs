@@ -129,4 +129,97 @@ public sealed class NotificationDispatcherTests
         StringAssert.Contains(handler.LastBody, "CPU Spike");
         StringAssert.Contains(handler.LastBody, "CPU at 96%");
     }
+
+    [TestMethod]
+    public async Task DispatchAsync_DiscordWebhook_PostsSeverityEmbedAndRejectsLocalhost()
+    {
+        using var handler = new CapturingHttpHandler();
+        using var client = new HttpClient(handler);
+        var dispatcher = new NotificationDispatcher(client);
+
+        var criticalRes = await dispatcher.DispatchAsync(
+            new NotificationDispatchCommand(
+                NotificationChannelType.DiscordWebhook,
+                "Ops Discord",
+                "https://discord.com/api/webhooks/123456/abcdef",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true,
+                new string('A', 300),
+                "Critical failure detected",
+                AlarmSeverity.Critical
+            )
+        );
+
+        Assert.IsTrue(criticalRes.Success);
+        Assert.IsTrue(handler.HadInternalMarker);
+        Assert.IsNotNull(handler.LastBody);
+        StringAssert.Contains(handler.LastBody, "\"username\":\"Lenser\"");
+        StringAssert.Contains(handler.LastBody, "\"color\":15548997");
+        StringAssert.Contains(handler.LastBody, "Lenser \\u00B7 Ops Discord");
+
+        var warningRes = await dispatcher.DispatchAsync(
+            new NotificationDispatchCommand(
+                NotificationChannelType.DiscordWebhook,
+                "Warn Discord",
+                "https://discord.com/api/webhooks/123456/abcdef",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true,
+                "High Latency",
+                "p95 elevated",
+                AlarmSeverity.Warning
+            )
+        );
+        Assert.IsTrue(warningRes.Success);
+        StringAssert.Contains(handler.LastBody!, "\"color\":16096779");
+
+        var ssrfRes = await dispatcher.DispatchAsync(
+            new NotificationDispatchCommand(
+                NotificationChannelType.DiscordWebhook,
+                "Local Discord",
+                "http://127.0.0.1:8080/api/webhooks/1/2",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true,
+                "Subject",
+                "Body",
+                AlarmSeverity.Info
+            )
+        );
+        Assert.IsFalse(ssrfRes.Success);
+        StringAssert.Contains(ssrfRes.ResponseSummary, "not permitted");
+
+        var simRes = await dispatcher.DispatchAsync(
+            new NotificationDispatchCommand(
+                NotificationChannelType.DiscordWebhook,
+                "Mock Discord",
+                "mock://discord.mock.local/api/webhooks/1/2",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true,
+                "Sim",
+                "Sim Body",
+                AlarmSeverity.Info
+            )
+        );
+        Assert.IsTrue(simRes.Success);
+        StringAssert.Contains(simRes.ResponseSummary, "Simulated 200 OK");
+    }
 }

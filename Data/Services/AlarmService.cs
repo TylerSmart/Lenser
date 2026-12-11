@@ -7,6 +7,7 @@ using App.Core.Interfaces;
 using App.Core.LiveTail;
 using App.Core.Notifications;
 using App.Core.Observability;
+using App.Core.Push;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,8 @@ public sealed class AlarmService(
     AppDbContext dbContext,
     INotificationChannelService? notificationChannelService = null,
     ITelemetryStreamBroadcaster? streamBroadcaster = null,
-    IUserContext? userContext = null
+    IUserContext? userContext = null,
+    IPushNotificationService? pushNotificationService = null
 ) : IAlarmService
 {
     private readonly ITelemetryStreamBroadcaster _broadcaster =
@@ -1036,22 +1038,50 @@ public sealed class AlarmService(
         }
 
         var dispatched = 0;
-        if (notificationChannelService is not null)
+        if (notificationChannelService is not null || pushNotificationService is not null)
         {
             foreach (var (incident, _) in createdIncidents)
             {
-                try
+                if (notificationChannelService is not null)
                 {
-                    dispatched += await notificationChannelService.DispatchAlarmIncidentAsync(
-                        incident.Severity,
-                        incident.Title,
-                        incident.Summary,
-                        cancellationToken
-                    );
+                    try
+                    {
+                        dispatched += await notificationChannelService.DispatchAlarmIncidentAsync(
+                            incident.Severity,
+                            incident.Title,
+                            incident.Summary,
+                            cancellationToken
+                        );
+                    }
+                    catch
+                    {
+                        // Delivery failures are logged or non-fatal
+                    }
                 }
-                catch
+
+                if (pushNotificationService is not null)
                 {
-                    // Delivery failures are logged or non-fatal
+                    try
+                    {
+                        var pushResult =
+                            await pushNotificationService.SendToAllSubscribedUsersAsync(
+                                new PushNotificationMessage(
+                                    Title: $"[{incident.Severity}] {incident.Title}",
+                                    Body: incident.Summary,
+                                    Url: $"/alarms?incidentId={incident.Id}",
+                                    Tag: $"lenser-incident-{incident.Id}",
+                                    Urgency: incident.Severity == AlarmSeverity.Critical
+                                        ? PushNotificationUrgency.High
+                                        : PushNotificationUrgency.Normal
+                                ),
+                                cancellationToken
+                            );
+                        dispatched += pushResult.SuccessCount;
+                    }
+                    catch
+                    {
+                        // Push delivery failures are non-fatal
+                    }
                 }
             }
         }

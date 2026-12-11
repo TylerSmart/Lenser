@@ -11,7 +11,8 @@ import {
 } from '../../models/account.models';
 import { AuthResponse } from '../../models/auth.models';
 
-export type AccountSettingsTab = 'profile' | 'password' | 'tokens' | 'users' | 'invites';
+export type AccountSettingsTab =
+  'profile' | 'password' | 'tokens' | 'notifications' | 'users' | 'invites';
 
 @Service()
 export class AccountService {

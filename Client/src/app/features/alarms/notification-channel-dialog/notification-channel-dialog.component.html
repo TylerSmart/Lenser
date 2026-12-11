@@ -35,6 +35,7 @@
           <mat-option [value]="1">Slack Webhook</mat-option>
           <mat-option [value]="2">Pushover</mat-option>
           <mat-option [value]="3">SMTP Email</mat-option>
+          <mat-option [value]="4">Discord Webhook</mat-option>
         </mat-select>
       </mat-form-field>
 
@@ -51,11 +52,22 @@
     @if (
       form.controls.channelType.value === 0 ||
       form.controls.channelType.value === 1 ||
-      form.controls.channelType.value === 2
+      form.controls.channelType.value === 2 ||
+      form.controls.channelType.value === 4
     ) {
       <mat-form-field appearance="outline">
         <mat-label>Endpoint URL</mat-label>
-        <input matInput formControlName="endpointUrl" placeholder="https://ntfy.sh/lenser-ops" />
+        <input
+          matInput
+          formControlName="endpointUrl"
+          [placeholder]="
+            form.controls.channelType.value === 4
+              ? 'https://discord.com/api/webhooks/...'
+              : form.controls.channelType.value === 1
+                ? 'https://hooks.slack.com/services/...'
+                : 'https://ntfy.sh/lenser-ops'
+          "
+        />
       </mat-form-field>
     }
 
@@ -81,10 +93,12 @@
       </div>
     }
 
-    <mat-form-field appearance="outline">
-      <mat-label>Access Token / API Key (optional)</mat-label>
-      <input matInput type="password" formControlName="accessTokenOrKey" />
-    </mat-form-field>
+    @if (form.controls.channelType.value !== 1 && form.controls.channelType.value !== 4) {
+      <mat-form-field appearance="outline">
+        <mat-label>Access Token / API Key (optional)</mat-label>
+        <input matInput type="password" formControlName="accessTokenOrKey" />
+      </mat-form-field>
+    }
 
     <div class="checks-row">
       <mat-checkbox formControlName="isEnabled">Enabled</mat-checkbox>

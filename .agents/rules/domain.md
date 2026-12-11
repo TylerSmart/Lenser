@@ -50,4 +50,5 @@
 
 ## 7. Notification Channel Parity (`WhereHouse`)
 
-- `NotificationChannel` and `INotificationDispatcher` must support `Ntfy`, `SlackWebhook`, `Pushover`, and `SmtpEmail` with `Test Notification`, severity filtering, scheduled digests, and deterministic `mock://` / `.example` / `.invalid` endpoint simulation for integration and Playwright E2E tests.
+- `NotificationChannel` and `INotificationDispatcher` must support `Ntfy`, `SlackWebhook`, `Pushover`, `SmtpEmail`, and `DiscordWebhook` with `Test Notification`, severity filtering, scheduled digests, and deterministic `mock://` / `.example` / `.invalid` endpoint simulation for integration and Playwright E2E tests.
+- PWA Web Push (`IPushNotificationService`, RFC 8291/8292 VAPID) broadcasts triggered alarm incidents (`/alarms?incidentId={id}`) and scheduled health digests (`/alarms`) to enabled subscribed user devices non-fatally.

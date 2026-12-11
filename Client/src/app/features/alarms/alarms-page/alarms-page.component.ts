@@ -24,10 +24,12 @@ import {
   formatAlarmStatusLabel,
   formatNotificationChannelTypeLabel,
 } from '../../../core/models/observability.models';
+import { AccountService } from '../../../core/services/account/account.service';
 import { AlarmService } from '../../../core/services/alarm/alarm.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { NotificationChannelService } from '../../../core/services/notification-channel/notification-channel.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
+import { PushNotificationService } from '../../../core/services/push-notification/push-notification.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { AlarmRuleDialogComponent } from '../alarm-rule-dialog/alarm-rule-dialog.component';
 import { NotificationChannelDialogComponent } from '../notification-channel-dialog/notification-channel-dialog.component';
@@ -52,13 +54,19 @@ type AlarmsTab = 'incidents' | 'rules' | 'channels';
   styleUrl: './alarms-page.component.scss',
 })
 export class AlarmsPageComponent {
+  private readonly accountService = inject(AccountService);
   private readonly alarmService = inject(AlarmService);
   private readonly authService = inject(AuthService);
   private readonly channelService = inject(NotificationChannelService);
   private readonly contextService = inject(ObservabilityContextService);
+  protected readonly pushService = inject(PushNotificationService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly enabledPushDeviceCount = computed(
+    () => this.pushService.subscriptions().filter((s) => s.isEnabled).length,
+  );
 
   protected readonly formatSeverity = formatAlarmSeverityLabel;
   protected readonly formatStatus = formatAlarmStatusLabel;
@@ -155,6 +163,10 @@ export class AlarmsPageComponent {
     this.activeTab.set(tab);
   }
 
+  openPushNotificationsSettings(): void {
+    this.accountService.openAccountSettingsDialog('notifications');
+  }
+
   onTabIndexChange(index: number): void {
     this.activeTab.set(index === 1 ? 'rules' : index === 2 ? 'channels' : 'incidents');
   }
@@ -218,6 +230,7 @@ export class AlarmsPageComponent {
           this.deliveryPageIndex.set(0);
         },
       });
+      void this.pushService.loadState();
     } else {
       this.channels.set([]);
       this.deliveryLogs.set([]);

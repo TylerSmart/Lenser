@@ -35,4 +35,20 @@ describe('NotificationChannelDialogComponent', () => {
     fixture.componentInstance.submit();
     expect(mockService.createChannel).toHaveBeenCalled();
   });
+
+  it('creates a Discord webhook notification channel', () => {
+    fixture.componentInstance['form'].patchValue({
+      name: 'Ops Discord',
+      channelType: 4,
+      endpointUrl: 'mock://discord.mock.local/api/webhooks/1/tok',
+    });
+    fixture.componentInstance.submit();
+    expect(mockService.createChannel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Ops Discord',
+        channelType: 4,
+        endpointUrl: 'mock://discord.mock.local/api/webhooks/1/tok',
+      }),
+    );
+  });
 });
