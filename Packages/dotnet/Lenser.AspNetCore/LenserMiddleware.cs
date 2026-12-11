@@ -83,8 +83,6 @@ public sealed class LenserMiddleware(
             traceId = LenserW3cTrace.NewTraceId();
         }
 
-        var spanId = LenserW3cTrace.NewSpanId();
-
         // Bind a request Activity if none exists so EF Core / HttpClient / Serilog share this TraceId & SpanId
         Activity? createdActivity = null;
         if (Activity.Current is null)
@@ -97,6 +95,15 @@ public sealed class LenserMiddleware(
             );
             createdActivity.Start();
         }
+        else if (parentSpanId is null && Activity.Current.ParentSpanId != default)
+        {
+            parentSpanId = Activity.Current.ParentSpanId.ToHexString();
+        }
+
+        var spanId =
+            Activity.Current is { SpanId: var currentSpan } && currentSpan != default
+                ? currentSpan.ToHexString()
+                : LenserW3cTrace.NewSpanId();
 
         string? requestBody = null;
         var isBodyTruncated = false;
@@ -378,14 +385,9 @@ public sealed class LenserMiddleware(
         }
     }
 
-    public static bool ShouldExclude(string path, IReadOnlyList<string> excludedPrefixes)
+    public static bool IsExcludedPrefix(string path, IReadOnlyList<string> excludedPrefixes)
     {
         if (string.IsNullOrWhiteSpace(path))
-        {
-            return true;
-        }
-
-        if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -407,6 +409,21 @@ public sealed class LenserMiddleware(
         }
 
         return path.EndsWith("ngsw.json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool ShouldExclude(string path, IReadOnlyList<string> excludedPrefixes)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return true;
+        }
+
+        if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IsExcludedPrefix(path, excludedPrefixes);
     }
 
     private static string? ResolveClientIp(HttpContext context)

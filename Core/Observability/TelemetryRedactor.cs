@@ -38,6 +38,18 @@ public static partial class TelemetryRedactor
         "authorization",
         "connectionstring",
         "privatekey",
+        "p256dh",
+        "auth",
+        "vapidprivatekey",
+    };
+
+    private static readonly HashSet<string> CapabilityUrlKeys = new(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "endpoint",
+        "endpointurl",
+        "webhookurl",
     };
 
     private static readonly string[] BinaryOrStreamingPrefixes =
@@ -201,6 +213,134 @@ public static partial class TelemetryRedactor
         return (processed, truncated);
     }
 
+    public static bool IsCapabilityHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        var normalized = host.Trim().Trim('[', ']').TrimEnd('.').ToLowerInvariant();
+        return normalized == "web.push.apple.com"
+            || normalized.EndsWith(".push.apple.com", StringComparison.Ordinal)
+            || normalized == "fcm.googleapis.com"
+            || normalized == "updates.push.services.mozilla.com"
+            || normalized.EndsWith(".push.services.mozilla.com", StringComparison.Ordinal)
+            || normalized.EndsWith(".notify.windows.com", StringComparison.Ordinal)
+            || normalized == "hooks.slack.com";
+    }
+
+    public static string RedactOutboundPath(Uri? uri)
+    {
+        if (uri is null)
+        {
+            return "/";
+        }
+
+        var host = uri.DnsSafeHost.Trim().Trim('[', ']').TrimEnd('.').ToLowerInvariant();
+        var path = string.IsNullOrEmpty(uri.AbsolutePath) ? "/" : uri.AbsolutePath;
+
+        if (
+            host == "web.push.apple.com"
+            || host.EndsWith(".push.apple.com", StringComparison.Ordinal)
+        )
+        {
+            return path.Length > 1 ? "/[REDACTED]" : "/";
+        }
+
+        if (host == "fcm.googleapis.com")
+        {
+            if (path.StartsWith("/fcm/send/", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/fcm/send/[REDACTED]";
+            }
+
+            if (path.StartsWith("/wp/", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/wp/[REDACTED]";
+            }
+        }
+
+        if (
+            host == "updates.push.services.mozilla.com"
+            || host.EndsWith(".push.services.mozilla.com", StringComparison.Ordinal)
+        )
+        {
+            if (path.StartsWith("/wpush/v2/", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/wpush/v2/[REDACTED]";
+            }
+
+            if (path.StartsWith("/wpush/v1/", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/wpush/v1/[REDACTED]";
+            }
+
+            if (path.StartsWith("/wpush/", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/wpush/[REDACTED]";
+            }
+        }
+
+        if (
+            host == "hooks.slack.com"
+            && path.StartsWith("/services/", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return "/services/[REDACTED]";
+        }
+
+        if (
+            (
+                host == "discord.com"
+                || host == "discordapp.com"
+                || host.EndsWith(".discord.com", StringComparison.Ordinal)
+            ) && path.StartsWith("/api/webhooks/", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return "/api/webhooks/[REDACTED]";
+        }
+
+        if (path == "/")
+        {
+            return "/";
+        }
+
+        var segments = path.Split('/');
+        var changed = false;
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var segment = segments[i];
+            if (
+                segment.Length >= 36
+                && OpaqueSegmentRegex().IsMatch(segment)
+                && !Guid.TryParse(segment, out _)
+            )
+            {
+                segments[i] = RedactedValue;
+                changed = true;
+            }
+        }
+
+        return changed ? string.Join('/', segments) : path;
+    }
+
+    public static string RedactCapabilityUrl(string? url)
+    {
+        if (
+            string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        )
+        {
+            return url ?? string.Empty;
+        }
+
+        var redactedPath = RedactOutboundPath(uri);
+        var redactedQuery = RedactQueryString(uri.Query) ?? string.Empty;
+        return $"{uri.GetLeftPart(UriPartial.Authority)}{redactedPath}{redactedQuery}";
+    }
+
     public static bool IsBinaryOrStreamingContentType(string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType))
@@ -230,6 +370,14 @@ public static partial class TelemetryRedactor
                     if (IsSensitiveKey(prop.Key))
                     {
                         obj[prop.Key] = RedactedValue;
+                    }
+                    else if (
+                        CapabilityUrlKeys.Contains(NormalizeKey(prop.Key))
+                        && prop.Value is JsonValue strVal
+                        && strVal.TryGetValue<string>(out var urlText)
+                    )
+                    {
+                        obj[prop.Key] = RedactCapabilityUrl(urlText);
                     }
                     else if (prop.Value is not null)
                     {
@@ -293,14 +441,17 @@ public static partial class TelemetryRedactor
     }
 
     [GeneratedRegex(
-        "\"(?<key>password|current[_-]?password|new[_-]?password|confirm[_-]?password|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|plaintext[_-]?token|authorization|connection[_-]?string|private[_-]?key)\"\\s*:\\s*\"[^\"]*\"",
+        "\"(?<key>password|current[_-]?password|new[_-]?password|confirm[_-]?password|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|plaintext[_-]?token|authorization|connection[_-]?string|private[_-]?key|p256dh|auth|vapid[_-]?private[_-]?key)\"\\s*:\\s*\"[^\"]*\"",
         RegexOptions.IgnoreCase | RegexOptions.Compiled
     )]
     private static partial Regex JsonKeyValueRegex();
 
     [GeneratedRegex(
-        "(?<prefix>^|[&?])(?<key>password|current[_-]?password|new[_-]?password|confirm[_-]?password|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|plaintext[_-]?token|authorization|connection[_-]?string|private[_-]?key)=([^&]*)",
+        "(?<prefix>^|[&?])(?<key>password|current[_-]?password|new[_-]?password|confirm[_-]?password|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|plaintext[_-]?token|authorization|connection[_-]?string|private[_-]?key|p256dh|auth|vapid[_-]?private[_-]?key)=([^&]*)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled
     )]
     private static partial Regex FormKeyValueRegex();
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{36,}$", RegexOptions.Compiled)]
+    private static partial Regex OpaqueSegmentRegex();
 }

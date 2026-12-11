@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>true</IsPackable>
     <PackageId>TylerSmart.Lenser.AspNetCore</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.7.2</Version>
     <Authors>TylerSmart</Authors>
     <Description>Zero-touch ASP.NET Core SDK for Lenser: captures inbound HTTP requests, Serilog/ILogger logs, unhandled exceptions, outbound HttpClient and EF Core SQL spans, and hosts the /api/_lenser/ingest Angular relay.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

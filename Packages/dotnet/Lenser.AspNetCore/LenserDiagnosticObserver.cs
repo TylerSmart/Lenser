@@ -14,6 +14,9 @@ public sealed class LenserDiagnosticObserver(
     IOptions<LenserOptions> options
 ) : IHostedService, IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>
 {
+    private static readonly HttpRequestOptionsKey<long> StartTimestampKey = new(
+        "Lenser.HttpOutStartTimestamp"
+    );
     private readonly ConcurrentDictionary<string, PropertyInfo?> _propCache = new(
         StringComparer.Ordinal
     );
@@ -114,8 +117,18 @@ public sealed class LenserDiagnosticObserver(
             return;
         }
 
+        req.Options.Set(StartTimestampKey, Stopwatch.GetTimestamp());
+
+        var suppressTraceParent =
+            (
+                req.Options.TryGetValue(
+                    HttpLenserTransport.SuppressTraceParentMarker,
+                    out var suppress
+                ) && suppress
+            ) || LenserRedactor.IsCapabilityHost(req.RequestUri?.DnsSafeHost);
+
         var activity = Activity.Current;
-        if (activity is not null && !req.Headers.Contains("traceparent"))
+        if (!suppressTraceParent && activity is not null && !req.Headers.Contains("traceparent"))
         {
             var traceId = activity.TraceId != default ? activity.TraceId.ToHexString() : null;
             var spanId = activity.SpanId != default ? activity.SpanId.ToHexString() : null;
@@ -150,9 +163,13 @@ public sealed class LenserDiagnosticObserver(
         var parentSpanId =
             activity is { ParentSpanId: var pid } && pid != default ? pid.ToHexString() : null;
 
-        var durationMs = activity?.Duration.TotalMilliseconds ?? 0;
+        var durationMs =
+            req.Options.TryGetValue(StartTimestampKey, out var startTs) && startTs > 0
+                ? Stopwatch.GetElapsedTime(startTs).TotalMilliseconds
+                : activity?.Duration.TotalMilliseconds ?? 0;
         var statusCode = resp is not null ? (int)resp.StatusCode : (int?)null;
-        var success = resp is not null && (int)resp.StatusCode < 500;
+        var success = resp is not null && (int)resp.StatusCode < 400;
+        var safePath = LenserRedactor.RedactOutboundPath(req.RequestUri);
 
         queue.EnqueueSpan(
             new LenserSpanPayload(
@@ -161,7 +178,7 @@ public sealed class LenserDiagnosticObserver(
                 ParentSpanId: parentSpanId,
                 SpanKind: LenserSpanKind.HttpClient,
                 Target: req.RequestUri.Authority,
-                OperationName: $"{req.Method.Method} {req.RequestUri.AbsolutePath}",
+                OperationName: $"{req.Method.Method} {safePath}",
                 DurationMs: Math.Round(Math.Max(0, durationMs), 2),
                 StatusCode: statusCode,
                 Success: success,
@@ -249,7 +266,7 @@ public sealed class LenserDiagnosticObserver(
             return true;
         }
 
-        return LenserMiddleware.ShouldExclude(path, options.Value.ExcludedPathPrefixes);
+        return LenserMiddleware.IsExcludedPrefix(path, options.Value.ExcludedPathPrefixes);
     }
 
     private T? GetPropertyValue<T>(object? target, string propertyName)

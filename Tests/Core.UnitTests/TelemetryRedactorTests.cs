@@ -77,4 +77,55 @@ public sealed class TelemetryRedactorTests
 
         Assert.AreEqual("?page=1&token=[REDACTED]&password=[REDACTED]", result);
     }
+
+    [TestMethod]
+    public void SanitizeBody_AndRedactOutboundPath_RedactWebPushSecretsAndCapabilityUrls()
+    {
+        var raw =
+            """{"endpoint":"https://web.push.apple.com/QsecretDeviceToken123","p256dh":"BSecretKey","auth":"AuthSecretVal","vapidPrivateKey":"PrivKeyVal","deviceName":"iPhone"}""";
+
+        var (sanitized, truncated) = TelemetryRedactor.SanitizeBody(raw, "application/json");
+
+        Assert.IsFalse(truncated);
+        Assert.IsNotNull(sanitized);
+        Assert.IsFalse(sanitized.Contains("QsecretDeviceToken123", StringComparison.Ordinal));
+        Assert.IsFalse(sanitized.Contains("BSecretKey", StringComparison.Ordinal));
+        Assert.IsFalse(sanitized.Contains("AuthSecretVal", StringComparison.Ordinal));
+        Assert.IsFalse(sanitized.Contains("PrivKeyVal", StringComparison.Ordinal));
+        StringAssert.Contains(sanitized, "https://web.push.apple.com/[REDACTED]");
+        StringAssert.Contains(sanitized, "\"p256dh\":\"[REDACTED]\"");
+        StringAssert.Contains(sanitized, "\"auth\":\"[REDACTED]\"");
+        StringAssert.Contains(sanitized, "\"deviceName\":\"iPhone\"");
+
+        Assert.AreEqual(
+            "/[REDACTED]",
+            TelemetryRedactor.RedactOutboundPath(
+                new Uri("https://web.push.apple.com/QsecretDeviceToken123")
+            )
+        );
+        Assert.AreEqual(
+            "/fcm/send/[REDACTED]",
+            TelemetryRedactor.RedactOutboundPath(
+                new Uri("https://fcm.googleapis.com/fcm/send/secretToken")
+            )
+        );
+        Assert.AreEqual(
+            "/wpush/v2/[REDACTED]",
+            TelemetryRedactor.RedactOutboundPath(
+                new Uri("https://updates.push.services.mozilla.com/wpush/v2/secretToken")
+            )
+        );
+        Assert.AreEqual(
+            "/services/[REDACTED]",
+            TelemetryRedactor.RedactOutboundPath(
+                new Uri("https://hooks.slack.com/services/T0/B0/X")
+            )
+        );
+        Assert.AreEqual(
+            "/api/webhooks/[REDACTED]",
+            TelemetryRedactor.RedactOutboundPath(
+                new Uri("https://discord.com/api/webhooks/12345/secret")
+            )
+        );
+    }
 }

@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -75,5 +78,122 @@ public sealed class LenserDotNetSdkTests
             "at submit (https://host/chunk-BBBBBB.js:1:99)"
         );
         Assert.AreEqual(fp1, fp2);
+
+        Assert.IsTrue(LenserRedactor.IsCapabilityHost("web.push.apple.com"));
+        Assert.IsTrue(LenserRedactor.IsCapabilityHost("fcm.googleapis.com"));
+        Assert.IsFalse(LenserRedactor.IsCapabilityHost("api.example.com"));
+        Assert.AreEqual(
+            "/[REDACTED]",
+            LenserRedactor.RedactOutboundPath(new Uri("https://web.push.apple.com/QsecretToken"))
+        );
+        Assert.AreEqual(
+            "/api/orders",
+            LenserRedactor.RedactOutboundPath(new Uri("https://api.example.com/api/orders"))
+        );
+    }
+
+    [TestMethod]
+    public void DiagnosticObserver_Records4xxAsFailure_RedactsCapabilityPaths_AndSuppressesTraceParent()
+    {
+        var queue = new LenserTelemetryQueue(Options.Create(new LenserOptions()));
+        var observer = new LenserDiagnosticObserver(queue, Options.Create(new LenserOptions()));
+
+        using var activity = new Activity("TestRequest").SetIdFormat(ActivityIdFormat.W3C).Start();
+        using var pushReq = new HttpRequestMessage(
+            HttpMethod.Post,
+            "https://web.push.apple.com/QsecretPushToken"
+        );
+        using var pushResp = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            RequestMessage = pushReq,
+        };
+
+        observer.OnNext(
+            new KeyValuePair<string, object?>(
+                "System.Net.Http.HttpRequestOut.Start",
+                new { Request = pushReq }
+            )
+        );
+        Assert.IsFalse(
+            pushReq.Headers.Contains("traceparent"),
+            "Push gateway requests must not leak traceparent."
+        );
+
+        observer.OnNext(
+            new KeyValuePair<string, object?>(
+                "System.Net.Http.HttpRequestOut.Stop",
+                new { Request = pushReq, Response = pushResp }
+            )
+        );
+
+        using var apiReq = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/v1/ok");
+        using var apiResp = new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = apiReq };
+
+        observer.OnNext(
+            new KeyValuePair<string, object?>(
+                "System.Net.Http.HttpRequestOut.Start",
+                new { Request = apiReq }
+            )
+        );
+        Assert.IsTrue(
+            apiReq.Headers.Contains("traceparent"),
+            "Normal outbound API requests should receive traceparent."
+        );
+
+        observer.OnNext(
+            new KeyValuePair<string, object?>(
+                "System.Net.Http.HttpRequestOut.Stop",
+                new { Request = apiReq, Response = apiResp }
+            )
+        );
+
+        var batch = queue.DrainBatch(50, "1.7.2", new LenserHostPayload("host", "inst"));
+        Assert.IsNotNull(batch?.Spans);
+        Assert.HasCount(2, batch.Spans);
+
+        var pushSpan = batch.Spans[0];
+        Assert.AreEqual("web.push.apple.com", pushSpan.Target);
+        Assert.AreEqual("POST /[REDACTED]", pushSpan.OperationName);
+        Assert.AreEqual(400, pushSpan.StatusCode);
+        Assert.IsFalse(pushSpan.Success);
+        Assert.IsFalse(
+            pushSpan.OperationName.Contains("QsecretPushToken", StringComparison.Ordinal)
+        );
+
+        var okSpan = batch.Spans[1];
+        Assert.AreEqual("GET /v1/ok", okSpan.OperationName);
+        Assert.AreEqual(200, okSpan.StatusCode);
+        Assert.IsTrue(okSpan.Success);
+    }
+
+    [TestMethod]
+    public async Task Middleware_UsesActiveActivitySpanId_SoChildSpansNestUnderInboundRequest()
+    {
+        var queue = new LenserTelemetryQueue(Options.Create(new LenserOptions()));
+        var options = Options.Create(new LenserOptions());
+        string? observedActivitySpanId = null;
+
+        var middleware = new LenserMiddleware(
+            ctx =>
+            {
+                observedActivitySpanId = Activity.Current?.SpanId.ToHexString();
+                ctx.Response.StatusCode = StatusCodes.Status200OK;
+                return Task.CompletedTask;
+            },
+            queue,
+            options
+        );
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Method = HttpMethods.Post;
+        httpContext.Request.Path = "/api/push/test";
+
+        await middleware.InvokeAsync(httpContext);
+
+        var batch = queue.DrainBatch(50, "1.7.2", new LenserHostPayload("host", "inst"));
+        Assert.IsNotNull(batch?.Requests);
+        Assert.HasCount(1, batch.Requests);
+        Assert.IsNotNull(observedActivitySpanId);
+        Assert.AreEqual(observedActivitySpanId, batch.Requests[0].SpanId);
     }
 }

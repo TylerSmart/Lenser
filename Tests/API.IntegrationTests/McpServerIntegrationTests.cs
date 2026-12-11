@@ -183,10 +183,12 @@ public sealed class McpServerIntegrationTests
         Assert.Contains("update_issue_status", toolNames);
         Assert.Contains("search_logs", toolNames);
         Assert.Contains("search_inbound_requests", toolNames);
+        Assert.Contains("get_inbound_request_detail", toolNames);
+        Assert.Contains("search_traces", toolNames);
         Assert.Contains("get_trace_waterfall", toolNames);
         Assert.Contains("get_host_metrics", toolNames);
         Assert.Contains("list_alarm_incidents", toolNames);
-        Assert.HasCount(10, toolNames);
+        Assert.HasCount(12, toolNames);
 
         var appsResult = await mcpClient.CallToolAsync("list_applications");
         Assert.AreNotEqual(true, appsResult.IsError);
@@ -214,7 +216,77 @@ public sealed class McpServerIntegrationTests
             new Dictionary<string, object?> { ["applicationId"] = app.Id }
         );
         Assert.AreNotEqual(true, reqResult.IsError);
-        StringAssert.Contains(((TextContentBlock)reqResult.Content[0]).Text, "/api/orders");
+        var reqListJson = ((TextContentBlock)reqResult.Content[0]).Text;
+        StringAssert.Contains(reqListJson, "/api/orders");
+        using var reqListDoc = JsonDocument.Parse(reqListJson);
+        var reqId = reqListDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        var reqDetailResult = await mcpClient.CallToolAsync(
+            "get_inbound_request_detail",
+            new Dictionary<string, object?> { ["requestId"] = reqId }
+        );
+        Assert.AreNotEqual(true, reqDetailResult.IsError);
+        StringAssert.Contains(((TextContentBlock)reqDetailResult.Content[0]).Text, "/api/orders");
+
+        // Ingest a 200 OK inbound request with a failed 400 HttpClient dependency span
+        var pushFailTraceId = W3cTraceHelper.NewTraceId();
+        var pushFailReqSpanId = W3cTraceHelper.NewSpanId();
+        var pushFailDepSpanId = W3cTraceHelper.NewSpanId();
+        var pushFailReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.2.3",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            TraceId: pushFailTraceId,
+                            SpanId: pushFailReqSpanId,
+                            ParentSpanId: null,
+                            Timestamp: DateTimeOffset.UtcNow,
+                            Method: "POST",
+                            RouteTemplate: "/api/push/test",
+                            Path: "/api/push/test",
+                            QueryString: null,
+                            StatusCode: 200,
+                            DurationMs: 125.0
+                        ),
+                    ],
+                    Spans:
+                    [
+                        new IngestDependencySpanItem(
+                            TraceId: pushFailTraceId,
+                            SpanId: pushFailDepSpanId,
+                            ParentSpanId: pushFailReqSpanId,
+                            SpanKind: DependencySpanKind.HttpClient,
+                            Target: "web.push.apple.com",
+                            OperationName: "POST /[REDACTED]",
+                            DurationMs: 95.0,
+                            StatusCode: 400,
+                            Success: false,
+                            Timestamp: DateTimeOffset.UtcNow
+                        ),
+                    ]
+                )
+            ),
+        };
+        pushFailReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var pushFailIngestResp = await _client.SendAsync(pushFailReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, pushFailIngestResp.StatusCode);
+
+        var tracesResult = await mcpClient.CallToolAsync(
+            "search_traces",
+            new Dictionary<string, object?>
+            {
+                ["applicationId"] = app.Id,
+                ["errorsOnly"] = true,
+                ["search"] = "/api/push/test",
+            }
+        );
+        Assert.AreNotEqual(true, tracesResult.IsError);
+        var tracesJson = ((TextContentBlock)tracesResult.Content[0]).Text;
+        StringAssert.Contains(tracesJson, pushFailTraceId);
+        StringAssert.Contains(tracesJson, "\"hasErrors\":true");
 
         var traceResult = await mcpClient.CallToolAsync(
             "get_trace_waterfall",

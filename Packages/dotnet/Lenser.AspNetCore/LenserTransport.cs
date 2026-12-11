@@ -18,6 +18,10 @@ public sealed class HttpLenserTransport(
         "Lenser.SdkInternalRequest"
     );
 
+    public static readonly HttpRequestOptionsKey<bool> SuppressTraceParentMarker = new(
+        "Lenser.SuppressTraceParent"
+    );
+
     public async Task SendBatchAsync(
         LenserBatchPayload batch,
         CancellationToken cancellationToken = default

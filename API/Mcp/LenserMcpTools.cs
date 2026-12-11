@@ -222,6 +222,60 @@ public sealed class LenserMcpTools(
         );
     }
 
+    [McpServerTool(Name = "get_inbound_request_detail", ReadOnly = true)]
+    [Description(
+        "Get full captured details for an inbound HTTP request by ID, including User-Agent, redacted headers, query string, and sanitized request/response bodies."
+    )]
+    public Task<CallToolResult> GetInboundRequestDetailAsync(
+        [Description("Inbound request event unique ID (Guid)")] Guid requestId,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await telemetryQueryService.GetInboundRequestByIdAsync(requestId, cancellationToken)
+                ?? throw new NotFoundException($"Inbound request '{requestId}' was not found.")
+        );
+    }
+
+    [McpServerTool(Name = "search_traces", ReadOnly = true)]
+    [Description(
+        "Search distributed traces across monitored applications, optionally filtering to traces with inbound, dependency-span, or log errors."
+    )]
+    public Task<CallToolResult> SearchTracesAsync(
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description(
+            "When true, return only traces with >=400 status, failed dependency spans, or Error/Critical logs"
+        )]
+            bool errorsOnly = false,
+        [Description("Optional minimum trace duration filter in milliseconds")]
+            double? minDurationMs = null,
+        [Description("Optional search term across path, route template, or traceId")]
+            string? search = null,
+        [Description("Maximum results to return (1-100)")] int pageSize = 25,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await telemetryQueryService.SearchTracesAsync(
+                    new TraceSearchQuery(
+                        ApplicationId: applicationId,
+                        ErrorsOnly: errorsOnly,
+                        MinDurationMs: minDurationMs,
+                        Search: search,
+                        Page: 1,
+                        PageSize: Math.Clamp(pageSize, 1, 100)
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
     [McpServerTool(Name = "get_host_metrics", ReadOnly = true)]
     [Description(
         "Retrieve CPU, RAM, container cgroup, .NET GC, Disk, and GPU telemetry across monitored hosts or for a specific host ID."

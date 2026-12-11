@@ -491,7 +491,7 @@ export function lenserInterceptor(
           operationName: `${req.method} ${resolvePath(req.url)}`,
           durationMs: Math.round(Math.max(0, durationMs) * 100) / 100,
           statusCode: event.status,
-          success: event.status < 500,
+          success: event.status < 400,
           timestamp: new Date().toISOString(),
         });
       }

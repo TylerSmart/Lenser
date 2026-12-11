@@ -433,7 +433,13 @@ public sealed class TelemetryQueryService(
 
         if (query.ErrorsOnly)
         {
-            reqQuery = reqQuery.Where(r => r.StatusCode >= 400);
+            reqQuery = reqQuery.Where(r =>
+                r.StatusCode >= 400
+                || dbContext.DependencySpans.Any(s => s.TraceId == r.TraceId && !s.Success)
+                || dbContext.LogEntries.Any(l =>
+                    l.TraceId == r.TraceId && l.Level >= TelemetryLogLevel.Error
+                )
+            );
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
