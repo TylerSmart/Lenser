@@ -8,6 +8,7 @@ import {
   PersonalAccessTokenDto,
 } from '../../../core/models/personal-access-token.models';
 import { PersonalAccessTokenService } from '../../../core/services/personal-access-token/personal-access-token.service';
+import { McpOAuthService } from '../../../core/services/mcp-oauth/mcp-oauth.service';
 import { PersonalAccessTokensPanelComponent } from './personal-access-tokens-panel.component';
 
 describe('PersonalAccessTokensPanelComponent', () => {
@@ -18,6 +19,12 @@ describe('PersonalAccessTokensPanelComponent', () => {
     createToken: ReturnType<typeof vi.fn>;
     revokeToken: ReturnType<typeof vi.fn>;
     deleteToken: ReturnType<typeof vi.fn>;
+  };
+  let mockOAuthService: {
+    getClients: ReturnType<typeof vi.fn>;
+    createClient: ReturnType<typeof vi.fn>;
+    revokeClient: ReturnType<typeof vi.fn>;
+    deleteClient: ReturnType<typeof vi.fn>;
   };
   let mockSnackBar: {
     open: ReturnType<typeof vi.fn>;
@@ -43,6 +50,12 @@ describe('PersonalAccessTokensPanelComponent', () => {
       revokeToken: vi.fn(),
       deleteToken: vi.fn(),
     };
+    mockOAuthService = {
+      getClients: vi.fn().mockReturnValue(of([])),
+      createClient: vi.fn(),
+      revokeClient: vi.fn(),
+      deleteClient: vi.fn(),
+    };
     mockSnackBar = {
       open: vi.fn(),
     };
@@ -52,6 +65,7 @@ describe('PersonalAccessTokensPanelComponent', () => {
       providers: [
         provideAnimationsAsync(),
         { provide: PersonalAccessTokenService, useValue: mockTokenService },
+        { provide: McpOAuthService, useValue: mockOAuthService },
         { provide: MatSnackBar, useValue: mockSnackBar },
       ],
     }).compileComponents();
@@ -166,5 +180,15 @@ describe('PersonalAccessTokensPanelComponent', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.alert-error')?.textContent).toContain('Server Error');
+  });
+
+  it('switches to Web OAuth Clients mode when clicked', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const oauthBtn = compiled.querySelector('[data-testid="mcp-mode-oauth"]') as HTMLButtonElement;
+    oauthBtn.click();
+    fixture.detectChanges();
+
+    expect(mockOAuthService.getClients).toHaveBeenCalled();
+    expect(compiled.querySelector('app-mcp-oauth-clients-panel')).toBeTruthy();
   });
 });

@@ -9,6 +9,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
 
+    public DbSet<McpOAuthClient> McpOAuthClients => Set<McpOAuthClient>();
+
+    public DbSet<McpOAuthAuthorizationCode> McpOAuthAuthorizationCodes =>
+        Set<McpOAuthAuthorizationCode>();
+
+    public DbSet<McpOAuthToken> McpOAuthTokens => Set<McpOAuthToken>();
+
     public DbSet<Application> Applications => Set<Application>();
 
     public DbSet<IngestionKey> IngestionKeys => Set<IngestionKey>();

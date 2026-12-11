@@ -4,6 +4,14 @@
     "secure": false,
     "changeOrigin": true,
     "ws": true,
+    "xfwd": true,
+    "logLevel": "silent"
+  },
+  "/.well-known": {
+    "target": "http://localhost:5549",
+    "secure": false,
+    "changeOrigin": true,
+    "xfwd": true,
     "logLevel": "silent"
   },
   "/HealthCheck.svc": {

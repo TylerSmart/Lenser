@@ -557,6 +557,8 @@ app.MapGet("/version", () => Results.Ok(ApiBuildVersion.Info))
     .RequireRateLimiting(RateLimitPolicies.TelemetryIngest)
     .ExcludeFromDescription();
 
+app.MapMcpOAuthDiscoveryEndpoints();
+
 app.MapMcp("/api/mcp")
     .RequireAuthorization(
         App.API.Authentication.AuthenticationServiceCollectionExtensions.McpAuthorizationPolicy
