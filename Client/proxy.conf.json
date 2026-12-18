@@ -1,6 +1,6 @@
 {
   "/api": {
-    "target": "http://localhost:5549",
+    "target": "http://127.0.0.1:5549",
     "secure": false,
     "changeOrigin": true,
     "ws": true,
@@ -8,14 +8,14 @@
     "logLevel": "silent"
   },
   "/.well-known": {
-    "target": "http://localhost:5549",
+    "target": "http://127.0.0.1:5549",
     "secure": false,
     "changeOrigin": true,
     "xfwd": true,
     "logLevel": "silent"
   },
   "/HealthCheck.svc": {
-    "target": "http://localhost:5549",
+    "target": "http://127.0.0.1:5549",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "silent"
