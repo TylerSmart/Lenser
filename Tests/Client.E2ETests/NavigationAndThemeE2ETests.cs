@@ -215,12 +215,13 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
 
         var searchBtn = Page.GetByTestId("global-search-btn");
         await Expect(searchBtn).ToBeVisibleAsync();
-        var desktopSearchBox = await searchBtn.BoundingBoxAsync();
-        Assert.IsNotNull(desktopSearchBox);
-        Assert.IsTrue(
-            desktopSearchBox.Width > desktopSearchBox.Height + 20,
-            $"Desktop global search button should be a pill (got {desktopSearchBox.Width}x{desktopSearchBox.Height})."
-        );
+        await AssertButtonCircularAndCenteredAsync(searchBtn, 1280, "desktop global search button");
+
+        await Page.Keyboard.PressAsync("Control+k");
+        var desktopSearchDialog = Page.Locator("app-global-search-dialog");
+        await Expect(desktopSearchDialog).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Control+k");
+        await Expect(desktopSearchDialog).Not.ToBeVisibleAsync();
 
         await Page.SetViewportSizeAsync(360, 800);
         await Page.WaitForTimeoutAsync(200);

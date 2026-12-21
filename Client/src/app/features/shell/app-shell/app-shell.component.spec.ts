@@ -11,6 +11,7 @@ import { LiveTailService } from '../../../core/services/live-tail/live-tail.serv
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeService } from '../../../core/services/theme/theme.service';
+import { GlobalSearchDialogComponent } from '../global-search-dialog/global-search-dialog.component';
 import { AppShellComponent } from './app-shell.component';
 
 describe('AppShellComponent', () => {
@@ -350,5 +351,29 @@ describe('AppShellComponent', () => {
     fixture.detectChanges();
     expect(mockContextService.setGranularity).toHaveBeenCalledWith('5m');
     expect(granularitySelect.textContent).toContain('Every 5m');
+  });
+
+  it('renders global search as a single circular icon button and toggles it on repeat open calls', () => {
+    const searchBtns = fixture.nativeElement.querySelectorAll('[data-testid="global-search-btn"]');
+    expect(searchBtns.length).toBe(1);
+    expect((searchBtns[0] as HTMLElement).hasAttribute('mat-icon-button')).toBe(true);
+
+    const mockClose = vi.fn();
+    mockDialog.open.mockReturnValue({ close: mockClose });
+
+    component.openGlobalSearch();
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+    const config = mockDialog.open.mock.calls[0]?.[1];
+    expect(config?.width).toBe('620px');
+    expect(config?.autoFocus).toBe(false);
+
+    mockDialog.openDialogs.push({
+      componentInstance: Object.create(GlobalSearchDialogComponent.prototype),
+      close: mockClose,
+    });
+
+    component.openGlobalSearch();
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+    expect(mockClose).toHaveBeenCalledTimes(1);
   });
 });

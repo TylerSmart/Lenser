@@ -36,6 +36,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: var(--app-top-bar-height, 60px);
   padding: calc(0.55rem + env(safe-area-inset-top))
     max(var(--app-page-gutter), env(safe-area-inset-right)) 0.55rem
     max(var(--app-page-gutter), env(safe-area-inset-left));
@@ -132,12 +133,12 @@
   overflow: visible;
 
   .nav-link {
-    --mat-button-text-container-height: 36px;
+    --mat-button-text-container-height: 38px;
     --mat-button-text-horizontal-padding: 0.65rem;
     --mat-button-text-with-icon-horizontal-padding: 0.65rem;
     --mat-button-text-leading-icon-leading-space: 0;
     --mat-button-text-leading-icon-trailing-space: 0.32rem;
-    height: 36px;
+    height: 38px;
     padding-inline: 0.65rem;
     min-width: 0;
     flex-shrink: 0;
@@ -191,38 +192,6 @@
   gap: 0.3rem;
   flex-shrink: 0;
   margin-left: auto;
-}
-
-.global-search-trigger {
-  --mat-button-outlined-container-height: 36px;
-  --mat-button-outlined-horizontal-padding: 0.65rem;
-  --mat-button-outlined-with-icon-horizontal-padding: 0.65rem;
-  height: 36px;
-  border-radius: 9999px;
-  border-color: var(--mat-sys-outline-variant);
-  background: var(--mat-sys-surface-container-high);
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 0.82rem;
-  font-weight: 500;
-  margin-right: 0.15rem;
-
-  .mdc-button__label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  .search-btn-kbd {
-    font-family: inherit;
-    font-size: 0.68rem;
-    font-weight: 600;
-    padding: 0.1rem 0.38rem;
-    border-radius: 0.35rem;
-    background: var(--mat-sys-surface);
-    border: 1px solid var(--mat-sys-outline-variant);
-    color: var(--mat-sys-on-surface-variant);
-    line-height: 1.25;
-  }
 }
 
 .user-name {
@@ -470,32 +439,6 @@
     gap: 0.1rem;
   }
 
-  .global-search-trigger {
-    --mat-button-outlined-container-height: 44px;
-    width: 44px !important;
-    height: 44px !important;
-    min-width: 44px !important;
-    min-height: 44px !important;
-    padding: 0 !important;
-    margin-right: 0;
-    border-radius: 50% !important;
-    aspect-ratio: 1 / 1;
-    gap: 0 !important;
-    border-color: transparent;
-    background: transparent;
-    color: var(--mat-sys-on-surface-variant);
-
-    .search-btn-label,
-    .search-btn-kbd,
-    .mdc-button__label {
-      display: none !important;
-    }
-
-    mat-icon {
-      margin: 0 !important;
-    }
-  }
-
   .context-field {
     &.context-app-field {
       flex: 1.35 1 0;
@@ -520,6 +463,7 @@
     bottom: 0;
     left: 0;
     right: 0;
+    min-height: var(--app-mobile-nav-height, 62px);
     z-index: 100;
     background: var(--mat-sys-surface-container);
     border-top: 1px solid var(--mat-sys-outline-variant);
@@ -533,8 +477,9 @@
     align-items: center;
     justify-content: center;
     gap: 0.15rem;
+    min-height: 52px;
     padding: 0.35rem 0.15rem;
-    border-radius: 0.75rem;
+    border-radius: 14px;
     text-decoration: none;
     color: var(--mat-sys-on-surface-variant);
     font-size: 0.66rem;
@@ -580,5 +525,18 @@
   .context-field.context-granularity-field {
     width: 100%;
     min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-actions {
+    gap: 0;
+  }
+
+  .top-actions ::ng-deep .mat-mdc-icon-button.mat-mdc-button-base {
+    --mdc-icon-button-state-layer-size: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 6px;
   }
 }

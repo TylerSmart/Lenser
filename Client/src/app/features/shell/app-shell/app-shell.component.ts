@@ -259,15 +259,16 @@ export class AppShellComponent {
   }
 
   openGlobalSearch(): void {
-    if (
-      this.dialog.openDialogs.some(
-        (d) => d.componentInstance instanceof GlobalSearchDialogComponent,
-      )
-    ) {
+    const existing = this.dialog.openDialogs?.find(
+      (d) => d.componentInstance instanceof GlobalSearchDialogComponent,
+    );
+    if (existing) {
+      existing.close();
       return;
     }
+
     this.dialog.open(GlobalSearchDialogComponent, {
-      width: '600px',
+      width: '620px',
       maxWidth: '95vw',
       position: { top: 'min(8vh, 64px)' },
       panelClass: 'search-dialog-panel',

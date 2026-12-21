@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   ViewChild,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -25,9 +26,19 @@ export interface SearchQuickAction {
   readonly route: string;
 }
 
+type SearchSectionLabel = 'Quick Actions' | 'Telemetry Results';
+
 type SearchPaletteEntry =
-  | { readonly entryKind: 'action'; readonly item: SearchQuickAction }
-  | { readonly entryKind: 'hit'; readonly item: GlobalSearchHitDto };
+  | {
+      readonly entryKind: 'action';
+      readonly section: SearchSectionLabel;
+      readonly item: SearchQuickAction;
+    }
+  | {
+      readonly entryKind: 'hit';
+      readonly section: SearchSectionLabel;
+      readonly item: GlobalSearchHitDto;
+    };
 
 function getIconForHitKind(kind: string): string {
   const normalized = kind.toLowerCase();
@@ -61,6 +72,7 @@ function getIconForHitKind(kind: string): string {
   },
 })
 export class GlobalSearchDialogComponent {
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly telemetryService = inject(TelemetryService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -142,15 +154,38 @@ export class GlobalSearchDialogComponent {
 
   protected readonly paletteEntries = computed<readonly SearchPaletteEntry[]>(() => {
     const trimmed = this.query().trim().toLowerCase();
-    if (!trimmed) {
-      return this.quickActions.map((item) => ({ entryKind: 'action' as const, item }));
+    const matchedActions = trimmed
+      ? this.quickActions.filter(
+          (a) =>
+            a.title.toLowerCase().includes(trimmed) || a.subtitle.toLowerCase().includes(trimmed),
+        )
+      : this.quickActions;
+
+    const entries: SearchPaletteEntry[] = matchedActions.map((item) => ({
+      entryKind: 'action' as const,
+      section: 'Quick Actions' as const,
+      item,
+    }));
+
+    if (trimmed) {
+      for (const hit of this.hits()) {
+        entries.push({
+          entryKind: 'hit' as const,
+          section: 'Telemetry Results' as const,
+          item: hit,
+        });
+      }
     }
-    return this.hits().map((item) => ({ entryKind: 'hit' as const, item }));
+    return entries;
   });
 
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    afterNextRender(() => {
+      this.searchInputRef?.nativeElement.focus();
+    });
+
     this.destroyRef.onDestroy(() => {
       if (this.debounceTimer !== null) {
         clearTimeout(this.debounceTimer);
@@ -208,6 +243,7 @@ export class GlobalSearchDialogComponent {
     const count = this.paletteEntries().length;
     if (count > 0) {
       this.activeIndex.update((i) => (i + 1) % count);
+      this.scrollActiveIntoView();
     }
   }
 
@@ -216,7 +252,19 @@ export class GlobalSearchDialogComponent {
     const count = this.paletteEntries().length;
     if (count > 0) {
       this.activeIndex.update((i) => (i - 1 + count) % count);
+      this.scrollActiveIntoView();
     }
+  }
+
+  private scrollActiveIntoView(): void {
+    setTimeout(() => {
+      const activeEl = this.hostRef.nativeElement.querySelector(
+        '.result-item.active',
+      ) as HTMLElement | null;
+      if (typeof activeEl?.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
 
   onEnter(event: Event): void {
