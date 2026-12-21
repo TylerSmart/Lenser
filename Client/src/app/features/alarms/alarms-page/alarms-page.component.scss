@@ -145,8 +145,8 @@
 
   &[data-severity='warning'],
   &[data-severity='medium'] {
-    background: var(--mat-sys-tertiary-container);
-    color: var(--mat-sys-on-tertiary-container);
+    background: var(--app-warning-container);
+    color: var(--app-on-warning-container);
   }
 
   &[data-severity='info'],

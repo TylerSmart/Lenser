@@ -81,6 +81,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<INotificationChannelService, NotificationChannelService>();
         services.AddScoped<IAlarmService, AlarmService>();
         services.AddScoped<IPushNotificationService, PushNotificationService>();
+        services.AddScoped<INotificationService, NotificationService>();
 
         if (
             string.Equals(

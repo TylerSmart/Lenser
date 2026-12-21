@@ -241,7 +241,12 @@
               <ng-container matColumnDef="severity">
                 <th mat-header-cell *matHeaderCellDef>Severity</th>
                 <td mat-cell *matCellDef="let rule">
-                  <span class="pill severity-pill">{{ formatSeverity(rule.severity) }}</span>
+                  <span
+                    class="pill severity-pill"
+                    [attr.data-severity]="formatSeverity(rule.severity).toLowerCase()"
+                  >
+                    {{ formatSeverity(rule.severity) }}
+                  </span>
                 </td>
               </ng-container>
 

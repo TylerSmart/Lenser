@@ -112,7 +112,7 @@
         matTooltip="Alarms"
         [matTooltipShowDelay]="350"
       >
-        <mat-icon aria-hidden="true">notifications_active</mat-icon>
+        <mat-icon aria-hidden="true">crisis_alert</mat-icon>
         <span class="nav-label">Alarms</span>
       </a>
       <a
@@ -184,9 +184,12 @@
         <mat-icon aria-hidden="true">search</mat-icon>
       </button>
 
+      <app-notification-bell />
+
       <!-- Theme Switcher -->
       <button
         mat-icon-button
+        type="button"
         [matMenuTriggerFor]="themeMenu"
         [attr.aria-label]="'Theme: ' + themeLabel()"
         [matTooltip]="'Theme: ' + themeLabel()"
@@ -237,6 +240,7 @@
       <!-- User Menu -->
       <button
         mat-icon-button
+        type="button"
         class="user-profile-btn"
         [matMenuTriggerFor]="userMenu"
         aria-label="User profile and account options"
@@ -423,7 +427,7 @@
   @if (activeAlarmBanner(); as alarm) {
     <div class="alarm-alert-banner" role="alert" data-testid="live-alarm-banner">
       <div class="connection-banner-content">
-        <mat-icon aria-hidden="true">notifications_active</mat-icon>
+        <mat-icon aria-hidden="true">crisis_alert</mat-icon>
         <span class="connection-banner-text">
           <strong>Live Alarm:</strong> {{ alarm.title }} — {{ alarm.summary }}
         </span>
@@ -504,7 +508,7 @@
       class="mobile-nav-item"
       aria-label="Alarms"
     >
-      <mat-icon>notifications_active</mat-icon>
+      <mat-icon>crisis_alert</mat-icon>
       <span>Alarms</span>
     </a>
     <a

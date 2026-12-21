@@ -18,7 +18,8 @@ public sealed class AlarmService(
     INotificationChannelService? notificationChannelService = null,
     ITelemetryStreamBroadcaster? streamBroadcaster = null,
     IUserContext? userContext = null,
-    IPushNotificationService? pushNotificationService = null
+    IPushNotificationService? pushNotificationService = null,
+    INotificationService? notificationService = null
 ) : IAlarmService
 {
     private readonly ITelemetryStreamBroadcaster _broadcaster =
@@ -1059,7 +1060,40 @@ public sealed class AlarmService(
                     }
                 }
 
-                if (pushNotificationService is not null)
+                if (notificationService is not null)
+                {
+                    try
+                    {
+                        var notifType = incident.Severity switch
+                        {
+                            AlarmSeverity.Critical => NotificationType.AlarmCritical,
+                            AlarmSeverity.Warning => NotificationType.AlarmWarning,
+                            _ => NotificationType.AlarmInfo,
+                        };
+                        var urgency =
+                            incident.Severity == AlarmSeverity.Critical
+                                ? PushNotificationUrgency.High
+                                : PushNotificationUrgency.Normal;
+                        dispatched += await notificationService.NotifyAllUsersAsync(
+                            new BroadcastNotificationInput(
+                                notifType,
+                                $"[{incident.Severity}] {incident.Title}",
+                                incident.Summary,
+                                ActionUrl: $"/alarms?incidentId={incident.Id}",
+                                DeduplicationKey: $"lenser-incident-{incident.Id}",
+                                BridgeToWebPush: true,
+                                PushTag: $"lenser-incident-{incident.Id}",
+                                Urgency: urgency
+                            ),
+                            cancellationToken
+                        );
+                    }
+                    catch
+                    {
+                        // Push delivery failures are non-fatal
+                    }
+                }
+                else if (pushNotificationService is not null)
                 {
                     try
                     {

@@ -25,6 +25,7 @@ import { LiveTailService } from '../../../core/services/live-tail/live-tail.serv
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
 import { ThemeMode, ThemeService } from '../../../core/services/theme/theme.service';
+import { NotificationBellComponent } from '../../notifications/notification-bell/notification-bell.component';
 import { GlobalSearchDialogComponent } from '../global-search-dialog/global-search-dialog.component';
 
 const THEME_ICONS: Record<ThemeMode, string> = {
@@ -64,6 +65,7 @@ function hasFullWidthData(route: ActivatedRouteSnapshot): boolean {
     MatSelectModule,
     MatTooltipModule,
     MatDividerModule,
+    NotificationBellComponent,
   ],
   selector: 'app-shell',
   templateUrl: './app-shell.component.html',

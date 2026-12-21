@@ -42,9 +42,9 @@ export interface TelemetryChartDataset {
 }
 
 const COLOR_ROLE_VAR: Record<TelemetryChartColorRole, string> = {
-  primary: 'var(--mat-sys-primary)',
-  secondary: 'var(--mat-sys-secondary)',
-  tertiary: 'var(--mat-sys-tertiary)',
+  primary: 'var(--app-chart-1, #1d4ed8)',
+  secondary: 'var(--app-chart-2, #7c3aed)',
+  tertiary: 'var(--app-chart-3, #0f766e)',
   error: 'var(--mat-sys-error)',
   success: 'var(--app-success)',
   warning: 'var(--app-warning)',
@@ -91,11 +91,10 @@ export class TelemetryChartComponent {
       const unit = this.yAxisUnit();
       const maxY = this.suggestedMax();
 
-      // Track theme changes so Light/Dark/Palette toggles repaint Canvas colors immediately.
+      // Track theme changes so Light/Dark mode (including OS switches) repaints Canvas colors immediately.
+      void this.themeService?.effectiveTheme();
       void this.themeService?.mode();
-      void this.themeService?.primaryPalette();
-      void this.themeService?.secondaryPalette();
-      void this.themeService?.tertiaryPalette();
+      void this.themeService?.themeColor();
 
       if (!canvas || !probe) {
         return;

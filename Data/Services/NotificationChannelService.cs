@@ -10,7 +10,8 @@ namespace App.Data.Services;
 public sealed class NotificationChannelService(
     AppDbContext dbContext,
     INotificationDispatcher dispatcher,
-    IPushNotificationService? pushNotificationService = null
+    IPushNotificationService? pushNotificationService = null,
+    INotificationService? notificationService = null
 ) : INotificationChannelService
 {
     public async Task<IReadOnlyList<NotificationChannelDto>> GetChannelsAsync(
@@ -242,24 +243,50 @@ public sealed class NotificationChannelService(
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        if (!request.ChannelId.HasValue && pushNotificationService is not null)
+        if (!request.ChannelId.HasValue)
         {
-            try
+            if (notificationService is not null)
             {
-                await pushNotificationService.SendToAllSubscribedUsersAsync(
-                    new PushNotificationMessage(
-                        Title: subject,
-                        Body: TruncateForPush(body, 220),
-                        Url: "/alarms",
-                        Tag: "lenser-digest",
-                        Urgency: PushNotificationUrgency.Low
-                    ),
-                    cancellationToken
-                );
+                try
+                {
+                    await notificationService.NotifyAllUsersAsync(
+                        new BroadcastNotificationInput(
+                            NotificationType.ObservabilityDigest,
+                            subject,
+                            TruncateForPush(body, 220),
+                            ActionUrl: "/alarms",
+                            DeduplicationKey: null,
+                            BridgeToWebPush: true,
+                            PushTag: "lenser-digest",
+                            Urgency: PushNotificationUrgency.Low
+                        ),
+                        cancellationToken
+                    );
+                }
+                catch
+                {
+                    // Push delivery failures must not fail digest dispatch
+                }
             }
-            catch
+            else if (pushNotificationService is not null)
             {
-                // Push delivery failures must not fail digest dispatch
+                try
+                {
+                    await pushNotificationService.SendToAllSubscribedUsersAsync(
+                        new PushNotificationMessage(
+                            Title: subject,
+                            Body: TruncateForPush(body, 220),
+                            Url: "/alarms",
+                            Tag: "lenser-digest",
+                            Urgency: PushNotificationUrgency.Low
+                        ),
+                        cancellationToken
+                    );
+                }
+                catch
+                {
+                    // Push delivery failures must not fail digest dispatch
+                }
             }
         }
 
