@@ -43,6 +43,18 @@ export class IssueDetailPageComponent {
 
   protected readonly formatStatus = formatIssueStatusLabel;
 
+  protected formatFrameLocation(frame: {
+    filePath?: string | null;
+    lineNumber?: number | null;
+    columnNumber?: number | null;
+  }): string {
+    if (!frame.filePath) return '';
+    if (!frame.lineNumber) return frame.filePath;
+    return frame.columnNumber
+      ? `${frame.filePath}:${frame.lineNumber}:${frame.columnNumber}`
+      : `${frame.filePath}:${frame.lineNumber}`;
+  }
+
   protected readonly detail = signal<ExceptionIssueDetailDto | null>(null);
   protected readonly selectedOccurrence = signal<ExceptionOccurrenceDto | null>(null);
   protected readonly showRawStack = signal(false);

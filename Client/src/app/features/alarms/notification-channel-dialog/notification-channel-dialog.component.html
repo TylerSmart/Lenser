@@ -22,13 +22,13 @@
 
 <form [formGroup]="form" (ngSubmit)="submit()">
   <mat-dialog-content class="dialog-form">
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Channel Name</mat-label>
-      <input matInput formControlName="name" placeholder="e.g. Ops ntfy" />
+      <input matInput cdkFocusInitial formControlName="name" placeholder="e.g. Ops ntfy" />
     </mat-form-field>
 
     <div class="row-two">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Channel Type</mat-label>
         <mat-select formControlName="channelType">
           <mat-option [value]="0">ntfy</mat-option>
@@ -39,7 +39,7 @@
         </mat-select>
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Minimum Severity</mat-label>
         <mat-select formControlName="minSeverity">
           <mat-option [value]="0">Info</mat-option>
@@ -55,7 +55,7 @@
       form.controls.channelType.value === 2 ||
       form.controls.channelType.value === 4
     ) {
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Endpoint URL</mat-label>
         <input
           matInput
@@ -72,7 +72,7 @@
     }
 
     @if (form.controls.channelType.value === 2 || form.controls.channelType.value === 3) {
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>
           {{ form.controls.channelType.value === 3 ? 'Recipient Email' : 'Pushover User Key' }}
         </mat-label>
@@ -82,11 +82,11 @@
 
     @if (form.controls.channelType.value === 3) {
       <div class="row-two">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>SMTP Host</mat-label>
           <input matInput formControlName="smtpHost" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>SMTP Port</mat-label>
           <input matInput type="number" formControlName="smtpPort" />
         </mat-form-field>
@@ -94,7 +94,7 @@
     }
 
     @if (form.controls.channelType.value !== 1 && form.controls.channelType.value !== 4) {
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Access Token / API Key (optional)</mat-label>
         <input matInput type="password" formControlName="accessTokenOrKey" />
       </mat-form-field>

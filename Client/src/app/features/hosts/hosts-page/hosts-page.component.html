@@ -97,7 +97,11 @@ docker run -d --name lenser-agent --gpus all --restart unless-stopped \
 
   <mat-card class="filter-card">
     <div class="filter-row">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-field">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="role-field compact-mat-field"
+      >
         <mat-label>Host Role</mat-label>
         <mat-select
           id="hosts-role-select"

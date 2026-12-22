@@ -111,8 +111,8 @@
   border-radius: 9999px;
   font-size: 0.76rem;
   font-weight: 700;
-  background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface-variant);
 
   &.has-expired {
     background: var(--app-warning-container);

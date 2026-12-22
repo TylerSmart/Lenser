@@ -30,8 +30,10 @@
               </span>
             }
             <span>{{ data.issue.applicationName }}</span>
+            <span class="meta-dot" aria-hidden="true">·</span>
             <span>{{ data.issue.occurrenceCount }} occurrences</span>
             @if (data.issue.lastSeenVersion) {
+              <span class="meta-dot" aria-hidden="true">·</span>
               <span>Last seen v{{ data.issue.lastSeenVersion }}</span>
             }
           </div>
@@ -94,15 +96,7 @@
                     }
                   </div>
                   @if (frame.filePath) {
-                    <code class="frame-loc">
-                      {{ frame.filePath }}
-                      @if (frame.lineNumber) {
-                        :{{ frame.lineNumber }}
-                        @if (frame.columnNumber) {
-                          :{{ frame.columnNumber }}
-                        }
-                      }
-                    </code>
+                    <code class="frame-loc">{{ formatFrameLocation(frame) }}</code>
                   }
                 </div>
 

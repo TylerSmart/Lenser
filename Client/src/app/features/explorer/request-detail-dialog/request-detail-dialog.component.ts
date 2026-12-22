@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,6 +15,7 @@ import { InboundRequestDetailDto } from '../../../core/models/observability.mode
 
 @Component({
   imports: [
+    A11yModule,
     DatePipe,
     DecimalPipe,
     MatDialogTitle,

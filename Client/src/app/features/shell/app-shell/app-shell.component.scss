@@ -409,6 +409,21 @@
     overflow: visible;
     padding-top: 0.45rem;
     border-top: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 55%, transparent);
+
+    .nav-link {
+      --mat-button-text-horizontal-padding: 0.5rem;
+      --mat-button-text-with-icon-horizontal-padding: 0.5rem;
+      --mat-button-text-leading-icon-trailing-space: 0.25rem;
+      padding-inline: 0.5rem;
+      font-size: 0.81rem;
+
+      mat-icon {
+        font-size: 17px;
+        width: 17px;
+        height: 17px;
+        margin-right: 0.25rem;
+      }
+    }
   }
 }
 

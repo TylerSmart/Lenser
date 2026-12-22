@@ -126,6 +126,7 @@
   gap: 0.4rem;
   min-width: 0;
   overflow: hidden;
+  padding-left: calc(var(--span-depth, 0) * 18px);
 }
 
 .kind-badge {
@@ -272,4 +273,46 @@
 .log-msg {
   font-size: 0.86rem;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+
+    .trace-id-block {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .timeline-scroll {
+    overflow-x: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .timeline-table {
+    min-width: 0;
+    gap: 0.5rem;
+  }
+
+  .span-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.45rem;
+    padding: 0.55rem 0.65rem;
+  }
+
+  .span-label-col {
+    padding-left: calc(min(var(--span-depth, 0), 3) * 10px);
+    flex-wrap: wrap;
+  }
+
+  .span-bar-col {
+    width: 100%;
+  }
+
+  .span-duration {
+    width: auto;
+    min-width: 56px;
+  }
 }

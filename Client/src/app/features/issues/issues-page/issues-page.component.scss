@@ -38,7 +38,7 @@
 }
 
 .filter-card {
-  padding: 0.85rem 1rem;
+  padding: 0.65rem 0.9rem;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container);
 }
@@ -74,7 +74,7 @@
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .app-cell {
@@ -130,7 +130,27 @@
 
 .issue-actions {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 0.4rem;
+  gap: 0.35rem;
+}
+
+@media (max-width: 900px) and (min-width: 641px) {
+  .hide-tablet-col {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-cell {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .issue-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }

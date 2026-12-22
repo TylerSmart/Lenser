@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,6 +15,7 @@ import { NotificationChannelService } from '../../../core/services/notification-
 
 @Component({
   imports: [
+    A11yModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,

@@ -26,9 +26,15 @@
       <div class="error-banner" role="alert">{{ errorMessage() }}</div>
     }
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Application Name</mat-label>
-      <input matInput formControlName="name" placeholder="e.g. WhereHouse API" required />
+      <input
+        matInput
+        cdkFocusInitial
+        formControlName="name"
+        placeholder="e.g. WhereHouse API"
+        required
+      />
       @if (form.controls.name.hasError('required')) {
         <mat-error>Name is required</mat-error>
       } @else if (form.controls.name.hasError('minlength')) {
@@ -36,7 +42,7 @@
       }
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Environment</mat-label>
       <mat-select formControlName="environment" [disabled]="isSystemSelfMonitor">
         <mat-option [value]="0">Production</mat-option>
@@ -45,7 +51,7 @@
       </mat-select>
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Description</mat-label>
       <textarea
         matInput
@@ -56,7 +62,7 @@
     </mat-form-field>
 
     <div class="retention-row">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Log &amp; Span Retention (days)</mat-label>
         <input
           matInput
@@ -66,7 +72,7 @@
         />
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Request Retention (days)</mat-label>
         <input
           matInput

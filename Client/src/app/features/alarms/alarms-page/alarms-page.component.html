@@ -43,7 +43,11 @@
       <div class="tab-pane">
         <mat-card class="filter-card">
           <div class="filter-row">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status-field">
+            <mat-form-field
+              appearance="outline"
+              subscriptSizing="dynamic"
+              class="status-field compact-mat-field"
+            >
               <mat-label>Incident Status</mat-label>
               <mat-select
                 id="incident-status-filter"
@@ -72,12 +76,12 @@
               <table
                 mat-table
                 [dataSource]="incidents()"
-                class="app-data-table"
+                class="app-data-table mobile-stack-table"
                 aria-label="Alarm incidents"
               >
                 <ng-container matColumnDef="severity">
                   <th mat-header-cell *matHeaderCellDef>Severity</th>
-                  <td mat-cell *matCellDef="let inc">
+                  <td mat-cell *matCellDef="let inc" data-label="Severity">
                     <span
                       class="pill severity-pill"
                       [attr.data-severity]="formatSeverity(inc.severity).toLowerCase()"
@@ -89,7 +93,7 @@
 
                 <ng-container matColumnDef="incident">
                   <th mat-header-cell *matHeaderCellDef>Incident</th>
-                  <td mat-cell *matCellDef="let inc">
+                  <td mat-cell *matCellDef="let inc" class="mobile-primary-cell">
                     <div class="incident-cell">
                       <strong class="item-title">{{ inc.title }}</strong>
                       <p class="item-summary">{{ inc.summary }}</p>
@@ -99,7 +103,7 @@
 
                 <ng-container matColumnDef="scope">
                   <th mat-header-cell *matHeaderCellDef>Scope</th>
-                  <td mat-cell *matCellDef="let inc">
+                  <td mat-cell *matCellDef="let inc" data-label="Scope">
                     <div class="pill-group">
                       @if (inc.applicationName) {
                         <span class="pill sub-pill">{{ inc.applicationName }}</span>
@@ -116,7 +120,7 @@
 
                 <ng-container matColumnDef="status">
                   <th mat-header-cell *matHeaderCellDef>Status</th>
-                  <td mat-cell *matCellDef="let inc">
+                  <td mat-cell *matCellDef="let inc" data-label="Status">
                     <span
                       class="pill status-pill"
                       [attr.data-status]="formatStatus(inc.status).toLowerCase()"
@@ -127,8 +131,13 @@
                 </ng-container>
 
                 <ng-container matColumnDef="triggeredAt">
-                  <th mat-header-cell *matHeaderCellDef>Triggered</th>
-                  <td mat-cell *matCellDef="let inc" class="muted-cell nowrap-cell">
+                  <th mat-header-cell *matHeaderCellDef class="hide-tablet-col">Triggered</th>
+                  <td
+                    mat-cell
+                    *matCellDef="let inc"
+                    class="muted-cell nowrap-cell hide-tablet-col"
+                    data-label="Triggered"
+                  >
                     {{ inc.triggeredAt | date: 'short' }}
                   </td>
                 </ng-container>
@@ -215,10 +224,15 @@
 
         <mat-card class="app-table-card">
           <div class="app-table-scroll">
-            <table mat-table [dataSource]="rules()" class="app-data-table" aria-label="Alarm rules">
+            <table
+              mat-table
+              [dataSource]="rules()"
+              class="app-data-table mobile-stack-table"
+              aria-label="Alarm rules"
+            >
               <ng-container matColumnDef="name">
                 <th mat-header-cell *matHeaderCellDef>Rule</th>
-                <td mat-cell *matCellDef="let rule">
+                <td mat-cell *matCellDef="let rule" class="mobile-primary-cell">
                   <div class="rule-name-cell">
                     <strong>{{ rule.name }}</strong>
                     @if (rule.isBuiltInDefault) {
@@ -233,14 +247,14 @@
 
               <ng-container matColumnDef="ruleType">
                 <th mat-header-cell *matHeaderCellDef>Type</th>
-                <td mat-cell *matCellDef="let rule">
+                <td mat-cell *matCellDef="let rule" data-label="Type">
                   <span class="pill sub-pill">{{ formatRuleType(rule.ruleType) }}</span>
                 </td>
               </ng-container>
 
               <ng-container matColumnDef="severity">
                 <th mat-header-cell *matHeaderCellDef>Severity</th>
-                <td mat-cell *matCellDef="let rule">
+                <td mat-cell *matCellDef="let rule" data-label="Severity">
                   <span
                     class="pill severity-pill"
                     [attr.data-severity]="formatSeverity(rule.severity).toLowerCase()"
@@ -252,7 +266,12 @@
 
               <ng-container matColumnDef="thresholds">
                 <th mat-header-cell *matHeaderCellDef>Thresholds</th>
-                <td mat-cell *matCellDef="let rule" class="muted-cell nowrap-cell">
+                <td
+                  mat-cell
+                  *matCellDef="let rule"
+                  class="muted-cell nowrap-cell"
+                  data-label="Thresholds"
+                >
                   Threshold: {{ rule.thresholdValue }} · Window: {{ rule.windowMinutes }}m ·
                   Cooldown: {{ rule.cooldownMinutes }}m
                 </td>
@@ -260,7 +279,7 @@
 
               <ng-container matColumnDef="state">
                 <th mat-header-cell *matHeaderCellDef>State</th>
-                <td mat-cell *matCellDef="let rule">
+                <td mat-cell *matCellDef="let rule" data-label="State">
                   <span
                     class="pill"
                     [class.enabled-pill]="rule.isEnabled"
@@ -383,7 +402,9 @@
                     <div class="pill-group">
                       <strong>{{ ch.name }}</strong>
                       <span class="pill sub-pill">{{ formatChannelType(ch.channelType) }}</span>
-                      <span class="pill severity-pill"
+                      <span
+                        class="pill severity-pill"
+                        [attr.data-severity]="formatSeverity(ch.minSeverity).toLowerCase()"
                         >Min: {{ formatSeverity(ch.minSeverity) }}</span
                       >
                     </div>

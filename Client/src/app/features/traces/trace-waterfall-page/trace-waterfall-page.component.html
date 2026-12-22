@@ -19,7 +19,7 @@
   } @else if (waterfall(); as trace) {
     <mat-card class="summary-card">
       <div class="summary-grid">
-        <div>
+        <div class="trace-id-block">
           <span class="meta-label">TraceId</span>
           <code class="trace-id">{{ trace.traceId }}</code>
         </div>
@@ -56,7 +56,7 @@
               (click)="selectNode(node)"
               (keydown.enter)="selectNode(node)"
             >
-              <div class="span-label-col" [style.padding-left.px]="node.depth * 18">
+              <div class="span-label-col" [style.--span-depth]="node.depth">
                 <span class="kind-badge" [class.err]="!node.success">{{ node.kind }}</span>
                 <span class="op-text">{{ node.operationName }}</span>
                 @if (node.target) {

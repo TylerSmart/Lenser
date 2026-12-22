@@ -1,6 +1,6 @@
 <div class="security-page">
   <div class="page-header">
-    <div>
+    <div class="header-titles">
       <h1>Passive Security Threat Radar</h1>
       <p class="subtitle">
         Real-time visibility into exploit scanners, SQLi/XSS/traversal probes, and brute-force
@@ -78,26 +78,26 @@
             <table
               mat-table
               [dataSource]="pagedOffendingIps()"
-              class="app-data-table"
+              class="app-data-table mobile-stack-table"
               aria-label="Top offending client IPs"
             >
               <ng-container matColumnDef="clientIp">
                 <th mat-header-cell *matHeaderCellDef>Client IP</th>
-                <td mat-cell *matCellDef="let ip">
+                <td mat-cell *matCellDef="let ip" class="mobile-primary-cell nowrap-cell ip-cell">
                   <strong>{{ ip.clientIp }}</strong>
                 </td>
               </ng-container>
 
               <ng-container matColumnDef="events">
                 <th mat-header-cell *matHeaderCellDef>Events</th>
-                <td mat-cell *matCellDef="let ip">
+                <td mat-cell *matCellDef="let ip" data-label="Events">
                   <span class="pill warn-pill">{{ ip.probeCount }} events</span>
                 </td>
               </ng-container>
 
               <ng-container matColumnDef="tags">
                 <th mat-header-cell *matHeaderCellDef>Tags</th>
-                <td mat-cell *matCellDef="let ip">
+                <td mat-cell *matCellDef="let ip" data-label="Tags">
                   <div class="tag-pills">
                     @for (t of ip.threatTags; track t) {
                       <span class="pill sub-pill">{{ t }}</span>
@@ -108,7 +108,7 @@
 
               <ng-container matColumnDef="latest">
                 <th mat-header-cell *matHeaderCellDef>Latest Probe</th>
-                <td mat-cell *matCellDef="let ip">
+                <td mat-cell *matCellDef="let ip" data-label="Latest Probe">
                   <div class="latest-probe-cell">
                     <code>{{ ip.samplePath }}</code>
                     <span class="muted-cell">{{ ip.lastSeenAt | date: 'short' }}</span>
@@ -118,7 +118,7 @@
 
               <ng-container matColumnDef="trace">
                 <th mat-header-cell *matHeaderCellDef>Trace</th>
-                <td mat-cell *matCellDef="let ip" class="nowrap-cell">
+                <td mat-cell *matCellDef="let ip" class="nowrap-cell" data-label="Trace">
                   @if (ip.sampleTraceId) {
                     <a class="trace-link" [routerLink]="['/traces', ip.sampleTraceId]">
                       Inspect Trace
@@ -161,19 +161,19 @@
             <table
               mat-table
               [dataSource]="pagedTargetedPaths()"
-              class="app-data-table"
+              class="app-data-table mobile-stack-table"
               aria-label="Most targeted paths"
             >
               <ng-container matColumnDef="path">
                 <th mat-header-cell *matHeaderCellDef>Target Path</th>
-                <td mat-cell *matCellDef="let target">
+                <td mat-cell *matCellDef="let target" class="mobile-primary-cell">
                   <code class="path-code">{{ target.path }}</code>
                 </td>
               </ng-container>
 
               <ng-container matColumnDef="hits">
                 <th mat-header-cell *matHeaderCellDef>Hits &amp; Status</th>
-                <td mat-cell *matCellDef="let target">
+                <td mat-cell *matCellDef="let target" data-label="Hits & Status">
                   <span class="pill sub-pill">
                     {{ target.hitCount }} hits · HTTP {{ target.lastStatusCode }}
                   </span>
@@ -182,7 +182,7 @@
 
               <ng-container matColumnDef="tags">
                 <th mat-header-cell *matHeaderCellDef>Threat Tags</th>
-                <td mat-cell *matCellDef="let target">
+                <td mat-cell *matCellDef="let target" data-label="Threat Tags">
                   <div class="tag-pills">
                     @for (t of target.threatTags; track t) {
                       <span class="pill warn-pill">{{ t }}</span>

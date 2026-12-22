@@ -32,7 +32,7 @@
 }
 
 .filter-card {
-  padding: 0.85rem 1rem;
+  padding: 0.65rem 0.9rem;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container);
 }
@@ -78,12 +78,17 @@
 .path-label,
 .cat-label,
 .log-message {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.cat-label {
+  word-break: break-word;
+  max-width: 220px;
 }
 
 .log-message {
   display: block;
-  min-width: 220px;
+  min-width: 0;
 }
 
 .method-pill,
@@ -138,5 +143,24 @@
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+@media (max-width: 640px) {
+  .filter-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+
+    .search-field,
+    mat-checkbox {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .explorer-tabs ::ng-deep .mdc-tab {
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 0.8rem;
   }
 }

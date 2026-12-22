@@ -61,7 +61,7 @@
 }
 
 .filter-card {
-  padding: 0.85rem 1rem;
+  padding: 0.65rem 0.9rem;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container);
 }
@@ -193,15 +193,17 @@
 .rule-name-cell {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 0.2rem;
-  min-width: 180px;
+  min-width: 140px;
 }
 
 .table-actions {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .nowrap-cell {
@@ -224,9 +226,31 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+@media (max-width: 960px) and (min-width: 641px) {
+  .hide-tablet-col {
+    display: none;
+  }
+}
+
 @media (max-width: 600px) {
   .alarms-page ::ng-deep .mat-mdc-tab {
-    padding-inline: 12px;
+    padding-inline: 8px;
     min-width: 0;
+    font-size: 0.8rem;
+  }
+
+  .tab-label-inner {
+    gap: 0.25rem;
+
+    mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  .table-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }

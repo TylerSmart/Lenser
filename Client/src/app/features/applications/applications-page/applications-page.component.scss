@@ -222,6 +222,13 @@
   flex-wrap: wrap;
 }
 
+@media (min-width: 901px) {
+  .keys-panel {
+    position: sticky;
+    top: calc(var(--app-top-bar-height, 64px) + 1rem);
+  }
+}
+
 @media (max-width: 900px) {
   .apps-layout {
     grid-template-columns: minmax(0, 1fr);

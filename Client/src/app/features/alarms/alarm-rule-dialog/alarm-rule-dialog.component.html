@@ -22,13 +22,13 @@
 
 <form [formGroup]="form" (ngSubmit)="submit()">
   <mat-dialog-content class="dialog-form">
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Rule Name</mat-label>
-      <input matInput formControlName="name" />
+      <input matInput cdkFocusInitial formControlName="name" />
     </mat-form-field>
 
     <div class="row-two">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Rule Type</mat-label>
         <mat-select formControlName="ruleType">
           <mat-option [value]="0">Exploit Probe Burst</mat-option>
@@ -41,7 +41,7 @@
         </mat-select>
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Severity</mat-label>
         <mat-select formControlName="severity">
           <mat-option [value]="0">Info</mat-option>
@@ -52,23 +52,23 @@
     </div>
 
     <div class="row-three">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Threshold</mat-label>
         <input matInput type="number" step="0.1" formControlName="thresholdValue" />
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Window (min)</mat-label>
         <input matInput type="number" formControlName="windowMinutes" />
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Cooldown (min)</mat-label>
         <input matInput type="number" formControlName="cooldownMinutes" />
       </mat-form-field>
     </div>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Scope Application (optional)</mat-label>
       <mat-select formControlName="applicationId">
         <mat-option value="">All Applications</mat-option>

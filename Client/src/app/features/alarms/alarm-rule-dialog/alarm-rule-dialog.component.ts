@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -15,6 +16,7 @@ import { ObservabilityContextService } from '../../../core/services/observabilit
 
 @Component({
   imports: [
+    A11yModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,

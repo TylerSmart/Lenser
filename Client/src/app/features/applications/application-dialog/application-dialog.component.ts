@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -23,6 +24,7 @@ export interface ApplicationDialogData {
 
 @Component({
   imports: [
+    A11yModule,
     ReactiveFormsModule,
     MatDialogTitle,
     MatDialogContent,

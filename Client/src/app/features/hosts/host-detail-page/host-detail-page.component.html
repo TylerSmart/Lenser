@@ -126,7 +126,9 @@
             <mat-card class="gpu-card" data-testid="gpu-device-card">
               <div class="gpu-top">
                 <strong>GPU {{ gpu.index }}: {{ gpu.name }}</strong>
-                <span class="pill">{{ gpu.vendor }}</span>
+                @if (gpu.vendor) {
+                  <span class="pill">{{ gpu.vendor }}</span>
+                }
               </div>
 
               <div class="meter-row">
