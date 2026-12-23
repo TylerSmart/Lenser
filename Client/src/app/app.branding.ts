@@ -48,3 +48,41 @@ export const APP_MCP_CAPABILITIES: readonly { readonly icon: string; readonly la
   { icon: 'dns', label: 'Host Telemetry' },
   { icon: 'shield', label: 'Security & Alarms' },
 ];
+
+export interface AppLegalScope {
+  readonly scope: string;
+  readonly purpose: string;
+}
+
+export interface AppLegalConfig {
+  readonly appSummary: string;
+  readonly features: readonly string[];
+  readonly dataCollected: readonly string[];
+  readonly googleApiScopes?: readonly AppLegalScope[];
+  readonly thirdPartyServices: readonly string[];
+  readonly repositoryUrl: string;
+  readonly lastUpdated: string;
+}
+
+export const APP_LEGAL: AppLegalConfig = {
+  appSummary:
+    'Self-hosted application observability and telemetry platform for .NET and Angular, providing structured log search, W3C distributed trace waterfalls, exception issue triage, host/GPU monitoring, security radar, and alerting.',
+  features: [
+    'Collect and query structured application logs, exception groups, and OpenTelemetry / W3C trace waterfalls',
+    'Monitor host CPU, memory, disk, network, and GPU telemetry alongside real-time live log tails',
+    'Detect anomalies with security radar rules and trigger configurable alert notifications',
+    'Query telemetry and manage alarm workflows securely via personal access tokens and MCP integration',
+  ],
+  dataCollected: [
+    'Account identity information (username, email address, and external sign-in provider identifier)',
+    'Application telemetry ingested by your connected services, including logs, traces, exception payloads, and host metrics',
+    'Alert rule definitions, UI preferences, Web Push subscriptions, and scoped API/MCP tokens',
+  ],
+  thirdPartyServices: [
+    'Optional OIDC/OAuth identity providers configured by your instance administrator (such as Google or Microsoft)',
+    'Optional webhook or notification endpoints configured for alarm delivery',
+    'Google Fonts stylesheets loaded by the web client unless customized or disabled by your deployment',
+  ],
+  repositoryUrl: 'https://github.com/TylerSmart/Lenser',
+  lastUpdated: 'December 23, 2026',
+};
