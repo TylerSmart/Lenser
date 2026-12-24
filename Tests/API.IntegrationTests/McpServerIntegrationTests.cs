@@ -175,20 +175,56 @@ public sealed class McpServerIntegrationTests
         await using var mcpClient = await McpClient.CreateAsync(transport);
 
         var tools = await mcpClient.ListToolsAsync();
-        var toolNames = tools.Select(t => t.Name).ToHashSet();
-        Assert.Contains("list_applications", toolNames);
-        Assert.Contains("get_application_health", toolNames);
-        Assert.Contains("list_exception_issues", toolNames);
-        Assert.Contains("get_exception_issue_detail", toolNames);
-        Assert.Contains("update_issue_status", toolNames);
-        Assert.Contains("search_logs", toolNames);
-        Assert.Contains("search_inbound_requests", toolNames);
-        Assert.Contains("get_inbound_request_detail", toolNames);
-        Assert.Contains("search_traces", toolNames);
-        Assert.Contains("get_trace_waterfall", toolNames);
-        Assert.Contains("get_host_metrics", toolNames);
-        Assert.Contains("list_alarm_incidents", toolNames);
-        Assert.HasCount(12, toolNames);
+        var expectedAnnotations = new Dictionary<
+            string,
+            (bool ReadOnly, bool Destructive, bool Idempotent, bool OpenWorld)
+        >(StringComparer.Ordinal)
+        {
+            ["list_applications"] = (true, false, true, false),
+            ["get_application_health"] = (true, false, true, false),
+            ["list_exception_issues"] = (true, false, true, false),
+            ["get_exception_issue_detail"] = (true, false, true, false),
+            ["update_issue_status"] = (false, false, true, false),
+            ["search_logs"] = (true, false, true, false),
+            ["search_inbound_requests"] = (true, false, true, false),
+            ["get_inbound_request_detail"] = (true, false, true, false),
+            ["search_traces"] = (true, false, true, false),
+            ["get_trace_waterfall"] = (true, false, true, false),
+            ["get_host_metrics"] = (true, false, true, false),
+            ["list_alarm_incidents"] = (true, false, true, false),
+        };
+
+        Assert.HasCount(expectedAnnotations.Count, tools);
+        foreach (var expected in expectedAnnotations)
+        {
+            var tool = tools.FirstOrDefault(t => t.Name == expected.Key);
+            Assert.IsNotNull(tool, $"Missing tool '{expected.Key}'.");
+            var annotations = tool.ProtocolTool.Annotations;
+            Assert.IsNotNull(
+                annotations,
+                $"Expected explicit ToolAnnotations for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.ReadOnly,
+                annotations.ReadOnlyHint,
+                $"ReadOnlyHint mismatch for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.Destructive,
+                annotations.DestructiveHint,
+                $"DestructiveHint mismatch for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.Idempotent,
+                annotations.IdempotentHint,
+                $"IdempotentHint mismatch for '{expected.Key}'."
+            );
+            Assert.AreEqual(
+                expected.Value.OpenWorld,
+                annotations.OpenWorldHint,
+                $"OpenWorldHint mismatch for '{expected.Key}'."
+            );
+        }
 
         var appsResult = await mcpClient.CallToolAsync("list_applications");
         Assert.AreNotEqual(true, appsResult.IsError);

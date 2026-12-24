@@ -21,7 +21,13 @@ public sealed class LenserMcpTools(
     IAlarmService alarmService
 )
 {
-    [McpServerTool(Name = "list_applications", ReadOnly = true)]
+    [McpServerTool(
+        Name = "list_applications",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("List all monitored applications registered in Lenser with 24h health stats.")]
     public Task<CallToolResult> ListApplicationsAsync(
         [Description("Optional environment filter: Production, Staging, or Development")]
@@ -37,7 +43,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "get_application_health", ReadOnly = true)]
+    [McpServerTool(
+        Name = "get_application_health",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("Get health summary and recent telemetry overview for an application.")]
     public Task<CallToolResult> GetApplicationHealthAsync(
         [Description("Application unique ID (Guid)")] Guid applicationId,
@@ -64,7 +76,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "list_exception_issues", ReadOnly = true)]
+    [McpServerTool(
+        Name = "list_exception_issues",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "List deduplicated exception issues with status, regression counts, and occurrence stats."
     )]
@@ -98,7 +116,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "get_exception_issue_detail", ReadOnly = true)]
+    [McpServerTool(
+        Name = "get_exception_issue_detail",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Get full exception issue details including unminified TypeScript/.NET stack frames and breadcrumbs."
     )]
@@ -116,7 +140,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "update_issue_status")]
+    [McpServerTool(
+        Name = "update_issue_status",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Update an exception issue status (Open, Resolved, Ignored) and optional ResolvedInVersion."
     )]
@@ -140,7 +170,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "search_logs", ReadOnly = true)]
+    [McpServerTool(
+        Name = "search_logs",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("Search structured log entries across monitored applications.")]
     public Task<CallToolResult> SearchLogsAsync(
         [Description("Optional application ID filter")] Guid? applicationId = null,
@@ -170,7 +206,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "search_inbound_requests", ReadOnly = true)]
+    [McpServerTool(
+        Name = "search_inbound_requests",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description("Search captured HTTP inbound request events across monitored applications.")]
     public Task<CallToolResult> SearchInboundRequestsAsync(
         [Description("Optional application ID filter")] Guid? applicationId = null,
@@ -204,7 +246,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "get_trace_waterfall", ReadOnly = true)]
+    [McpServerTool(
+        Name = "get_trace_waterfall",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Retrieve the full distributed W3C trace waterfall and correlated logs for a TraceId."
     )]
@@ -222,7 +270,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "get_inbound_request_detail", ReadOnly = true)]
+    [McpServerTool(
+        Name = "get_inbound_request_detail",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Get full captured details for an inbound HTTP request by ID, including User-Agent, redacted headers, query string, and sanitized request/response bodies."
     )]
@@ -240,7 +294,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "search_traces", ReadOnly = true)]
+    [McpServerTool(
+        Name = "search_traces",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Search distributed traces across monitored applications, optionally filtering to traces with inbound, dependency-span, or log errors."
     )]
@@ -276,7 +336,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "get_host_metrics", ReadOnly = true)]
+    [McpServerTool(
+        Name = "get_host_metrics",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "Retrieve CPU, RAM, container cgroup, .NET GC, Disk, and GPU telemetry across monitored hosts or for a specific host ID."
     )]
@@ -319,7 +385,13 @@ public sealed class LenserMcpTools(
         );
     }
 
-    [McpServerTool(Name = "list_alarm_incidents", ReadOnly = true)]
+    [McpServerTool(
+        Name = "list_alarm_incidents",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
     [Description(
         "List triggered, acknowledged, and resolved alarm incidents with severity and evidence details."
     )]
