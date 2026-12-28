@@ -13,6 +13,7 @@ public sealed class AlarmIncidentConfiguration : IEntityTypeConfiguration<AlarmI
         builder.Property(i => i.DeduplicationKey).IsRequired().HasMaxLength(320);
         builder.Property(i => i.Title).IsRequired().HasMaxLength(500);
         builder.Property(i => i.Summary).IsRequired().HasMaxLength(2000);
+        builder.Property(i => i.ResolutionNote).HasMaxLength(500);
         builder.Property(i => i.CreatedBy).HasMaxLength(256);
         builder.Property(i => i.ModifiedBy).HasMaxLength(256);
 

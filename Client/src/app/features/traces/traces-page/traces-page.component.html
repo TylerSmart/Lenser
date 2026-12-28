@@ -99,6 +99,17 @@
                 } @else if (!trace.statusCode) {
                   <span class="muted-cell">OK</span>
                 }
+                @if (trace.hasNPlusOneSuspect) {
+                  <span
+                    class="nplusone-pill"
+                    data-testid="trace-nplusone-badge"
+                    [matTooltip]="
+                      (trace.duplicateSqlSpanCount ?? 0) + ' repeated SQL spans detected'
+                    "
+                  >
+                    N+1
+                  </span>
+                }
               </div>
             </td>
           </ng-container>
@@ -114,10 +125,12 @@
             <th mat-header-cell *matHeaderCellDef>Telemetry</th>
             <td mat-cell *matCellDef="let trace" data-label="Telemetry">
               <div class="spans-cell">
-                <strong>{{ trace.spanCount }} spans</strong>
+                <strong
+                  >{{ trace.spanCount }} {{ trace.spanCount === 1 ? 'span' : 'spans' }}</strong
+                >
                 <span class="muted-cell">
                   {{ trace.sqlSpanCount }} SQL · {{ trace.httpSpanCount }} HTTP ·
-                  {{ trace.logCount }} logs
+                  {{ trace.logCount }} {{ trace.logCount === 1 ? 'log' : 'logs' }}
                 </span>
               </div>
             </td>

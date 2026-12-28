@@ -19,6 +19,7 @@ import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ExceptionIssueSummaryDto,
   formatIssueStatusLabel,
+  formatSourceRoleLabel,
 } from '../../../core/models/observability.models';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
@@ -55,7 +56,8 @@ export class IssuesPageComponent {
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatStatus = formatIssueStatusLabel;
-  protected readonly displayedColumns = [
+  protected readonly formatRole = formatSourceRoleLabel;
+  protected readonly baseColumns = [
     'issue',
     'status',
     'application',
@@ -63,12 +65,19 @@ export class IssuesPageComponent {
     'lastSeenAt',
     'actions',
   ] as const;
+  protected readonly displayedColumns = computed(() =>
+    this.canOperate() ? (['select', ...this.baseColumns] as const) : this.baseColumns,
+  );
   protected readonly pageSizeOptions = [10, 25, 50, 100];
 
   protected readonly statusFilter = signal<number | null>(0);
+  protected readonly sourceRoleFilter = signal<number | null>(null);
+  protected readonly sortBy = signal<'lastSeen' | 'firstSeen' | 'occurrences'>('lastSeen');
   protected readonly regressedOnly = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly issues = signal<ExceptionIssueSummaryDto[]>([]);
+  protected readonly selectedIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly isBulkSaving = signal(false);
   protected readonly totalCount = signal(0);
   protected readonly pageIndex = signal(0);
   protected readonly pageSize = signal(25);
@@ -76,16 +85,26 @@ export class IssuesPageComponent {
   protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
   protected readonly canOperate = computed(() => this.authService.hasRole('User', 'Admin'));
 
+  protected readonly allVisibleSelected = computed(() => {
+    const list = this.issues();
+    const sel = this.selectedIds();
+    return list.length > 0 && list.every((i) => sel.has(i.id));
+  });
+
   constructor() {
     let initialized = false;
     this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const appId = params.get('appId');
       const statusRaw = params.get('status');
+      const sourceRoleRaw = params.get('sourceRole');
       const regressedOnly = params.get('regressedOnly');
       const prevAppId = this.contextService.selectedApplicationId();
 
       if (statusRaw !== null) {
         this.statusFilter.set(statusRaw === '' || statusRaw === 'all' ? null : Number(statusRaw));
+      }
+      if (sourceRoleRaw !== null && sourceRoleRaw !== '' && !Number.isNaN(Number(sourceRoleRaw))) {
+        this.sourceRoleFilter.set(Number(sourceRoleRaw));
       }
       if (regressedOnly !== null) {
         this.regressedOnly.set(regressedOnly === 'true');
@@ -102,6 +121,8 @@ export class IssuesPageComponent {
 
     effect(() => {
       const appIds = this.contextService.selectedApplicationIds();
+      const env = this.contextService.selectedEnvironment?.() ?? null;
+      void env;
       untracked(() => {
         this.pageIndex.set(0);
         this.loadIssues(appIds);
@@ -129,7 +150,10 @@ export class IssuesPageComponent {
     this.issueService
       .searchIssues({
         applicationIds: appIds,
+        environment: this.contextService.selectedEnvironment?.() ?? null,
         status: this.statusFilter(),
+        sourceRole: this.sourceRoleFilter(),
+        sortBy: this.sortBy(),
         regressedOnly: this.regressedOnly(),
         search: this.searchQuery().trim() || null,
         page: this.pageIndex() + 1,
@@ -139,6 +163,14 @@ export class IssuesPageComponent {
         next: (page) => {
           this.issues.set(page.items);
           this.totalCount.set(page.totalCount);
+          const visibleIds = new Set(page.items.map((i) => i.id));
+          this.selectedIds.update((prev) => {
+            const kept = new Set<string>();
+            for (const id of prev) {
+              if (visibleIds.has(id)) kept.add(id);
+            }
+            return kept;
+          });
           this.isLoading.set(false);
         },
         error: (err) => {
@@ -148,6 +180,56 @@ export class IssuesPageComponent {
           });
         },
       });
+  }
+
+  toggleSelect(issueId: string, checked: boolean): void {
+    this.selectedIds.update((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(issueId);
+      } else {
+        next.delete(issueId);
+      }
+      return next;
+    });
+  }
+
+  toggleSelectAll(checked: boolean): void {
+    if (!checked) {
+      this.selectedIds.set(new Set());
+      return;
+    }
+    this.selectedIds.set(new Set(this.issues().map((i) => i.id)));
+  }
+
+  clearSelection(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  bulkUpdate(status: number): void {
+    const ids = Array.from(this.selectedIds());
+    if (ids.length === 0 || this.isBulkSaving() || !this.issueService.bulkUpdateStatus) {
+      return;
+    }
+    this.isBulkSaving.set(true);
+    this.issueService.bulkUpdateStatus({ issueIds: ids, status }).subscribe({
+      next: (res) => {
+        this.isBulkSaving.set(false);
+        this.selectedIds.set(new Set());
+        this.snackBar.open(
+          `Updated ${res.updatedCount} ${res.updatedCount === 1 ? 'issue' : 'issues'} to ${formatIssueStatusLabel(status)}.`,
+          'Close',
+          { duration: 2800 },
+        );
+        this.loadIssues();
+      },
+      error: (err) => {
+        this.isBulkSaving.set(false);
+        this.snackBar.open(apiErrorMessage(err, 'Failed to bulk update issues.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
   }
 
   setStatus(issue: ExceptionIssueSummaryDto, status: number, event: Event): void {

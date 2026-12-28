@@ -161,9 +161,37 @@
 
 .gpu-stats {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
   font-size: 0.8rem;
   color: var(--mat-sys-on-surface-variant);
+}
+
+.thermal-stat {
+  &.thermal-warn {
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    font-weight: 700;
+    background: var(--app-warning-container);
+    color: var(--app-on-warning-container);
+  }
+
+  &.thermal-crit {
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    font-weight: 700;
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+}
+
+.gpu-history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
 }
 
 .empty-note {

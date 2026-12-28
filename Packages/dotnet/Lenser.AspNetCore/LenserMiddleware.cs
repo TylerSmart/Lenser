@@ -47,7 +47,14 @@ public sealed class LenserMiddleware(
             return;
         }
 
-        if (ShouldExclude(path, opts.ExcludedPathPrefixes) || LenserSuppressionScope.IsSuppressed)
+        if (
+            ShouldExclude(
+                path,
+                context.Request.QueryString.Value,
+                context.Request.Headers.UserAgent.FirstOrDefault(),
+                opts
+            ) || LenserSuppressionScope.IsSuppressed
+        )
         {
             await next(context);
             return;
@@ -149,11 +156,18 @@ public sealed class LenserMiddleware(
         }
 
         var originalBodyStream = context.Response.Body;
-        using var responseBuffer = new MemoryStream();
         var captureResponseBody = opts.CaptureErrorResponseBodies;
-        if (captureResponseBody)
+        using var errorTeeStream = captureResponseBody
+            ? new LenserErrorTeeStream(
+                originalBodyStream,
+                () => context.Response.StatusCode,
+                () => context.Response.ContentType,
+                opts.MaxBodyChars
+            )
+            : null;
+        if (errorTeeStream is not null)
         {
-            context.Response.Body = responseBuffer;
+            context.Response.Body = errorTeeStream;
         }
 
         Exception? capturedException = null;
@@ -171,50 +185,18 @@ public sealed class LenserMiddleware(
             sw.Stop();
             string? responseBody = null;
 
-            if (captureResponseBody)
+            if (errorTeeStream is not null)
             {
-                try
+                context.Response.Body = originalBodyStream;
+                if (context.Response.StatusCode >= 400)
                 {
-                    if (responseBuffer.Length > 0)
+                    (responseBody, var respTruncated) = errorTeeStream.ReadCapturedErrorBody(
+                        opts.MaxBodyChars
+                    );
+                    if (respTruncated)
                     {
-                        if (
-                            context.Response.StatusCode >= 400
-                            && !LenserRedactor.IsBinaryOrStreamingContentType(
-                                context.Response.ContentType
-                            )
-                        )
-                        {
-                            responseBuffer.Position = 0;
-                            using var respReader = new StreamReader(
-                                responseBuffer,
-                                Encoding.UTF8,
-                                detectEncodingFromByteOrderMarks: false,
-                                bufferSize: 4096,
-                                leaveOpen: true
-                            );
-                            var rawResp = await respReader.ReadToEndAsync();
-                            if (rawResp.Length > opts.MaxBodyChars)
-                            {
-                                responseBody = rawResp[..opts.MaxBodyChars];
-                                isBodyTruncated = true;
-                            }
-                            else
-                            {
-                                responseBody = rawResp;
-                            }
-                        }
-
-                        responseBuffer.Position = 0;
-                        await responseBuffer.CopyToAsync(originalBodyStream);
+                        isBodyTruncated = true;
                     }
-                }
-                catch
-                {
-                    // Best-effort copy back
-                }
-                finally
-                {
-                    context.Response.Body = originalBodyStream;
                 }
             }
 
@@ -273,8 +255,8 @@ public sealed class LenserMiddleware(
                         ResponseContentType: context.Response.ContentType,
                         ResponseBody: responseBody,
                         RequestSizeBytes: context.Request.ContentLength,
-                        ResponseSizeBytes: captureResponseBody
-                            ? responseBuffer.Length
+                        ResponseSizeBytes: errorTeeStream is not null
+                            ? errorTeeStream.TotalBytesWritten
                             : context.Response.ContentLength,
                         IsBodyTruncated: isBodyTruncated
                     )
@@ -319,15 +301,93 @@ public sealed class LenserMiddleware(
     private async Task HandleBrowserRelayAsync(HttpContext context, LenserOptions opts)
     {
         using var _ = LenserSuppressionScope.Begin();
+        const int maxRelayBytes = 512 * 1024;
         try
         {
+            if (context.Request.ContentLength is > maxRelayBytes)
+            {
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+
+            var origin = context.Request.Headers.Origin.ToString();
+            if (!string.IsNullOrWhiteSpace(origin))
+            {
+                var normalizedOrigin = origin.Trim().TrimEnd('/');
+                if (!Uri.TryCreate(normalizedOrigin, UriKind.Absolute, out var originUri))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
+                var isSameAuthority = string.Equals(
+                    originUri.Authority,
+                    context.Request.Host.Value,
+                    StringComparison.OrdinalIgnoreCase
+                );
+                var isAllowedConfigured = opts.AllowedBrowserRelayOrigins.Any(o =>
+                    string.Equals(
+                        o.Trim().TrimEnd('/'),
+                        normalizedOrigin,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                );
+
+                if (!isSameAuthority && !isAllowedConfigured)
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+            }
+
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            var totalBytes = 0;
+            while (true)
+            {
+                var read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalBytes += read;
+                if (totalBytes > maxRelayBytes)
+                {
+                    context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    return;
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, read), context.RequestAborted);
+            }
+
+            if (buffer.Length == 0)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            buffer.Position = 0;
             var payload = await JsonSerializer.DeserializeAsync<LenserBatchPayload>(
-                context.Request.Body,
+                buffer,
                 JsonOptions,
                 context.RequestAborted
             );
             if (payload is not null)
             {
+                var totalItems =
+                    (payload.Requests?.Count ?? 0)
+                    + (payload.Spans?.Count ?? 0)
+                    + (payload.Logs?.Count ?? 0)
+                    + (payload.Exceptions?.Count ?? 0)
+                    + (payload.Metrics?.Count ?? 0)
+                    + (payload.WebVitals?.Count ?? 0);
+                if (totalItems > 250)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    return;
+                }
+
                 var clientIp = ResolveClientIp(context);
                 var userAgent = context.Request.Headers.UserAgent.FirstOrDefault();
 
@@ -375,6 +435,13 @@ public sealed class LenserMiddleware(
             context.Response.StatusCode = StatusCodes.Status202Accepted;
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync("{\"accepted\":true}", context.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            }
         }
         catch
         {
@@ -424,6 +491,46 @@ public sealed class LenserMiddleware(
         }
 
         return IsExcludedPrefix(path, excludedPrefixes);
+    }
+
+    public static bool ShouldExclude(
+        string path,
+        string? queryString,
+        string? userAgent,
+        LenserOptions opts
+    )
+    {
+        if (string.IsNullOrWhiteSpace(path) || IsExcludedPrefix(path, opts.ExcludedPathPrefixes))
+        {
+            return true;
+        }
+
+        if (opts.IncludedPathPrefixes.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var prefix in opts.IncludedPathPrefixes)
+        {
+            if (
+                !string.IsNullOrWhiteSpace(prefix)
+                && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return false;
+            }
+        }
+
+        if (opts.CaptureThreatProbesOutsideIncludedPaths)
+        {
+            var tags = LenserThreatTagger.Classify(path, queryString, 200, userAgent);
+            if ((tags & ~LenserThreatTags.AuthFailure) != LenserThreatTags.None)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string? ResolveClientIp(HttpContext context)
@@ -476,6 +583,136 @@ public sealed class LenserMiddleware(
         }
 
         return JsonSerializer.Serialize(inners, JsonOptions);
+    }
+
+    private sealed class LenserErrorTeeStream(
+        Stream inner,
+        Func<int> getStatusCode,
+        Func<string?> getContentType,
+        int maxBodyChars
+    ) : Stream
+    {
+        private readonly int _maxBufferBytes = Math.Max(1024, maxBodyChars * 4);
+        private MemoryStream? _capturedErrorBytes;
+        private bool _captureTruncated;
+
+        public long TotalBytesWritten { get; private set; }
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) =>
+            inner.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            inner.Read(buffer, offset, count);
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void SetLength(long value) => inner.SetLength(value);
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            inner.Write(buffer, offset, count);
+            TotalBytesWritten += count;
+            TeeIfError(buffer.AsSpan(offset, count));
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            inner.Write(buffer);
+            TotalBytesWritten += buffer.Length;
+            TeeIfError(buffer);
+        }
+
+        public override async Task WriteAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken
+        )
+        {
+            await inner.WriteAsync(buffer.AsMemory(offset, count), cancellationToken);
+            TotalBytesWritten += count;
+            TeeIfError(buffer.AsSpan(offset, count));
+        }
+
+        public override async ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await inner.WriteAsync(buffer, cancellationToken);
+            TotalBytesWritten += buffer.Length;
+            TeeIfError(buffer.Span);
+        }
+
+        public (string? Body, bool Truncated) ReadCapturedErrorBody(int maxChars)
+        {
+            if (_capturedErrorBytes is null || _capturedErrorBytes.Length == 0)
+            {
+                return (null, false);
+            }
+
+            var raw = Encoding.UTF8.GetString(
+                _capturedErrorBytes.GetBuffer(),
+                0,
+                (int)_capturedErrorBytes.Length
+            );
+            if (raw.Length > maxChars)
+            {
+                return (raw[..maxChars], true);
+            }
+
+            return (raw, _captureTruncated);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _capturedErrorBytes?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private void TeeIfError(ReadOnlySpan<byte> data)
+        {
+            if (data.Length == 0 || getStatusCode() < 400)
+            {
+                return;
+            }
+
+            if (LenserRedactor.IsBinaryOrStreamingContentType(getContentType()))
+            {
+                return;
+            }
+
+            _capturedErrorBytes ??= new MemoryStream();
+            var remaining = _maxBufferBytes - (int)_capturedErrorBytes.Length;
+            if (remaining <= 0)
+            {
+                _captureTruncated = true;
+                return;
+            }
+
+            var toCopy = Math.Min(remaining, data.Length);
+            _capturedErrorBytes.Write(data[..toCopy]);
+            if (toCopy < data.Length)
+            {
+                _captureTruncated = true;
+            }
+        }
     }
 }
 

@@ -27,7 +27,7 @@ const GRANULARITY_PRESETS: readonly {
   { value: '1d', minutes: 1440, label: 'Every 1d' },
 ];
 
-const RANGE_MS: Record<TimeRangePreset, number> = {
+const RANGE_MS: Record<Exclude<TimeRangePreset, 'custom'>, number> = {
   '15m': 15 * 60 * 1000,
   '1h': 60 * 60 * 1000,
   '6h': 6 * 60 * 60 * 1000,
@@ -36,6 +36,11 @@ const RANGE_MS: Record<TimeRangePreset, number> = {
   '30d': 30 * 24 * 60 * 60 * 1000,
   '90d': 90 * 24 * 60 * 60 * 1000,
 };
+
+function toLocalDatetimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 @Service()
 export class ObservabilityContextService {
@@ -49,10 +54,14 @@ export class ObservabilityContextService {
   });
   readonly selectedEnvironment = signal<number | null>(null);
   readonly selectedTimeRange = signal<TimeRangePreset>('24h');
+  readonly customFrom = signal<string>(
+    toLocalDatetimeInputValue(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+  );
+  readonly customTo = signal<string>(toLocalDatetimeInputValue(new Date()));
   readonly selectedGranularity = signal<TimeGranularityPreset>('auto');
 
   readonly availableGranularities = computed<readonly GranularityOption[]>(() => {
-    const windowMinutes = Math.round(RANGE_MS[this.selectedTimeRange()] / 60_000);
+    const windowMinutes = this.getWindowMinutes();
     const autoMinutes = this.getAutoBucketMinutes(windowMinutes);
     const options: GranularityOption[] = [
       { value: 'auto', label: `Auto (${this.formatBucketMinutes(autoMinutes)})` },
@@ -109,7 +118,19 @@ export class ObservabilityContextService {
 
   setTimeRange(range: TimeRangePreset): void {
     this.selectedTimeRange.set(range);
-    const windowMinutes = Math.round(RANGE_MS[range] / 60_000);
+    const windowMinutes = this.getWindowMinutes();
+    if (!this.isGranularityAllowed(this.selectedGranularity(), windowMinutes)) {
+      this.selectedGranularity.set('auto');
+    }
+  }
+
+  setCustomRange(fromLocal: string, toLocal: string): void {
+    this.customFrom.set(fromLocal);
+    this.customTo.set(toLocal);
+    if (this.selectedTimeRange() !== 'custom') {
+      this.selectedTimeRange.set('custom');
+    }
+    const windowMinutes = this.getWindowMinutes();
     if (!this.isGranularityAllowed(this.selectedGranularity(), windowMinutes)) {
       this.selectedGranularity.set('auto');
     }
@@ -180,12 +201,34 @@ export class ObservabilityContextService {
   }
 
   getWindowMinutes(): number {
-    return Math.round(RANGE_MS[this.selectedTimeRange()] / 60_000);
+    const range = this.selectedTimeRange();
+    if (range === 'custom') {
+      const fromMs = Date.parse(this.customFrom());
+      const toMs = Date.parse(this.customTo());
+      if (!Number.isNaN(fromMs) && !Number.isNaN(toMs) && toMs > fromMs) {
+        return Math.max(15, Math.min(129600, Math.round((toMs - fromMs) / 60_000)));
+      }
+      return 1440;
+    }
+    return Math.round(RANGE_MS[range] / 60_000);
   }
 
   getTimeWindow(): { from: string; to: string } {
+    const range = this.selectedTimeRange();
+    if (range === 'custom') {
+      const fromDate = new Date(this.customFrom());
+      const toDate = new Date(this.customTo());
+      if (
+        !Number.isNaN(fromDate.getTime()) &&
+        !Number.isNaN(toDate.getTime()) &&
+        toDate.getTime() > fromDate.getTime()
+      ) {
+        return { from: fromDate.toISOString(), to: toDate.toISOString() };
+      }
+    }
     const to = new Date();
-    const from = new Date(to.getTime() - RANGE_MS[this.selectedTimeRange()]);
+    const ms = range === 'custom' ? RANGE_MS['24h'] : RANGE_MS[range];
+    const from = new Date(to.getTime() - ms);
     return { from: from.toISOString(), to: to.toISOString() };
   }
 }

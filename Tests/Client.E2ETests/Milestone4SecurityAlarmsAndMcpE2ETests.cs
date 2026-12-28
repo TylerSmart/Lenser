@@ -23,7 +23,7 @@ public sealed class Milestone4SecurityAlarmsAndMcpE2ETests : E2ETestBase
         await Expect(Page.Locator("h1")).ToContainTextAsync("Alarms, Incidents & Notifications");
 
         await Page.GetByTestId("tab-rules").ClickAsync();
-        await Expect(Page.GetByTestId("alarm-rule-row")).ToHaveCountAsync(7);
+        await Expect(Page.GetByTestId("alarm-rule-row")).ToHaveCountAsync(10);
 
         await Page.GetByTestId("tab-channels").ClickAsync();
         await Page.GetByTestId("add-channel-btn").ClickAsync();

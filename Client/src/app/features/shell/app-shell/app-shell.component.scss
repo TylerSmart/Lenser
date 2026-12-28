@@ -178,6 +178,27 @@
   }
 }
 
+.nav-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 0.28rem;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+
+  &.alarm-badge {
+    background: var(--mat-sys-error);
+    color: var(--mat-sys-on-error);
+  }
+}
+
 .mobile-more-btn {
   display: none;
 
@@ -227,17 +248,24 @@
   min-width: 0;
 
   &.context-app-field {
-    flex: 0 1 320px;
+    flex: 0 1 290px;
     width: auto;
-    min-width: 220px;
+    min-width: 210px;
+    max-width: 100%;
+  }
+
+  &.context-env-field {
+    flex: 0 1 165px;
+    width: auto;
+    min-width: 145px;
     max-width: 100%;
   }
 
   &.context-range-field,
   &.context-granularity-field {
-    flex: 0 1 195px;
+    flex: 0 1 185px;
     width: auto;
-    min-width: 165px;
+    min-width: 155px;
     max-width: 100%;
   }
 
@@ -248,6 +276,22 @@
     margin-inline: 0.15rem 0.1rem;
     color: var(--mat-sys-on-surface-variant);
   }
+}
+
+.custom-date-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.custom-datetime-input {
+  height: 38px;
+  padding: 0 0.65rem;
+  border-radius: 19px;
+  border: 1px solid var(--mat-sys-outline);
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+  font-size: 0.8rem;
+  font-family: inherit;
 }
 
 .active-menu-item {
@@ -391,7 +435,7 @@
   display: none;
 }
 
-@media (min-width: 769px) and (max-width: 1580px) {
+@media (min-width: 769px) and (max-width: 1720px) {
   .top-bar {
     flex-wrap: wrap;
     row-gap: 0.45rem;
@@ -405,23 +449,24 @@
     order: 3;
     flex: 1 0 100%;
     flex-wrap: wrap;
+    row-gap: 0.25rem;
     justify-content: flex-start;
     overflow: visible;
     padding-top: 0.45rem;
     border-top: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 55%, transparent);
 
     .nav-link {
-      --mat-button-text-horizontal-padding: 0.5rem;
-      --mat-button-text-with-icon-horizontal-padding: 0.5rem;
-      --mat-button-text-leading-icon-trailing-space: 0.25rem;
-      padding-inline: 0.5rem;
-      font-size: 0.81rem;
+      --mat-button-text-horizontal-padding: 0.45rem;
+      --mat-button-text-with-icon-horizontal-padding: 0.45rem;
+      --mat-button-text-leading-icon-trailing-space: 0.22rem;
+      padding-inline: 0.45rem;
+      font-size: 0.8rem;
 
       mat-icon {
         font-size: 17px;
         width: 17px;
         height: 17px;
-        margin-right: 0.25rem;
+        margin-right: 0.22rem;
       }
     }
   }
@@ -468,6 +513,7 @@
       min-width: 0;
     }
 
+    &.context-env-field,
     &.context-range-field,
     &.context-granularity-field {
       flex: 1 1 0;
@@ -550,10 +596,20 @@
     min-width: 0;
   }
 
+  .context-field.context-env-field,
   .context-field.context-range-field,
   .context-field.context-granularity-field {
     width: 100%;
     min-width: 0;
+  }
+
+  .custom-date-wrap {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .custom-datetime-input {
+    width: 100%;
   }
 }
 

@@ -17,8 +17,10 @@
         <span class="socket-dot" aria-hidden="true"></span>
         <span>{{
           liveTailService.connectionState() === 'Connected'
-            ? 'Live'
-            : liveTailService.connectionState()
+            ? 'Stream Live'
+            : liveTailService.connectionState() === 'Disconnected'
+              ? 'Auto-Refresh'
+              : liveTailService.connectionState()
         }}</span>
       </span>
       <button
@@ -59,19 +61,36 @@
         under your TrueNAS node while keeping each app's container and GC metrics isolated.
       </p>
       <div class="snippet-block">
-        <strong>dotnet tool CLI:</strong>
-        <pre>
-dotnet tool install --global TylerSmart.Lenser.Agent
-lenser-agent --endpoint {{ currentOrigin }} --key lns_in_YOUR_KEY --host-name ollama-gpu-01</pre>
+        <div class="snippet-header">
+          <strong>dotnet tool CLI:</strong>
+          <button
+            type="button"
+            mat-stroked-button
+            class="copy-snippet-btn"
+            data-testid="copy-agent-cli-btn"
+            (click)="copySnippet(dotnetAgentSnippet, 'dotnet tool snippet')"
+          >
+            <mat-icon>content_copy</mat-icon>
+            <span>Copy</span>
+          </button>
+        </div>
+        <pre>{{ dotnetAgentSnippet }}</pre>
       </div>
       <div class="snippet-block">
-        <strong>Docker Container (with NVIDIA GPU access on TrueNAS Scale):</strong>
-        <pre>
-docker run -d --name lenser-agent --gpus all --restart unless-stopped \
-  -e LENSER_ENDPOINT={{ currentOrigin }} \
-  -e LENSER_INGESTION_KEY=lns_in_YOUR_KEY \
-  -e LENSER_HOST_NAME=truenas-scale \
-  ghcr.io/tylersmart/lenser-agent:latest</pre>
+        <div class="snippet-header">
+          <strong>Docker Container (with NVIDIA GPU access on TrueNAS Scale):</strong>
+          <button
+            type="button"
+            mat-stroked-button
+            class="copy-snippet-btn"
+            data-testid="copy-agent-docker-btn"
+            (click)="copySnippet(dockerAgentSnippet, 'Docker snippet')"
+          >
+            <mat-icon>content_copy</mat-icon>
+            <span>Copy</span>
+          </button>
+        </div>
+        <pre>{{ dockerAgentSnippet }}</pre>
       </div>
     </mat-card>
   }

@@ -1,5 +1,6 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -56,6 +57,40 @@ export class AlarmRuleDialogComponent {
     ],
     applicationId: [this.data?.rule?.applicationId ?? ''],
     isEnabled: [this.data?.rule?.isEnabled ?? true],
+    autoResolve: [this.data?.rule?.autoResolve ?? true],
+    autoResolveConsecutiveHealthyChecks: [
+      this.data?.rule?.autoResolveConsecutiveHealthyChecks ?? 2,
+      [Validators.required, Validators.min(1), Validators.max(30)],
+    ],
+  });
+
+  private readonly selectedRuleType = toSignal(this.form.controls.ruleType.valueChanges, {
+    initialValue: this.form.controls.ruleType.value,
+  });
+
+  protected readonly thresholdHint = computed<string>(() => {
+    switch (Number(this.selectedRuleType())) {
+      case 0:
+      case 1:
+      case 2:
+        return 'Count of matching events in window';
+      case 3:
+        return 'Trigger when >= N new or regressed exceptions occur';
+      case 4:
+        return 'Latency threshold in milliseconds (ms)';
+      case 5:
+        return 'Sustained average CPU / RAM / VRAM / Disk percentage (%)';
+      case 6:
+        return 'Minutes without heartbeat before offline alert';
+      case 7:
+        return 'Sustained GPU temperature threshold in °C';
+      case 8:
+        return 'Consecutive failed synthetic checks before alert';
+      case 9:
+        return 'Minimum TLS certificate days remaining';
+      default:
+        return 'Numeric threshold value';
+    }
   });
 
   submit(): void {
@@ -72,6 +107,8 @@ export class AlarmRuleDialogComponent {
       cooldownMinutes: Number(raw.cooldownMinutes),
       applicationId: raw.applicationId || null,
       isEnabled: raw.isEnabled,
+      autoResolve: raw.autoResolve,
+      autoResolveConsecutiveHealthyChecks: Number(raw.autoResolveConsecutiveHealthyChecks),
     };
 
     const obs = this.data?.rule
@@ -107,6 +144,12 @@ export class AlarmRuleDialogComponent {
         return 5;
       case 'HeartbeatMissing':
         return 6;
+      case 'GpuThermalThreshold':
+        return 7;
+      case 'SyntheticMonitorDown':
+        return 8;
+      case 'SslCertificateExpiring':
+        return 9;
       default:
         return 0;
     }

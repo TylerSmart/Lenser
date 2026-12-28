@@ -42,6 +42,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<AlarmIncident> AlarmIncidents => Set<AlarmIncident>();
 
+    public DbSet<AlarmSilenceWindow> AlarmSilenceWindows => Set<AlarmSilenceWindow>();
+
+    public DbSet<SyntheticMonitor> SyntheticMonitors => Set<SyntheticMonitor>();
+
+    public DbSet<SyntheticCheckResult> SyntheticCheckResults => Set<SyntheticCheckResult>();
+
+    public DbSet<ApplicationRelease> ApplicationReleases => Set<ApplicationRelease>();
+
     public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
 
     public DbSet<NotificationDeliveryLog> NotificationDeliveryLogs =>

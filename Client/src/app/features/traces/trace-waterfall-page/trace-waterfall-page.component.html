@@ -7,6 +7,18 @@
       </a>
       <h1>Trace Waterfall</h1>
     </div>
+
+    @if (waterfall()) {
+      <button
+        type="button"
+        mat-stroked-button
+        data-testid="trace-copy-ai-brief-btn"
+        (click)="copyAiDebugBrief()"
+      >
+        <mat-icon>content_copy</mat-icon>
+        <span>Copy AI Debug Brief</span>
+      </button>
+    }
   </div>
 
   @if (isLoading()) {
@@ -42,6 +54,61 @@
       </div>
     </mat-card>
 
+    @if ((trace.nPlusOneSuspects?.length ?? 0) > 0) {
+      <mat-card class="nplusone-card" data-testid="nplusone-suspects-card">
+        <div class="alert-header">
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          <h2>N+1 SQL Suspects ({{ trace.nPlusOneSuspects!.length }})</h2>
+        </div>
+        <div class="suspects-list">
+          @for (suspect of trace.nPlusOneSuspects!; track suspect.normalizedSql) {
+            <div class="suspect-row">
+              <div class="suspect-meta">
+                <span class="nplusone-pill">{{ suspect.executionCount }}× executions</span>
+                <span class="suspect-ms"
+                  >{{ suspect.totalDurationMs | number: '1.0-1' }} ms total</span
+                >
+                @if (suspect.spanIds.length > 0) {
+                  <button
+                    type="button"
+                    mat-button
+                    class="focus-span-btn"
+                    (click)="focusSpanById(suspect.spanIds[0])"
+                  >
+                    Highlight First Span
+                  </button>
+                }
+              </div>
+              <code class="suspect-sql">{{ suspect.normalizedSql }}</code>
+            </div>
+          }
+        </div>
+      </mat-card>
+    }
+
+    @if ((trace.exceptions?.length ?? 0) > 0) {
+      <mat-card class="exceptions-card" data-testid="waterfall-exceptions-card">
+        <div class="alert-header err-header">
+          <mat-icon aria-hidden="true">bug_report</mat-icon>
+          <h2>Correlated Exceptions ({{ trace.exceptions!.length }})</h2>
+        </div>
+        <div class="exceptions-list">
+          @for (ex of trace.exceptions!; track ex.occurrenceId) {
+            <div class="exception-row">
+              <div class="ex-main">
+                <strong>{{ ex.exceptionType }}</strong>
+                <span>{{ ex.message }}</span>
+                @if (ex.culprit) {
+                  <code class="ex-culprit">{{ ex.culprit }}</code>
+                }
+              </div>
+              <a mat-stroked-button [routerLink]="['/issues', ex.issueId]">View Issue</a>
+            </div>
+          }
+        </div>
+      </mat-card>
+    }
+
     <mat-card class="timeline-card">
       <h2>Span Waterfall</h2>
       <div class="timeline-scroll" data-testid="waterfall-timeline">
@@ -53,11 +120,18 @@
               role="button"
               data-testid="waterfall-span-row"
               [class.selected-span]="selectedNode()?.spanId === node.spanId"
+              [class.nplusone-span]="suspectSpanIds().has(node.spanId)"
               (click)="selectNode(node)"
               (keydown.enter)="selectNode(node)"
             >
               <div class="span-label-col" [style.--span-depth]="node.depth">
                 <span class="kind-badge" [class.err]="!node.success">{{ node.kind }}</span>
+                @if (suspectSpanIds().has(node.spanId)) {
+                  <span class="nplusone-pill" matTooltip="Part of an N+1 SQL pattern">N+1</span>
+                }
+                @if (exceptionSpanIds().has(node.spanId)) {
+                  <span class="ex-pin-pill" matTooltip="Exception thrown on this span">EX</span>
+                }
                 <span class="op-text">{{ node.operationName }}</span>
                 @if (node.target) {
                   <span class="target-text">({{ node.target }})</span>
@@ -91,38 +165,116 @@
             <p class="inspector-sub">
               {{ node.applicationName }} · Offset {{ node.startOffsetMs | number: '1.0-2' }} ms ·
               Duration {{ node.durationMs | number: '1.0-2' }} ms
+              @if (node.statusCode) {
+                · HTTP {{ node.statusCode }}
+              }
             </p>
           </div>
 
-          @if (node.inboundRequestId; as reqId) {
-            <button
-              type="button"
-              mat-stroked-button
-              data-testid="inspect-inbound-request-btn"
-              (click)="openInboundRequest(reqId)"
-            >
-              <mat-icon>http</mat-icon>
-              <span>Inspect HTTP Headers &amp; Body</span>
-            </button>
-          }
+          <div class="inspector-actions">
+            @if (node.kind === 'EfCoreSql' && formattedSql()) {
+              <button
+                type="button"
+                mat-stroked-button
+                data-testid="copy-span-sql-btn"
+                (click)="copySql()"
+              >
+                <mat-icon>content_copy</mat-icon>
+                <span>Copy SQL</span>
+              </button>
+            }
+            @if (node.inboundRequestId; as reqId) {
+              <button
+                type="button"
+                mat-stroked-button
+                data-testid="inspect-inbound-request-btn"
+                (click)="openInboundRequest(reqId)"
+              >
+                <mat-icon>http</mat-icon>
+                <span>Inspect HTTP Headers &amp; Body</span>
+              </button>
+            }
+          </div>
         </div>
 
-        @if (node.metadataJson) {
+        @if (node.kind === 'HttpClient' || node.kind === 'BrowserHttp') {
+          <div class="http-span-pills">
+            @if (node.method) {
+              <span class="http-meta-pill">{{ node.method }}</span>
+            }
+            @if (node.target) {
+              <span class="http-meta-pill">{{ node.target }}</span>
+            }
+            @if (node.statusCode) {
+              <span class="http-meta-pill" [class.err]="node.statusCode >= 400">
+                Status {{ node.statusCode }}
+              </span>
+            }
+            <span class="http-meta-pill" [class.err]="!node.success">
+              {{ node.success ? 'Success' : 'Failed' }}
+            </span>
+          </div>
+          @if (httpUrlDetail(); as url) {
+            <div class="http-url-line">
+              <code>{{ url }}</code>
+            </div>
+          }
+        }
+
+        @if (formattedSql(); as sqlText) {
+          <div class="sql-viewer-wrap">
+            <div class="meta-label">SQL Statement</div>
+            <pre class="sql-box" data-testid="formatted-sql-pre">{{ sqlText }}</pre>
+          </div>
+        } @else if (node.metadataJson) {
           <pre class="meta-json">{{ node.metadataJson }}</pre>
         }
       </mat-card>
     }
 
     <mat-card class="logs-card">
-      <h2>Correlated Logs ({{ trace.logs.length }})</h2>
-      @if (trace.logs.length === 0) {
-        <p class="empty-logs">No correlated logs recorded for this TraceId.</p>
+      <div class="logs-card-header">
+        <h2>Correlated Logs ({{ displayedLogs().length }})</h2>
+        @if (trace.logs.length > 0 && selectedNode()) {
+          <mat-button-toggle-group
+            [value]="logScope()"
+            (change)="logScope.set($event.value)"
+            aria-label="Correlated logs filter scope"
+            data-testid="waterfall-log-scope-toggle"
+          >
+            <mat-button-toggle value="all">All Logs</mat-button-toggle>
+            <mat-button-toggle value="span">Selected Span</mat-button-toggle>
+          </mat-button-toggle-group>
+        }
+      </div>
+
+      @if (displayedLogs().length === 0) {
+        <p class="empty-logs">
+          {{
+            trace.logs.length === 0
+              ? 'No correlated logs recorded for this TraceId.'
+              : 'No logs attached directly to the selected span.'
+          }}
+        </p>
       } @else {
         <div class="logs-list">
-          @for (log of trace.logs; track log.id) {
-            <div class="log-row" data-testid="waterfall-log-row">
+          @for (log of displayedLogs(); track log.id) {
+            <div
+              class="log-row clickable-log-row"
+              tabindex="0"
+              role="button"
+              data-testid="waterfall-log-row"
+              (click)="openLogDetail(log)"
+              (keydown.enter)="openLogDetail(log)"
+            >
               <div class="log-top">
-                <span class="level-badge">{{ formatLevel(log.level) }}</span>
+                <span
+                  class="level-badge"
+                  [class.warn-level]="isWarnLog(log.level)"
+                  [class.err-level]="isErrorLog(log.level)"
+                >
+                  {{ formatLevel(log.level) }}
+                </span>
                 <strong>{{ log.category }}</strong>
                 <span class="log-ts">{{ log.timestamp | date: 'mediumTime' }}</span>
               </div>

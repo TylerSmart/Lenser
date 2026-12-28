@@ -224,6 +224,7 @@
               type="bar"
               [labels]="chartLabels()"
               [datasets]="throughputDatasets()"
+              [markers]="releaseMarkers()"
               ariaLabel="HTTP throughput chart"
               [heightPx]="170"
             />
@@ -235,6 +236,7 @@
               type="line"
               [labels]="chartLabels()"
               [datasets]="latencyDatasets()"
+              [markers]="releaseMarkers()"
               ariaLabel="Latency percentiles chart"
               yAxisUnit=" ms"
               [heightPx]="170"
@@ -342,16 +344,26 @@
             }
 
             <div class="app-stats-row">
-              <span>{{ app.requestCount24h }} reqs</span>
+              <span>
+                {{ app.requestCount24h }} {{ app.requestCount24h === 1 ? 'req' : 'reqs' }}
+              </span>
               <span>{{ app.errorCount24h }} 5xx</span>
               @if ((app.openIssueCount ?? 0) > 0) {
-                <span>{{ app.openIssueCount }} open issues</span>
+                <span>
+                  {{ app.openIssueCount }}
+                  {{ app.openIssueCount === 1 ? 'open issue' : 'open issues' }}
+                </span>
               }
               @if ((app.errorLogCount24h ?? 0) > 0) {
-                <span>{{ app.errorLogCount24h }} err logs</span>
+                <span>
+                  {{ app.errorLogCount24h }}
+                  {{ app.errorLogCount24h === 1 ? 'err log' : 'err logs' }}
+                </span>
               }
               <span>P95 {{ app.p95LatencyMs24h | number: '1.0-1' }} ms</span>
-              <span>{{ app.activeKeyCount }} keys</span>
+              <span>
+                {{ app.activeKeyCount }} {{ app.activeKeyCount === 1 ? 'key' : 'keys' }}
+              </span>
             </div>
 
             <div class="app-card-actions">
@@ -369,6 +381,32 @@
         }
       </div>
     </section>
+
+    @if (topEndpoints().length > 0) {
+      <mat-card class="recent-card" data-testid="dashboard-top-endpoints-card">
+        <div class="section-header">
+          <h2>Top Endpoints by Impact</h2>
+          <a mat-button routerLink="/explorer" [queryParams]="{ tab: 'endpoints' }">
+            View All Endpoints
+          </a>
+        </div>
+        <div class="endpoints-mini-list">
+          @for (ep of topEndpoints(); track ep.applicationId + ep.method + ep.endpoint) {
+            <a
+              class="recent-row endpoint-mini-row"
+              [routerLink]="['/traces']"
+              [queryParams]="{ search: ep.endpoint }"
+            >
+              <span class="method-badge">{{ ep.method }}</span>
+              <span class="path-text">{{ ep.endpoint }}</span>
+              <span class="status-badge" [class.err-status]="ep.error5xxCount > 0">
+                {{ ep.requestCount }} req · P95 {{ ep.p95DurationMs | number: '1.0-1' }} ms
+              </span>
+            </a>
+          }
+        </div>
+      </mat-card>
+    }
 
     <div class="recent-split">
       <mat-card class="recent-card">
@@ -397,7 +435,7 @@
       <mat-card class="recent-card">
         <div class="section-header">
           <h2>Recent Structured Logs</h2>
-          <a mat-button routerLink="/explorer">View All</a>
+          <a mat-button routerLink="/explorer" [queryParams]="{ tab: 'logs' }">View All</a>
         </div>
         @if (data.recentLogs.length === 0) {
           <p class="empty-note">No logs captured in the selected window.</p>

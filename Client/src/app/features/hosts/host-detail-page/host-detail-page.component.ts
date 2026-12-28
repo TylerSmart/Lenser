@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -27,6 +28,7 @@ import {
     DecimalPipe,
     RouterLink,
     MatButtonModule,
+    MatButtonToggleModule,
     MatCardModule,
     MatIconModule,
     MatProgressBarModule,
@@ -50,9 +52,16 @@ export class HostDetailPageComponent {
   protected readonly formatRole = formatHostRoleLabel;
 
   protected readonly detail = signal<HostNodeDetailDto | null>(null);
+  protected readonly gpuChartMode = signal<'utilization' | 'thermal'>('utilization');
   protected readonly isLoading = signal(true);
   protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
   private readonly hostId = signal<string | null>(null);
+
+  protected readonly hasGpuThermal = computed(() =>
+    (this.detail()?.recentMetrics ?? []).some((p) =>
+      p.gpus.some((g) => g.temperatureC !== null || g.powerDrawWatts !== null),
+    ),
+  );
 
   protected readonly chartLabels = computed(() => {
     const windowMinutes = this.contextService.getWindowMinutes?.() ?? 60;
@@ -129,6 +138,32 @@ export class HostDetailPageComponent {
         colorRole: 'warning',
         dashed: true,
         unit: '%',
+      },
+    ];
+  });
+
+  protected readonly gpuThermalDatasets = computed<readonly TelemetryChartDataset[]>(() => {
+    const pts = this.detail()?.recentMetrics ?? [];
+    return [
+      {
+        label: 'Max GPU Temp (°C)',
+        data: pts.map((p) => {
+          const vals = p.gpus.map((g) => g.temperatureC).filter((v): v is number => v !== null);
+          return vals.length > 0 ? Math.max(...vals) : null;
+        }),
+        colorRole: 'error',
+        fill: true,
+        unit: ' °C',
+      },
+      {
+        label: 'Max GPU Power (W)',
+        data: pts.map((p) => {
+          const vals = p.gpus.map((g) => g.powerDrawWatts).filter((v): v is number => v !== null);
+          return vals.length > 0 ? Math.max(...vals) : null;
+        }),
+        colorRole: 'secondary',
+        dashed: true,
+        unit: ' W',
       },
     ];
   });

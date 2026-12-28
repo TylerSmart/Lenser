@@ -1,11 +1,14 @@
+using System.Data;
 using App.Core.Observability;
 using App.Core.Retention;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace App.Data.Services;
 
-public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
+public sealed class RetentionService(AppDbContext dbContext, IConfiguration? configuration = null)
+    : IRetentionService
 {
     private const int PurgeBatchSize = 1000;
 
@@ -42,6 +45,9 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         var totalDeliveryLogs = await dbContext.NotificationDeliveryLogs.LongCountAsync(
             cancellationToken
         );
+        var totalSyntheticChecks = await dbContext.SyntheticCheckResults.LongCountAsync(
+            cancellationToken
+        );
 
         long expiredRequests = 0;
         long expiredSpans = 0;
@@ -52,6 +58,7 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         long expiredRollups = 0;
         long expiredIncidents = 0;
         long expiredDeliveryLogs = 0;
+        long expiredSyntheticChecks = 0;
 
         foreach (var app in apps)
         {
@@ -127,6 +134,50 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
         expiredDeliveryLogs += await dbContext
             .NotificationDeliveryLogs.AsNoTracking()
             .LongCountAsync(l => l.DeliveredAt < globalReqCutoff, cancellationToken);
+        expiredSyntheticChecks += await dbContext
+            .SyntheticCheckResults.AsNoTracking()
+            .LongCountAsync(c => c.Timestamp < globalReqCutoff, cancellationToken);
+
+        var sourceMapArtifacts = await dbContext
+            .SourceMapArtifacts.AsNoTracking()
+            .Select(s => new
+            {
+                s.Id,
+                s.ApplicationId,
+                s.AppVersion,
+                s.FileSizeBytes,
+                s.UploadedAt,
+            })
+            .ToListAsync(cancellationToken);
+
+        var appIssueDaysByApp = apps.ToDictionary(
+            a => a.Id,
+            a => a.IssueRetentionDays ?? settings.IssueRetentionDays
+        );
+        var referencedMapVersions = await dbContext
+            .ExceptionOccurrences.AsNoTracking()
+            .Where(o => o.AppVersion != null)
+            .Select(o => new { o.ApplicationId, o.AppVersion })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var referencedSet = referencedMapVersions
+            .Select(x => $"{x.ApplicationId:N}:{x.AppVersion!.Trim()}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var expiredSourceMapCount = sourceMapArtifacts.Count(s =>
+        {
+            var ttlDays = appIssueDaysByApp.GetValueOrDefault(
+                s.ApplicationId,
+                settings.IssueRetentionDays
+            );
+            return s.UploadedAt < now.AddDays(-ttlDays)
+                && !referencedSet.Contains($"{s.ApplicationId:N}:{s.AppVersion.Trim()}");
+        });
+        var sourceMapDiskBytes = sourceMapArtifacts.Sum(s => s.FileSizeBytes);
+
+        var tableSizes = dbContext.Database.IsRelational()
+            ? await TryQuerySqlTableSizesAsync(cancellationToken)
+            : null;
 
         var tables = new List<TableStorageStatDto>
         {
@@ -135,63 +186,80 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 "HTTP Requests",
                 totalRequests,
                 expiredRequests,
-                $"{settings.RequestRetentionDays}d default TTL"
+                $"{settings.RequestRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("InboundRequestEvents")
             ),
             new(
                 "DependencySpans",
                 "SQL & HTTP Spans",
                 totalSpans,
                 expiredSpans,
-                $"{settings.LogRetentionDays}d default TTL"
+                $"{settings.LogRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("DependencySpans")
             ),
             new(
                 "LogEntries",
                 "Structured Logs",
                 totalLogs,
                 expiredLogs,
-                $"{settings.LogRetentionDays}d default TTL"
+                $"{settings.LogRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("LogEntries")
             ),
             new(
                 "ExceptionOccurrences",
                 "Exception Events",
                 totalOccurrences,
                 expiredOccurrences,
-                $"{settings.RequestRetentionDays}d default TTL"
+                $"{settings.RequestRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("ExceptionOccurrences")
             ),
             new(
                 "ExceptionIssues",
                 "Grouped Issues",
                 totalIssues,
                 expiredIssues,
-                $"{settings.IssueRetentionDays}d default TTL"
+                $"{settings.IssueRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("ExceptionIssues")
             ),
             new(
                 "MetricSamples",
                 "Raw Host/GPU Samples",
                 totalSamples,
                 expiredSamples,
-                $"{settings.LogRetentionDays}d default TTL"
+                $"{settings.LogRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("MetricSamples")
             ),
             new(
                 "MetricRollups",
                 "1m/1h Metric Rollups",
                 totalRollups,
                 expiredRollups,
-                $"{settings.IssueRetentionDays}d default TTL"
+                $"{settings.IssueRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("MetricRollups")
             ),
             new(
                 "AlarmIncidents",
                 "Alarm Incidents",
                 totalIncidents,
                 expiredIncidents,
-                $"{settings.IssueRetentionDays}d default TTL"
+                $"{settings.IssueRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("AlarmIncidents")
             ),
             new(
                 "NotificationDeliveryLogs",
                 "Notification Deliveries",
                 totalDeliveryLogs,
                 expiredDeliveryLogs,
-                $"{settings.RequestRetentionDays}d default TTL"
+                $"{settings.RequestRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("NotificationDeliveryLogs")
+            ),
+            new(
+                "SyntheticCheckResults",
+                "Synthetic Uptime Checks",
+                totalSyntheticChecks,
+                expiredSyntheticChecks,
+                $"{settings.RequestRetentionDays}d default TTL",
+                tableSizes?.GetValueOrDefault("SyntheticCheckResults")
             ),
         };
 
@@ -219,7 +287,8 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 + totalSamples
                 + totalRollups
                 + totalIncidents
-                + totalDeliveryLogs,
+                + totalDeliveryLogs
+                + totalSyntheticChecks,
             expiredRequests
                 + expiredSpans
                 + expiredLogs
@@ -228,9 +297,14 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
                 + expiredSamples
                 + expiredRollups
                 + expiredIncidents
-                + expiredDeliveryLogs,
+                + expiredDeliveryLogs
+                + expiredSyntheticChecks,
             tables,
-            overrides
+            overrides,
+            tableSizes?.Values.Sum(),
+            sourceMapDiskBytes,
+            sourceMapArtifacts.Count,
+            expiredSourceMapCount
         );
     }
 
@@ -408,6 +482,16 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
             l => l.Id,
             cancellationToken
         );
+        var deletedSyntheticChecks = await DeleteInChunksAsync(
+            dbContext.SyntheticCheckResults.Where(c => c.Timestamp < globalReqCutoff),
+            c => c.Id,
+            cancellationToken
+        );
+
+        var deletedSourceMaps = await PurgeOrphanedSourceMapsAsync(
+            apps.Select(a => (a.Id, a.IssueRetentionDays ?? settings.IssueRetentionDays)),
+            cancellationToken
+        );
 
         var totalDeleted =
             deletedLogs
@@ -418,7 +502,9 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
             + deletedSamples
             + deletedRollups
             + deletedIncidents
-            + deletedDeliveryLogs;
+            + deletedDeliveryLogs
+            + deletedSyntheticChecks
+            + deletedSourceMaps;
         settings.LastPurgeAt = now;
         settings.LastPurgeDeletedRows = totalDeleted;
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -430,6 +516,148 @@ public sealed class RetentionService(AppDbContext dbContext) : IRetentionService
             totalDeleted,
             now
         );
+    }
+
+    private async Task<long> PurgeOrphanedSourceMapsAsync(
+        IEnumerable<(Guid AppId, int IssueTtlDays)> appPolicies,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = DateTimeOffset.UtcNow;
+        var ttlMap = appPolicies.ToDictionary(x => x.AppId, x => x.IssueTtlDays);
+        if (ttlMap.Count == 0)
+        {
+            return 0;
+        }
+
+        var artifacts = await dbContext.SourceMapArtifacts.ToListAsync(cancellationToken);
+        if (artifacts.Count == 0)
+        {
+            return 0;
+        }
+
+        var referencedVersions = await dbContext
+            .ExceptionOccurrences.AsNoTracking()
+            .Where(o => o.AppVersion != null)
+            .Select(o => new { o.ApplicationId, o.AppVersion })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var referencedSet = referencedVersions
+            .Select(x => $"{x.ApplicationId:N}:{x.AppVersion!.Trim()}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var storageRoot = ResolveSourceMapStorageRoot();
+        var toDelete = artifacts
+            .Where(a =>
+                ttlMap.TryGetValue(a.ApplicationId, out var ttlDays)
+                && a.UploadedAt < now.AddDays(-ttlDays)
+                && !referencedSet.Contains($"{a.ApplicationId:N}:{a.AppVersion.Trim()}")
+            )
+            .ToList();
+
+        if (toDelete.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var artifact in toDelete)
+        {
+            try
+            {
+                if (
+                    IsWithinStorageRoot(storageRoot, artifact.StoragePath)
+                    && File.Exists(artifact.StoragePath)
+                )
+                {
+                    File.Delete(artifact.StoragePath);
+                }
+            }
+            catch
+            {
+                // Best-effort file cleanup
+            }
+        }
+
+        dbContext.SourceMapArtifacts.RemoveRange(toDelete);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return toDelete.Count;
+    }
+
+    private async Task<Dictionary<string, long>?> TryQuerySqlTableSizesAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            var conn = dbContext.Database.GetDbConnection();
+            var shouldClose = conn.State != ConnectionState.Open;
+            if (shouldClose)
+            {
+                await conn.OpenAsync(cancellationToken);
+            }
+
+            try
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    SELECT t.name, SUM(p.used_page_count) * 8192 AS UsedBytes
+                    FROM sys.tables t
+                    INNER JOIN sys.dm_db_partition_stats p ON t.object_id = p.object_id
+                    WHERE p.index_id IN (0, 1)
+                    GROUP BY t.name
+                    """;
+
+                var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    if (!reader.IsDBNull(0) && !reader.IsDBNull(1))
+                    {
+                        sizes[reader.GetString(0)] = reader.GetInt64(1);
+                    }
+                }
+                return sizes;
+            }
+            finally
+            {
+                if (shouldClose)
+                {
+                    await conn.CloseAsync();
+                }
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private string ResolveSourceMapStorageRoot()
+    {
+        var configured = configuration?["SourceMaps:StorageRoot"];
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured;
+        }
+
+        return Directory.Exists("/data")
+            ? "/data/sourcemaps"
+            : Path.Combine(AppContext.BaseDirectory, "data", "sourcemaps");
+    }
+
+    private static bool IsWithinStorageRoot(string storageRoot, string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        var fullRoot =
+            Path.GetFullPath(storageRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(filePath);
+        return fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<long> DeleteInChunksAsync<T>(

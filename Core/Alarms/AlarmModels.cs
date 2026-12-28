@@ -18,7 +18,9 @@ public sealed record AlarmRuleDto(
     bool IsBuiltInDefault,
     bool IsEnabled,
     DateTimeOffset CreatedAt,
-    DateTimeOffset ModifiedAt
+    DateTimeOffset ModifiedAt,
+    bool AutoResolve = true,
+    int AutoResolveConsecutiveHealthyChecks = 2
 );
 
 public sealed record CreateAlarmRuleRequest(
@@ -30,7 +32,9 @@ public sealed record CreateAlarmRuleRequest(
     [Range(1, 10080)] int CooldownMinutes = 15,
     Guid? ApplicationId = null,
     Guid? HostNodeId = null,
-    bool IsEnabled = true
+    bool IsEnabled = true,
+    bool AutoResolve = true,
+    [Range(1, 30)] int AutoResolveConsecutiveHealthyChecks = 2
 );
 
 public sealed record UpdateAlarmRuleRequest(
@@ -42,7 +46,9 @@ public sealed record UpdateAlarmRuleRequest(
     [Range(1, 10080)] int CooldownMinutes = 15,
     Guid? ApplicationId = null,
     Guid? HostNodeId = null,
-    bool IsEnabled = true
+    bool IsEnabled = true,
+    bool AutoResolve = true,
+    [Range(1, 30)] int AutoResolveConsecutiveHealthyChecks = 2
 );
 
 public sealed record AlarmIncidentDto(
@@ -63,7 +69,9 @@ public sealed record AlarmIncidentDto(
     DateTimeOffset TriggeredAt,
     DateTimeOffset? AcknowledgedAt,
     Guid? AcknowledgedByUserId,
-    DateTimeOffset? ResolvedAt
+    DateTimeOffset? ResolvedAt,
+    bool IsAutoResolved = false,
+    string? ResolutionNote = null
 );
 
 public sealed record AlarmIncidentQuery(
@@ -79,5 +87,40 @@ public sealed record AlarmEvaluationSummaryDto(
     int RulesEvaluated,
     int IncidentsTriggered,
     int NotificationsDispatched,
-    DateTimeOffset EvaluatedAt
+    DateTimeOffset EvaluatedAt,
+    int IncidentsAutoResolved = 0
+);
+
+public sealed record BulkIncidentActionRequest(
+    IReadOnlyList<Guid>? IncidentIds = null,
+    AlarmIncidentStatus? StatusFilter = null,
+    Guid[]? ApplicationIds = null
+);
+
+public sealed record BulkIncidentActionResultDto(int UpdatedCount);
+
+public sealed record AlarmSilenceWindowDto(
+    Guid Id,
+    string Name,
+    Guid? ApplicationId,
+    string? ApplicationName,
+    Guid? HostNodeId,
+    string? HostName,
+    Guid? AlarmRuleId,
+    string? AlarmRuleName,
+    DateTimeOffset StartsAt,
+    DateTimeOffset EndsAt,
+    string? Reason,
+    bool IsActive,
+    DateTimeOffset CreatedAt
+);
+
+public sealed record CreateAlarmSilenceWindowRequest(
+    [Required, MaxLength(200)] string Name,
+    [Range(1, 43200)] int DurationMinutes = 60,
+    Guid? ApplicationId = null,
+    Guid? HostNodeId = null,
+    Guid? AlarmRuleId = null,
+    DateTimeOffset? StartsAt = null,
+    [MaxLength(500)] string? Reason = null
 );

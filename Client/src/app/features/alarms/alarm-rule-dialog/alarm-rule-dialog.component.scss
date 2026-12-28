@@ -19,6 +19,13 @@
   gap: 0.65rem;
 }
 
+.checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+
 @media (max-width: 600px) {
   .row-two,
   .row-three {

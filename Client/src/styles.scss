@@ -564,6 +564,8 @@ textarea,
 
 .mat-mdc-dialog-surface {
   max-height: calc(100dvh - 2rem);
+  background-color: var(--mat-sys-surface-container-high) !important;
+  border: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 75%, transparent);
 }
 
 /* Let the content scroll, not the title or the action buttons. */
@@ -898,6 +900,12 @@ textarea,
   .cdk-overlay-container .cdk-overlay-pane .mat-mdc-snack-bar-container {
     margin-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
+}
+
+.mat-mdc-snack-bar-container {
+  --mdc-snackbar-container-color: light-dark(#1f2937, #e2e8f0);
+  --mdc-snackbar-supporting-text-color: light-dark(#f8fafc, #0f172a);
+  --mat-snack-bar-button-color: light-dark(#93c5fd, #1d4ed8);
 }
 
 @media (prefers-reduced-motion: reduce) {

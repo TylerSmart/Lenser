@@ -45,6 +45,7 @@ export class SettingsPageComponent {
     'category',
     'retentionPolicySummary',
     'totalRows',
+    'estimatedSizeBytes',
     'expiredRows',
   ] as const;
   protected readonly overrideColumns = [
@@ -76,6 +77,14 @@ export class SettingsPageComponent {
       }
     });
     this.loadInspection();
+  }
+
+  formatBytes(bytes: number | null | undefined): string {
+    if (bytes === null || bytes === undefined) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
   loadInspection(): void {

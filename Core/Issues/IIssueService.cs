@@ -19,4 +19,9 @@ public interface IIssueService
         UpdateIssueStatusRequest request,
         CancellationToken cancellationToken = default
     );
+
+    Task<BulkIssueStatusResultDto> BulkUpdateStatusAsync(
+        BulkUpdateIssueStatusRequest request,
+        CancellationToken cancellationToken = default
+    );
 }

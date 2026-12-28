@@ -38,6 +38,9 @@
           <mat-option [value]="4">High P95 Latency (ms)</mat-option>
           <mat-option [value]="5">Resource Saturation (%)</mat-option>
           <mat-option [value]="6">Heartbeat Missing (min)</mat-option>
+          <mat-option [value]="7">GPU Thermal Threshold (°C)</mat-option>
+          <mat-option [value]="8">Synthetic Monitor Down (checks)</mat-option>
+          <mat-option [value]="9">TLS Certificate Expiring (days)</mat-option>
         </mat-select>
       </mat-form-field>
 
@@ -55,6 +58,7 @@
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Threshold</mat-label>
         <input matInput type="number" step="0.1" formControlName="thresholdValue" />
+        <mat-hint>{{ thresholdHint() }}</mat-hint>
       </mat-form-field>
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -68,17 +72,27 @@
       </mat-form-field>
     </div>
 
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>Scope Application (optional)</mat-label>
-      <mat-select formControlName="applicationId">
-        <mat-option value="">All Applications</mat-option>
-        @for (app of contextService.applications(); track app.id) {
-          <mat-option [value]="app.id">{{ app.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <div class="row-two">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Scope Application (optional)</mat-label>
+        <mat-select formControlName="applicationId">
+          <mat-option value="">All Applications</mat-option>
+          @for (app of contextService.applications(); track app.id) {
+            <mat-option [value]="app.id">{{ app.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
 
-    <mat-checkbox formControlName="isEnabled">Rule Enabled</mat-checkbox>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Healthy Checks to Auto-Resolve</mat-label>
+        <input matInput type="number" formControlName="autoResolveConsecutiveHealthyChecks" />
+      </mat-form-field>
+    </div>
+
+    <div class="checkbox-row">
+      <mat-checkbox formControlName="isEnabled">Rule Enabled</mat-checkbox>
+      <mat-checkbox formControlName="autoResolve">Auto-Resolve on Recovery</mat-checkbox>
+    </div>
   </mat-dialog-content>
 
   <mat-dialog-actions align="end" class="dialog-actions">

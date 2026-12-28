@@ -1,0 +1,47 @@
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>security</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">Export Edge Blocklist</h2>
+      <p class="dialog-subtitle">
+        {{ uniqueIps().length }} offending {{ uniqueIps().length === 1 ? 'IP' : 'IPs' }} — review
+        before applying to edge proxies.
+      </p>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content class="detail-body">
+  <mat-button-toggle-group
+    [value]="format()"
+    (change)="format.set($event.value)"
+    aria-label="Blocklist export format"
+    data-testid="blocklist-format-toggle"
+  >
+    <mat-button-toggle value="nginx">Nginx</mat-button-toggle>
+    <mat-button-toggle value="caddy">Caddy</mat-button-toggle>
+    <mat-button-toggle value="cloudflare">Cloudflare WAF</mat-button-toggle>
+    <mat-button-toggle value="plain">Plain IPs</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <pre class="snippet-pre" data-testid="blocklist-snippet-pre">{{ snippet() }}</pre>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" mat-button cdkFocusInitial (click)="close()">Close</button>
+  <button type="button" mat-flat-button data-testid="copy-blocklist-btn" (click)="copySnippet()">
+    <mat-icon>content_copy</mat-icon>
+    <span>Copy Blocklist</span>
+  </button>
+</mat-dialog-actions>

@@ -38,6 +38,12 @@ public sealed class LenserOptions
 
     public bool UseCustomTransport { get; set; }
 
+    public List<string> IncludedPathPrefixes { get; set; } = ["/api/"];
+
+    public bool CaptureThreatProbesOutsideIncludedPaths { get; set; } = true;
+
+    public List<string> AllowedBrowserRelayOrigins { get; set; } = [];
+
     public List<string> ExcludedPathPrefixes { get; set; } =
     [
         "/api/ingest",

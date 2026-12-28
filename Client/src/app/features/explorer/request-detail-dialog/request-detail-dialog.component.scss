@@ -23,16 +23,43 @@
     grid-column: 1 / -1;
   }
 
+  .trace-copy-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
   code {
     font-size: 0.76rem;
     word-break: break-all;
   }
 }
 
+.inline-copy-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.compact-copy-btn {
+  --mat-button-outlined-container-height: 28px;
+  --mat-button-outlined-horizontal-padding: 0.6rem;
+  font-size: 0.75rem;
+}
+
 .block {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+}
+
+.block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .block-label {

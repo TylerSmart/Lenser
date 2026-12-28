@@ -59,7 +59,7 @@ export class TracesPageComponent {
 
   protected readonly searchQuery = signal('');
   protected readonly errorsOnly = signal(false);
-  protected readonly minDurationMs = signal('');
+  protected readonly minDurationMs = signal<string | number | null>('');
   protected readonly traces = signal<TraceSummaryDto[]>([]);
   protected readonly totalCount = signal(0);
   protected readonly pageIndex = signal(0);
@@ -90,10 +90,17 @@ export class TracesPageComponent {
       initialized = true;
     });
 
+    const rawSearch = this.route?.snapshot?.queryParamMap?.get('search');
+    if (rawSearch) {
+      this.searchQuery.set(rawSearch);
+    }
+
     effect(() => {
       const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
+      const env = this.contextService.selectedEnvironment?.() ?? null;
       void range;
+      void env;
       untracked(() => {
         this.pageIndex.set(0);
         this.loadTraces(appIds);
@@ -119,11 +126,14 @@ export class TracesPageComponent {
   loadTraces(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoading.set(true);
     const { from, to } = this.contextService.getTimeWindow();
-    const minDuration = this.minDurationMs().trim() ? Number(this.minDurationMs()) : null;
+    const rawMin = this.minDurationMs();
+    const minStr = rawMin === null || rawMin === undefined ? '' : String(rawMin).trim();
+    const minDuration = minStr.length > 0 ? Number(minStr) : null;
 
     this.telemetryService
       .searchTraces({
         applicationIds: appIds,
+        environment: this.contextService.selectedEnvironment?.() ?? null,
         from,
         to,
         errorsOnly: this.errorsOnly(),

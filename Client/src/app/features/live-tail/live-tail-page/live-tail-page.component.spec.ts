@@ -26,6 +26,21 @@ describe('LiveTailPageComponent', () => {
         incidentId: null,
         logLevel: null,
       },
+      {
+        id: 'ev-metric',
+        kind: 3,
+        applicationId: 'app-1',
+        applicationName: 'Lenser',
+        timestamp: '2026-12-05T12:00:01Z',
+        severity: 'info',
+        title: 'Host Metric Heartbeat',
+        summary: 'CPU 12%',
+        traceId: null,
+        issueId: null,
+        hostNodeId: 'h-1',
+        incidentId: null,
+        logLevel: null,
+      },
     ]);
 
     await TestBed.configureTestingModule({
@@ -57,8 +72,16 @@ describe('LiveTailPageComponent', () => {
     fixture.detectChanges();
   });
 
-  it('connects to live tail and renders incoming telemetry rows', () => {
+  it('connects to live tail, hides HostMetric noise by default, and shows when toggled', () => {
     expect(fixture.nativeElement.textContent).toContain('Connected');
     expect(fixture.nativeElement.textContent).toContain('GET /api/hosts (200)');
+    expect(fixture.nativeElement.textContent).not.toContain('Host Metric Heartbeat');
+
+    const toggle = fixture.nativeElement.querySelector(
+      '[data-testid="live-tail-host-metrics-toggle"] input',
+    ) as HTMLInputElement;
+    toggle.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Host Metric Heartbeat');
   });
 });

@@ -33,13 +33,33 @@
 .snippet-block {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.45rem;
 }
 
-.snippet-label {
+.snippet-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.copy-snippet-btn {
+  --mat-button-outlined-container-height: 32px;
   font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--mat-sys-on-surface-variant);
+}
+
+.smoke-result-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--app-success-container);
+  color: var(--app-on-success-container);
+  font-size: 0.84rem;
 }
 
 .snippet-code {
@@ -50,6 +70,8 @@
   border: 1px solid var(--mat-sys-outline-variant);
   font-size: 0.78rem;
   overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .error-banner {

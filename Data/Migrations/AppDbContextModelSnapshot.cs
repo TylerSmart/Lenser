@@ -40,6 +40,9 @@ namespace App.Data.Migrations
                     b.Property<Guid?>("ApplicationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("ConsecutiveHealthyChecks")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -59,6 +62,9 @@ namespace App.Data.Migrations
                     b.Property<Guid?>("HostNodeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("IsAutoResolved")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset>("ModifiedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -66,6 +72,10 @@ namespace App.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("datetimeoffset");
@@ -110,6 +120,12 @@ namespace App.Data.Migrations
 
                     b.Property<Guid?>("ApplicationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AutoResolve")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("AutoResolveConsecutiveHealthyChecks")
+                        .HasColumnType("int");
 
                     b.Property<int>("CooldownMinutes")
                         .HasColumnType("int");
@@ -165,6 +181,64 @@ namespace App.Data.Migrations
                     b.HasIndex("RuleType", "IsBuiltInDefault");
 
                     b.ToTable("AlarmRules");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.AlarmSilenceWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AlarmRuleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset>("EndsAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("HostNodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlarmRuleId");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("HostNodeId");
+
+                    b.HasIndex("StartsAt", "EndsAt");
+
+                    b.ToTable("AlarmSilenceWindows", (string)null);
                 });
 
             modelBuilder.Entity("App.Data.Entities.Application", b =>
@@ -233,6 +307,39 @@ namespace App.Data.Migrations
                     b.HasIndex("Name", "Environment");
 
                     b.ToTable("Applications", (string)null);
+                });
+
+            modelBuilder.Entity("App.Data.Entities.ApplicationRelease", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AppVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "AppVersion")
+                        .IsUnique();
+
+                    b.HasIndex("ApplicationId", "FirstSeenAt");
+
+                    b.ToTable("ApplicationReleases", (string)null);
                 });
 
             modelBuilder.Entity("App.Data.Entities.DependencySpan", b =>
@@ -1517,6 +1624,132 @@ namespace App.Data.Migrations
                     b.ToTable("SourceMapArtifacts", (string)null);
                 });
 
+            modelBuilder.Entity("App.Data.Entities.SyntheticCheckResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<double>("LatencyMs")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("SslDaysRemaining")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("SslExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SyntheticMonitorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("SyntheticMonitorId", "Timestamp");
+
+                    b.ToTable("SyntheticCheckResults", (string)null);
+                });
+
+            modelBuilder.Entity("App.Data.Entities.SyntheticMonitor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ExpectedBodySubstring")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ExpectedStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IntervalSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<double?>("LastLatencyMs")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("LastStatus")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LastStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ModifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("MonitorType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("SslExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("SslWarningDays")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TargetUrlOrHost")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("TimeoutSeconds")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("IsEnabled", "LastCheckedAt");
+
+                    b.ToTable("SyntheticMonitors", (string)null);
+                });
+
             modelBuilder.Entity("App.Data.Entities.SystemRetentionSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1880,6 +2113,41 @@ namespace App.Data.Migrations
                     b.Navigation("HostNode");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.AlarmSilenceWindow", b =>
+                {
+                    b.HasOne("App.Data.Entities.AlarmRule", "AlarmRule")
+                        .WithMany()
+                        .HasForeignKey("AlarmRuleId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("App.Data.Entities.HostNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("AlarmRule");
+
+                    b.Navigation("Application");
+
+                    b.Navigation("HostNode");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.ApplicationRelease", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("App.Data.Entities.DependencySpan", b =>
                 {
                     b.HasOne("App.Data.Entities.Application", "Application")
@@ -2118,6 +2386,27 @@ namespace App.Data.Migrations
                     b.Navigation("Application");
                 });
 
+            modelBuilder.Entity("App.Data.Entities.SyntheticCheckResult", b =>
+                {
+                    b.HasOne("App.Data.Entities.SyntheticMonitor", "SyntheticMonitor")
+                        .WithMany("CheckResults")
+                        .HasForeignKey("SyntheticMonitorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SyntheticMonitor");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.SyntheticMonitor", b =>
+                {
+                    b.HasOne("App.Data.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("App.Data.Entities.UserInvite", b =>
                 {
                     b.HasOne("App.Data.Entities.User", "CreatedByUser")
@@ -2188,6 +2477,11 @@ namespace App.Data.Migrations
             modelBuilder.Entity("App.Data.Entities.NotificationChannel", b =>
                 {
                     b.Navigation("DeliveryLogs");
+                });
+
+            modelBuilder.Entity("App.Data.Entities.SyntheticMonitor", b =>
+                {
+                    b.Navigation("CheckResults");
                 });
 
             modelBuilder.Entity("App.Data.Entities.User", b =>

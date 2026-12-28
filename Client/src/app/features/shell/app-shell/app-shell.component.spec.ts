@@ -148,6 +148,7 @@ describe('AppShellComponent', () => {
     expect(text).toContain('Explorer');
     expect(text).toContain('Traces');
     expect(text).toContain('Hosts');
+    expect(text).toContain('Monitors');
     expect(text).toContain('Live Tail');
     expect(text).toContain('Security');
     expect(text).toContain('Alarms');
@@ -277,7 +278,7 @@ describe('AppShellComponent', () => {
     const navLinks = fixture.nativeElement.querySelectorAll(
       'nav[aria-label="Main Navigation"] a.nav-link',
     ) as NodeListOf<HTMLAnchorElement>;
-    expect(navLinks.length).toBe(10);
+    expect(navLinks.length).toBe(11);
     for (const link of Array.from(navLinks)) {
       expect(link.getAttribute('aria-label')).toBeTruthy();
     }

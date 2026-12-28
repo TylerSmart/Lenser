@@ -3,6 +3,8 @@ import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
 import {
+  BulkIssueStatusResultDto,
+  BulkUpdateIssueStatusRequest,
   ExceptionIssueDetailDto,
   ExceptionIssueSummaryDto,
   SourceMapArtifactDto,
@@ -15,6 +17,8 @@ export interface IssueSearchParams {
   applicationIds?: readonly string[] | null;
   environment?: number | null;
   status?: number | null;
+  sourceRole?: number | null;
+  sortBy?: 'lastSeen' | 'firstSeen' | 'occurrences' | string | null;
   regressedOnly?: boolean;
   search?: string | null;
   page?: number;
@@ -54,6 +58,10 @@ export class IssueService {
       status,
       resolvedInVersion: resolvedInVersion ?? null,
     });
+  }
+
+  bulkUpdateStatus(request: BulkUpdateIssueStatusRequest): Observable<BulkIssueStatusResultDto> {
+    return this.http.post<BulkIssueStatusResultDto>(apiUrl('/issues/bulk-status'), request);
   }
 
   getSourceMaps(

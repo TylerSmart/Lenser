@@ -1,0 +1,117 @@
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>monitor_heart</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">
+        {{ data?.monitor ? 'Edit Synthetic Monitor' : 'New Synthetic Monitor' }}
+      </h2>
+      <p class="dialog-subtitle">HTTP / TLS probe or TCP port check</p>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    mat-dialog-close
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <mat-dialog-content class="dialog-form">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Monitor Name</mat-label>
+      <input
+        matInput
+        cdkFocusInitial
+        formControlName="name"
+        placeholder="e.g. Storefront Health Check"
+        data-testid="monitor-name-input"
+      />
+    </mat-form-field>
+
+    <div class="row-two">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Check Type</mat-label>
+        <mat-select formControlName="monitorType" data-testid="monitor-type-select">
+          <mat-option [value]="0">HTTP / HTTPS + TLS</mat-option>
+          <mat-option [value]="1">TCP Socket</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Application (optional)</mat-label>
+        <mat-select formControlName="applicationId">
+          <mat-option value="">Standalone Target</mat-option>
+          @for (app of contextService.applications(); track app.id) {
+            <mat-option [value]="app.id">{{ app.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ monitorTypeSignal() === 1 ? 'Host:Port' : 'Target URL' }}</mat-label>
+      <input
+        matInput
+        formControlName="targetUrlOrHost"
+        [placeholder]="
+          monitorTypeSignal() === 1 ? 'db.internal:1433' : 'https://app.example.com/health'
+        "
+        data-testid="monitor-target-input"
+      />
+      <mat-hint
+        >Supports mock://up, mock://down, mock://ssl-expiring, mock://slow in tests.</mat-hint
+      >
+    </mat-form-field>
+
+    @if (monitorTypeSignal() === 0) {
+      <div class="row-two">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Expected Status</mat-label>
+          <input matInput type="number" formControlName="expectedStatusCode" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>TLS Warn Threshold (days)</mat-label>
+          <input matInput type="number" formControlName="sslWarningDays" />
+        </mat-form-field>
+      </div>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Expected Body Substring (optional)</mat-label>
+        <input matInput formControlName="expectedBodySubstring" placeholder="e.g. Healthy" />
+      </mat-form-field>
+    }
+
+    <div class="row-two">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Interval (sec)</mat-label>
+        <input matInput type="number" formControlName="intervalSeconds" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Timeout (sec)</mat-label>
+        <input matInput type="number" formControlName="timeoutSeconds" />
+      </mat-form-field>
+    </div>
+
+    <mat-checkbox formControlName="isEnabled">Monitor Enabled</mat-checkbox>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="dialog-actions">
+    <button type="button" mat-button mat-dialog-close>Cancel</button>
+    <button
+      type="submit"
+      mat-flat-button
+      data-testid="save-monitor-submit"
+      [disabled]="form.invalid || isSaving()"
+    >
+      {{ isSaving() ? 'Saving...' : 'Save Monitor' }}
+    </button>
+  </mat-dialog-actions>
+</form>

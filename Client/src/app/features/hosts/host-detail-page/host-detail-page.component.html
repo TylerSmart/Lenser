@@ -18,8 +18,10 @@
           <span class="socket-dot" aria-hidden="true"></span>
           <span>{{
             liveTailService.connectionState() === 'Connected'
-              ? 'Live'
-              : liveTailService.connectionState()
+              ? 'Stream Live'
+              : liveTailService.connectionState() === 'Disconnected'
+                ? 'Auto-Refresh'
+                : liveTailService.connectionState()
           }}</span>
         </span>
         <button type="button" mat-stroked-button (click)="loadHost()">
@@ -151,7 +153,14 @@
 
               <div class="gpu-stats">
                 @if (gpu.temperatureC !== null) {
-                  <span>Temp: {{ gpu.temperatureC | number: '1.0-0' }} °C</span>
+                  <span
+                    class="thermal-stat"
+                    [class.thermal-warn]="gpu.temperatureC >= 80 && gpu.temperatureC < 88"
+                    [class.thermal-crit]="gpu.temperatureC >= 88"
+                    data-testid="gpu-temp-badge"
+                  >
+                    Temp: {{ gpu.temperatureC | number: '1.0-0' }} °C
+                  </span>
                 }
                 @if (gpu.powerDrawWatts !== null) {
                   <span>Power: {{ gpu.powerDrawWatts | number: '1.0-1' }} W</span>
@@ -182,16 +191,45 @@
 
     @if (d.gpus.length > 0 && d.recentMetrics.length > 0) {
       <mat-card class="history-card">
-        <h2>GPU Compute &amp; VRAM History</h2>
-        <app-telemetry-chart
-          type="line"
-          [labels]="chartLabels()"
-          [datasets]="gpuHistoryDatasets()"
-          ariaLabel="Host GPU Compute and VRAM chart"
-          yAxisUnit="%"
-          [suggestedMax]="100"
-          [heightPx]="210"
-        />
+        <div class="gpu-history-header">
+          <h2>
+            {{
+              gpuChartMode() === 'thermal'
+                ? 'GPU Temperature & Power History'
+                : 'GPU Compute & VRAM History'
+            }}
+          </h2>
+          @if (hasGpuThermal()) {
+            <mat-button-toggle-group
+              [value]="gpuChartMode()"
+              (change)="gpuChartMode.set($event.value)"
+              aria-label="GPU chart mode"
+              data-testid="gpu-chart-mode-toggle"
+            >
+              <mat-button-toggle value="utilization">Compute &amp; VRAM</mat-button-toggle>
+              <mat-button-toggle value="thermal">Temp &amp; Power</mat-button-toggle>
+            </mat-button-toggle-group>
+          }
+        </div>
+        @if (gpuChartMode() === 'thermal' && hasGpuThermal()) {
+          <app-telemetry-chart
+            type="line"
+            [labels]="chartLabels()"
+            [datasets]="gpuThermalDatasets()"
+            ariaLabel="Host GPU temperature and power chart"
+            [heightPx]="210"
+          />
+        } @else {
+          <app-telemetry-chart
+            type="line"
+            [labels]="chartLabels()"
+            [datasets]="gpuHistoryDatasets()"
+            ariaLabel="Host GPU Compute and VRAM chart"
+            yAxisUnit="%"
+            [suggestedMax]="100"
+            [heightPx]="210"
+          />
+        }
       </mat-card>
     }
   }

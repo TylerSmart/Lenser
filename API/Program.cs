@@ -227,6 +227,7 @@ builder.Services.AddHostedService<RetentionPurgeBackgroundService>();
 builder.Services.AddHostedService<MetricRollupBackgroundService>();
 builder.Services.AddHostedService<AlarmEvaluationBackgroundService>();
 builder.Services.AddHostedService<ScheduledDigestBackgroundService>();
+builder.Services.AddHostedService<SyntheticMonitorBackgroundService>();
 
 // Every other Angular asset is content-hashed and safe to cache forever, while index.html,
 // the web manifest, and Angular Service Worker control files keep their names across deploys.

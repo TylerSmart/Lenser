@@ -19,6 +19,7 @@ export interface LenserAngularConfig {
   readonly captureConsole?: boolean;
   readonly minConsoleLevel?: 'warn' | 'error';
   readonly flushIntervalMs?: number;
+  readonly tracePropagationTargets?: readonly (string | RegExp)[];
   readonly enabled?: boolean;
 }
 
@@ -107,13 +108,29 @@ export class LenserClientService {
   private isCapturingConsole = false;
   private flushTimerId: ReturnType<typeof setInterval> | null = null;
   private activeTraceId: string | null = null;
+  private pendingInpMs: number | null = null;
+  private pendingInpRoute: string | undefined = undefined;
 
   get endpoint(): string {
     return this.config.endpoint ?? '/api/_lenser/ingest';
   }
 
+  get tracePropagationTargets(): readonly (string | RegExp)[] | undefined {
+    return this.config.tracePropagationTargets;
+  }
+
   get isEnabled(): boolean {
     return this.config.enabled !== false;
+  }
+
+  runWithoutConsoleCapture(fn: () => void): void {
+    const prev = this.isCapturingConsole;
+    this.isCapturingConsole = true;
+    try {
+      fn();
+    } finally {
+      this.isCapturingConsole = prev;
+    }
   }
 
   initialize(): void {
@@ -217,6 +234,15 @@ export class LenserClientService {
   }
 
   drainPayload(): Record<string, unknown> | null {
+    if (this.pendingInpMs !== null && this.pendingInpMs > 0) {
+      this.webVitalsQueue.push({
+        inpMs: this.pendingInpMs,
+        routePath: this.pendingInpRoute,
+        timestamp: new Date().toISOString(),
+      });
+      this.pendingInpMs = null;
+    }
+
     if (
       this.spansQueue.length === 0 &&
       this.logsQueue.length === 0 &&
@@ -393,11 +419,23 @@ export class LenserClientService {
       (event: Event) => {
         const target = event.target as HTMLElement | null;
         if (!target) return;
+        const inputEl = target as HTMLInputElement;
+        if (
+          inputEl.tagName === 'INPUT' &&
+          (inputEl.type === 'password' || inputEl.type === 'hidden')
+        ) {
+          this.addBreadcrumb('ui.click', 'info', 'Clicked sensitive input');
+          return;
+        }
+        const interactive =
+          (target.closest?.(
+            'button, a, [role="button"], [data-testid], [aria-label]',
+          ) as HTMLElement | null) ?? target;
         const label =
-          target.getAttribute?.('aria-label') ||
-          target.getAttribute?.('data-testid') ||
-          target.textContent?.trim()?.slice(0, 60) ||
-          target.tagName?.toLowerCase();
+          interactive.getAttribute?.('aria-label') ||
+          interactive.getAttribute?.('data-testid') ||
+          extractReadableLabel(interactive) ||
+          interactive.tagName?.toLowerCase();
         if (label) {
           this.addBreadcrumb('ui.click', 'info', `Clicked ${label}`);
         }
@@ -409,7 +447,7 @@ export class LenserClientService {
   private hookWebVitals(): void {
     if (typeof PerformanceObserver === 'undefined') return;
     try {
-      const observer = new PerformanceObserver((list) => {
+      const lcpClsObserver = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
           const routePath =
             typeof globalThis.location !== 'undefined' ? globalThis.location.pathname : undefined;
@@ -431,10 +469,41 @@ export class LenserClientService {
           }
         }
       });
-      observer.observe({ type: 'largest-contentful-paint', buffered: true });
-      observer.observe({ type: 'layout-shift', buffered: true });
+      lcpClsObserver.observe({ type: 'largest-contentful-paint', buffered: true });
+      lcpClsObserver.observe({ type: 'layout-shift', buffered: true });
     } catch {
       // Unsupported browser observer types are ignored safely
+    }
+
+    try {
+      const inpObserver = new PerformanceObserver((list) => {
+        const routePath =
+          typeof globalThis.location !== 'undefined' ? globalThis.location.pathname : undefined;
+        for (const entry of list.getEntries()) {
+          const evtEntry = entry as PerformanceEntry & {
+            duration?: number;
+            interactionId?: number;
+          };
+          if (
+            entry.entryType === 'event' &&
+            typeof evtEntry.duration === 'number' &&
+            (evtEntry.interactionId ?? 1) > 0
+          ) {
+            const rounded = Math.round(evtEntry.duration * 100) / 100;
+            if (this.pendingInpMs === null || rounded > this.pendingInpMs) {
+              this.pendingInpMs = rounded;
+              this.pendingInpRoute = routePath;
+            }
+          }
+        }
+      });
+      inpObserver.observe({
+        type: 'event',
+        buffered: true,
+        durationThreshold: 40,
+      } as PerformanceObserverInit);
+    } catch {
+      // Event Timing API may be unavailable in older browsers or test runners
     }
   }
 
@@ -458,8 +527,34 @@ export class LenserErrorHandler implements ErrorHandler {
 
   handleError(error: unknown): void {
     this.lenser.captureException(error);
-    console.error(error);
+    this.lenser.runWithoutConsoleCapture(() => console.error(error));
   }
+}
+
+export function shouldPropagateTrace(
+  url: string,
+  targets?: readonly (string | RegExp)[],
+): boolean {
+  if (!url) return false;
+  if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('//')) {
+    return true;
+  }
+  if (typeof globalThis.location !== 'undefined' && globalThis.location.origin) {
+    try {
+      const resolved = new URL(url, globalThis.location.origin);
+      if (resolved.origin === globalThis.location.origin) {
+        return true;
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+  }
+  if (targets && targets.length > 0) {
+    return targets.some((target) =>
+      typeof target === 'string' ? url.includes(target) : target.test(url),
+    );
+  }
+  return false;
 }
 
 export function lenserInterceptor(
@@ -472,10 +567,14 @@ export function lenserInterceptor(
   }
 
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const startedAtIso = new Date().toISOString();
   const trace = lenser.createTraceContext();
-  const tracedReq = req.headers.has('traceparent')
-    ? req
-    : req.clone({ setHeaders: { traceparent: trace.traceparent } });
+  const canPropagate =
+    !req.headers.has('traceparent') &&
+    shouldPropagateTrace(req.url, lenser.tracePropagationTargets);
+  const tracedReq = canPropagate
+    ? req.clone({ setHeaders: { traceparent: trace.traceparent } })
+    : req;
 
   return next(tracedReq).pipe(
     tap((event) => {
@@ -492,7 +591,7 @@ export function lenserInterceptor(
           durationMs: Math.round(Math.max(0, durationMs) * 100) / 100,
           statusCode: event.status,
           success: event.status < 400,
-          timestamp: new Date().toISOString(),
+          timestamp: startedAtIso,
         });
       }
     }),
@@ -513,7 +612,7 @@ export function lenserInterceptor(
         durationMs: Math.round(Math.max(0, durationMs) * 100) / 100,
         statusCode: Number.isFinite(statusCode) ? statusCode : 0,
         success: false,
-        timestamp: new Date().toISOString(),
+        timestamp: startedAtIso,
       });
       return throwError(() => err);
     }),
@@ -548,6 +647,20 @@ function resolveTarget(url: string): string {
     // Fallback
   }
   return typeof globalThis.location !== 'undefined' ? globalThis.location.host : 'api';
+}
+
+function extractReadableLabel(el: HTMLElement): string {
+  const clone = el.cloneNode?.(true) as HTMLElement | undefined;
+  if (clone && typeof clone.querySelectorAll === 'function') {
+    for (const icon of Array.from(clone.querySelectorAll('mat-icon'))) {
+      icon.remove();
+    }
+    const cleaned = clone.textContent?.replace(/\s+/g, ' ').trim();
+    if (cleaned) {
+      return cleaned.slice(0, 60);
+    }
+  }
+  return el.textContent?.replace(/\s+/g, ' ').trim()?.slice(0, 60) ?? '';
 }
 
 function resolvePath(url: string): string {

@@ -142,7 +142,26 @@ public sealed record TraceSummaryDto(
     int HttpSpanCount,
     int LogCount,
     bool HasErrors,
-    DateTimeOffset StartedAt
+    DateTimeOffset StartedAt,
+    int DuplicateSqlSpanCount = 0,
+    bool HasNPlusOneSuspect = false
+);
+
+public sealed record TraceExceptionSummaryDto(
+    Guid OccurrenceId,
+    Guid IssueId,
+    string ExceptionType,
+    string Message,
+    string? SpanId,
+    string? Culprit,
+    DateTimeOffset Timestamp
+);
+
+public sealed record TraceNPlusOneSuspectDto(
+    string NormalizedSql,
+    int ExecutionCount,
+    double TotalDurationMs,
+    IReadOnlyList<string> SpanIds
 );
 
 public sealed record TraceWaterfallNodeDto(
@@ -171,7 +190,47 @@ public sealed record TraceWaterfallDto(
     int SpanCount,
     int ErrorCount,
     IReadOnlyList<TraceWaterfallNodeDto> Nodes,
-    IReadOnlyList<LogEntryDto> Logs
+    IReadOnlyList<LogEntryDto> Logs,
+    IReadOnlyList<TraceExceptionSummaryDto>? Exceptions = null,
+    IReadOnlyList<TraceNPlusOneSuspectDto>? NPlusOneSuspects = null
+);
+
+public sealed record EndpointPerformanceQuery(
+    Guid? ApplicationId = null,
+    ApplicationEnvironment? Environment = null,
+    DateTimeOffset? From = null,
+    DateTimeOffset? To = null,
+    string? Search = null,
+    string? SortBy = null,
+    int Page = 1,
+    int PageSize = 50,
+    Guid[]? ApplicationIds = null
+);
+
+public sealed record EndpointPerformanceDto(
+    Guid ApplicationId,
+    string ApplicationName,
+    string Method,
+    string Endpoint,
+    long RequestCount,
+    long Error4xxCount,
+    long Error5xxCount,
+    double ErrorRatePercent,
+    double AvgDurationMs,
+    double P50DurationMs,
+    double P95DurationMs,
+    double TotalDurationMs,
+    double AvgSqlSpansPerReq
+);
+
+public sealed record ApplicationReleaseDto(
+    Guid Id,
+    Guid ApplicationId,
+    string ApplicationName,
+    string AppVersion,
+    DateTimeOffset FirstSeenAt,
+    DateTimeOffset LastSeenAt,
+    string? Notes
 );
 
 public sealed record TimeSeriesPointDto(

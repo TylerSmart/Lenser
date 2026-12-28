@@ -10,6 +10,8 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
 import { InboundRequestDetailDto } from '../../../core/models/observability.models';
 
@@ -23,6 +25,7 @@ import { InboundRequestDetailDto } from '../../../core/models/observability.mode
     MatDialogActions,
     MatButtonModule,
     MatIconModule,
+    MatTooltipModule,
   ],
   selector: 'app-request-detail-dialog',
   templateUrl: './request-detail-dialog.component.html',
@@ -32,6 +35,7 @@ export class RequestDetailDialogComponent {
   protected readonly detail = inject<InboundRequestDetailDto>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<RequestDetailDialogComponent>);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formattedRequestHeaders = computed(() =>
     prettyJson(this.detail.requestHeadersJson),
@@ -49,6 +53,26 @@ export class RequestDetailDialogComponent {
 
   close(): void {
     this.dialogRef.close();
+  }
+
+  async copyValue(value: string | null | undefined, label: string): Promise<void> {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      this.snackBar.open(`${label} copied to clipboard.`, 'Close', { duration: 2200 });
+    } catch {
+      this.snackBar.open('Copy failed — select and copy manually.', 'Close', { duration: 2500 });
+    }
+  }
+
+  async copyCurl(): Promise<void> {
+    const fullPath = `${this.detail.path}${this.detail.queryString ?? ''}`;
+    const lines = [`curl -X ${this.detail.method} '${fullPath}'`];
+    if (this.detail.requestBody) {
+      lines.push(`  -H 'Content-Type: application/json'`);
+      lines.push(`  --data-raw '${this.detail.requestBody.replace(/'/g, "'\\''")}'`);
+    }
+    await this.copyValue(lines.join(' \\\n'), 'cURL snippet');
   }
 }
 

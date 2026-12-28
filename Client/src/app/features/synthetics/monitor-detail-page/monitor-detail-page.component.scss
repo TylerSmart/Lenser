@@ -1,0 +1,123 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.monitor-detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  h1 {
+    margin: 0.25rem 0 0;
+    font-size: 1.65rem;
+    font-weight: 700;
+  }
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none;
+  color: var(--mat-sys-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.loading-box {
+  display: grid;
+  place-items: center;
+  padding: 2.5rem;
+}
+
+.summary-card,
+.chart-card {
+  padding: 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+  min-width: 0;
+
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.05rem;
+  }
+}
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 0.75rem;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+
+    code,
+    strong {
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+.meta-label {
+  font-size: 0.75rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.table-header {
+  padding: 0.9rem 1rem 0.5rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+}
+
+.pill {
+  padding: 0.12rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.status-pill {
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface-variant);
+
+  &[data-status='up'] {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
+
+  &[data-status='degraded'] {
+    background: var(--app-warning-container);
+    color: var(--app-on-warning-container);
+  }
+
+  &[data-status='down'] {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+}
+
+.nowrap-cell {
+  white-space: nowrap;
+}
+
+.err-cell {
+  color: var(--mat-sys-error);
+  overflow-wrap: anywhere;
+}

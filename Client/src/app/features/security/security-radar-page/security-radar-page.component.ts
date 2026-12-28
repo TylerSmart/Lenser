@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -12,6 +13,7 @@ import { apiErrorMessage } from '../../../core/api/api-error';
 import { SecurityRadarOverviewDto } from '../../../core/models/observability.models';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { SecurityService } from '../../../core/services/security/security.service';
+import { BlocklistExportDialogComponent } from '../blocklist-export-dialog/blocklist-export-dialog.component';
 
 @Component({
   imports: [
@@ -31,6 +33,7 @@ import { SecurityService } from '../../../core/services/security/security.servic
 export class SecurityRadarPageComponent {
   private readonly securityService = inject(SecurityService);
   private readonly contextService = inject(ObservabilityContextService);
+  private readonly dialog = inject(MatDialog, { optional: true });
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly ipColumns = ['clientIp', 'events', 'tags', 'latest', 'trace'] as const;
@@ -72,6 +75,15 @@ export class SecurityRadarPageComponent {
   onPathsPageChange(event: PageEvent): void {
     this.pathsPageIndex.set(event.pageIndex);
     this.pathsPageSize.set(event.pageSize);
+  }
+
+  openBlocklistExport(): void {
+    const ips = this.radar()?.topOffendingIps.map((i) => i.clientIp) ?? [];
+    this.dialog?.open(BlocklistExportDialogComponent, {
+      width: '560px',
+      maxWidth: '95vw',
+      data: { ips },
+    });
   }
 
   loadRadar(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {

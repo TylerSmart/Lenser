@@ -55,4 +55,23 @@ public sealed class IssuesController(IIssueService issueService) : ControllerBas
         var updated = await issueService.UpdateIssueStatusAsync(id, request, cancellationToken);
         return Ok(updated);
     }
+
+    [HttpPost("bulk-status")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(typeof(BulkIssueStatusResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> BulkUpdateStatus(
+        [FromBody] BulkUpdateIssueStatusRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await issueService.BulkUpdateStatusAsync(request, cancellationToken);
+        return Ok(result);
+    }
 }

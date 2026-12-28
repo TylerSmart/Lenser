@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -17,6 +18,7 @@ import { ObservabilityContextService } from '../../../core/services/observabilit
     RouterLink,
     MatButtonModule,
     MatCardModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -32,15 +34,21 @@ export class LiveTailPageComponent implements OnInit {
 
   protected readonly formatKind = formatLiveEventKindLabel;
   protected readonly kindFilter = signal<number | null>(null);
+  protected readonly includeHostMetrics = signal(false);
   protected readonly searchTerm = signal('');
 
   protected readonly filteredEvents = computed(() => {
     const appIds = this.contextService.selectedApplicationIds();
     const kind = this.kindFilter();
+    const showMetrics = this.includeHostMetrics() || kind === 3;
     const term = this.searchTerm().trim().toLowerCase();
 
     return this.liveTailService.events().filter((evt) => {
       if (appIds.length > 0 && (!evt.applicationId || !appIds.includes(evt.applicationId))) {
+        return false;
+      }
+      const isHostMetric = Number(evt.kind) === 3 || evt.kind === 'HostMetric';
+      if (!showMetrics && isHostMetric) {
         return false;
       }
       if (kind !== null && Number(evt.kind) !== kind && evt.kind !== this.kindName(kind)) {

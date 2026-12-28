@@ -148,4 +148,85 @@ public sealed class AlarmsController(IAlarmService alarmService) : ControllerBas
         var result = await alarmService.EvaluateRulesAsync(cancellationToken);
         return Ok(result);
     }
+
+    [HttpPost("incidents/bulk-acknowledge")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(typeof(BulkIncidentActionResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> BulkAcknowledgeIncidents(
+        [FromBody] BulkIncidentActionRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await alarmService.BulkAcknowledgeIncidentsAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("incidents/bulk-resolve")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(typeof(BulkIncidentActionResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> BulkResolveIncidents(
+        [FromBody] BulkIncidentActionRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await alarmService.BulkResolveIncidentsAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("silences")]
+    [ProducesResponseType(typeof(IReadOnlyList<AlarmSilenceWindowDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSilences(
+        [FromQuery] bool activeOnly = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var silences = await alarmService.GetSilenceWindowsAsync(activeOnly, cancellationToken);
+        return Ok(silences);
+    }
+
+    [HttpPost("silences")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(typeof(AlarmSilenceWindowDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateSilence(
+        [FromBody] CreateAlarmSilenceWindowRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var created = await alarmService.CreateSilenceWindowAsync(request, cancellationToken);
+        return Created($"/api/alarms/silences/{created.Id}", created);
+    }
+
+    [HttpDelete("silences/{id:guid}")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteSilence(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await alarmService.DeleteSilenceWindowAsync(id, cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
 }

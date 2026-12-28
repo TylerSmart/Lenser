@@ -32,7 +32,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         await Task.Delay(1800);
 
         await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
-        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs, Requests & Endpoints Explorer");
 
         var rows = Page.GetByTestId("explorer-request-row");
         await Expect(rows.First).ToBeVisibleAsync();
@@ -171,7 +171,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         // 3. Inspect in Explorer with Threat Probes Only + Redacted Request Detail Dialog
         await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
-        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs, Requests & Endpoints Explorer");
 
         await Page.GetByTestId("threat-only-checkbox").Locator("input").ClickAsync();
         var matchingRow = Page.GetByTestId("explorer-request-row")
@@ -400,7 +400,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         // 3. Verify Explorer renders mat-table + mat-paginator and pages 10 + 5
         await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
-        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs, Requests & Endpoints Explorer");
         await Expect(Page.Locator("table.mat-mdc-table").First).ToBeVisibleAsync();
 
         var explorerPaginator = Page.GetByTestId("explorer-requests-paginator");
@@ -440,7 +440,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         );
 
         await Page.GotoAsync($"{ServerUrl}/explorer");
-        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs, Requests & Endpoints Explorer");
         await Expect(Page.GetByTestId("explorer-request-row").First).ToBeVisibleAsync();
         var overflowExplorer = await Page.EvaluateAsync<bool>(
             "() => document.documentElement.scrollWidth > window.innerWidth + 1"
@@ -797,7 +797,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
 
         // Navigate to Explorer and verify rows from AlphaSvc & BetaSvc are included while GammaSvc is excluded
         await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
-        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs & Requests Explorer");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs, Requests & Endpoints Explorer");
         await Expect(
                 Page.GetByTestId("explorer-request-row")
                     .Filter(new() { HasText = "/api/alpha-check" })
@@ -821,6 +821,8 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         await Expect(gammaOption).ToHaveAttributeAsync("aria-selected", "true");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(appSelect).ToContainTextAsync("All Applications");
+        await Page.Locator(".search-field input").FillAsync("/api/gamma-check");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
         await Expect(
                 Page.GetByTestId("explorer-request-row")
                     .Filter(new() { HasText = "/api/gamma-check" })

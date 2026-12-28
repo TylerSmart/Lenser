@@ -87,6 +87,19 @@
   flex-direction: column;
   gap: 0.25rem;
 
+  .snippet-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .copy-snippet-btn {
+    --mat-button-outlined-container-height: 30px;
+    font-size: 0.78rem;
+  }
+
   pre {
     margin: 0;
     padding: 0.7rem;

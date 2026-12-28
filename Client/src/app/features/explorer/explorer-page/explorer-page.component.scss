@@ -49,7 +49,7 @@
 }
 
 .compact-field {
-  flex: 1 1 160px;
+  flex: 1 1 145px;
 }
 
 .loading-box {
@@ -78,12 +78,12 @@
 .path-label,
 .cat-label,
 .log-message {
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .cat-label {
-  word-break: break-word;
-  max-width: 220px;
+  max-width: 240px;
+  display: inline-block;
 }
 
 .log-message {
@@ -94,11 +94,18 @@
 .method-pill,
 .status-pill,
 .level-pill,
+.role-pill,
 .threat-pill {
   padding: 0.12rem 0.45rem;
   border-radius: 0.35rem;
   font-size: 0.72rem;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.role-pill {
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .method-pill,
@@ -162,5 +169,9 @@
     min-width: 0;
     padding-inline: 8px;
     font-size: 0.8rem;
+  }
+
+  .cat-label {
+    max-width: 100%;
   }
 }

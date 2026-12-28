@@ -7,7 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ApplicationDto,
@@ -43,6 +43,7 @@ export class ApplicationsPageComponent {
   private readonly authService = inject(AuthService);
   private readonly contextService = inject(ObservabilityContextService);
   private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router, { optional: true });
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatEnv = formatEnvironmentLabel;
@@ -55,11 +56,13 @@ export class ApplicationsPageComponent {
   protected readonly keys = signal<IngestionKeyDto[]>([]);
   protected readonly isLoading = signal(true);
   protected readonly isLoadingKeys = signal(false);
+  protected readonly testingAppId = signal<string | null>(null);
 
   protected readonly selectedApp = computed(
     () => this.applications().find((a) => a.id === this.selectedAppId()) ?? null,
   );
   protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
+  protected readonly canOperate = computed(() => this.authService.hasRole('User', 'Admin'));
 
   constructor() {
     this.loadApplications();
@@ -112,6 +115,33 @@ export class ApplicationsPageComponent {
       error: () => {
         this.keys.set([]);
         this.isLoadingKeys.set(false);
+      },
+    });
+  }
+
+  sendTestTelemetry(app: ApplicationDto, event: Event): void {
+    event.stopPropagation();
+    if (this.testingAppId() || !this.applicationService.sendTestTelemetry) return;
+
+    this.testingAppId.set(app.id);
+    this.applicationService.sendTestTelemetry(app.id).subscribe({
+      next: (res) => {
+        this.testingAppId.set(null);
+        this.loadApplications(app.id);
+        const snack = this.snackBar.open(
+          `Sent sample trace for ${app.name} (${res.acceptedSpans} spans).`,
+          'Inspect Trace',
+          { duration: 5000 },
+        );
+        snack?.onAction?.().subscribe(() => {
+          void this.router?.navigate(['/traces', res.traceId]);
+        });
+      },
+      error: (err) => {
+        this.testingAppId.set(null);
+        this.snackBar.open(apiErrorMessage(err, 'Failed to send test telemetry.'), 'Close', {
+          duration: 3000,
+        });
       },
     });
   }
@@ -176,7 +206,7 @@ export class ApplicationsPageComponent {
 
   openCreateKeyDialog(app: ApplicationDto): void {
     const ref = this.dialog.open(IngestionKeyDialogComponent, {
-      width: '540px',
+      width: '580px',
       maxWidth: '95vw',
       data: { applicationId: app.id, applicationName: app.name },
     });

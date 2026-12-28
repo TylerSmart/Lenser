@@ -99,38 +99,60 @@
               <span
                 >Slug: <code>{{ app.slug }}</code></span
               >
-              <span>{{ app.activeKeyCount }} active keys</span>
+              <span>
+                {{ app.activeKeyCount }}
+                {{ app.activeKeyCount === 1 ? 'active key' : 'active keys' }}
+              </span>
               <span>{{ app.requestCount24h }} req / 24h</span>
               <span>{{ app.errorCount24h }} 5xx</span>
               @if ((app.openIssueCount ?? 0) > 0) {
-                <span>{{ app.openIssueCount }} open issues</span>
+                <span>
+                  {{ app.openIssueCount }}
+                  {{ app.openIssueCount === 1 ? 'open issue' : 'open issues' }}
+                </span>
               }
             </div>
 
-            @if (isAdmin()) {
+            @if (canOperate() || isAdmin()) {
               <div class="app-item-actions">
-                <button
-                  type="button"
-                  mat-stroked-button
-                  (click)="$event.stopPropagation(); openEditDialog(app)"
-                >
-                  <mat-icon>edit</mat-icon>
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  mat-stroked-button
-                  [disabled]="app.isSystemSelfMonitor"
-                  [matTooltip]="
-                    app.isSystemSelfMonitor
-                      ? 'Built-in self-monitoring app cannot be deleted'
-                      : 'Delete application'
-                  "
-                  (click)="$event.stopPropagation(); deleteApplication(app)"
-                >
-                  <mat-icon>delete</mat-icon>
-                  <span>Delete</span>
-                </button>
+                @if (canOperate()) {
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    data-testid="send-test-telemetry-btn"
+                    [disabled]="testingAppId() === app.id"
+                    (click)="sendTestTelemetry(app, $event)"
+                  >
+                    <mat-icon>science</mat-icon>
+                    <span>{{
+                      testingAppId() === app.id ? 'Sending...' : 'Send Test Telemetry'
+                    }}</span>
+                  </button>
+                }
+                @if (isAdmin()) {
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    (click)="$event.stopPropagation(); openEditDialog(app)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    [disabled]="app.isSystemSelfMonitor"
+                    [matTooltip]="
+                      app.isSystemSelfMonitor
+                        ? 'Built-in self-monitoring app cannot be deleted'
+                        : 'Delete application'
+                    "
+                    (click)="$event.stopPropagation(); deleteApplication(app)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                    <span>Delete</span>
+                  </button>
+                }
               </div>
             }
           </mat-card>
@@ -158,6 +180,17 @@
                   <span>Create Key</span>
                 </button>
               </div>
+
+              @if (app.isSystemSelfMonitor) {
+                <div class="self-monitor-note" data-testid="self-monitor-info-banner">
+                  <mat-icon aria-hidden="true">info</mat-icon>
+                  <span>
+                    Lenser instruments itself over in-process transport and does not require an
+                    external ingestion key. Mint keys here for external .NET APIs, Angular SPAs, or
+                    <code>Lenser.Agent</code> nodes.
+                  </span>
+                </div>
+              }
 
               @if (isLoadingKeys()) {
                 <div class="loading-box"><mat-spinner diameter="28"></mat-spinner></div>

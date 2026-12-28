@@ -38,6 +38,12 @@ public sealed class AlarmIncident : IAuditable
 
     public DateTimeOffset? ResolvedAt { get; set; }
 
+    public bool IsAutoResolved { get; set; }
+
+    public string? ResolutionNote { get; set; }
+
+    public int ConsecutiveHealthyChecks { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public string CreatedBy { get; set; } = "System";

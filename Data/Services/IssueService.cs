@@ -54,6 +54,11 @@ public sealed class IssueService(
             q = q.Where(i => i.IsRegressed);
         }
 
+        if (query.SourceRole.HasValue)
+        {
+            q = q.Where(i => i.SourceRole == query.SourceRole.Value);
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim().ToLowerInvariant();
@@ -65,8 +70,16 @@ public sealed class IssueService(
             );
         }
 
+        var ordered = (query.SortBy ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "occurrences" => q.OrderByDescending(i => i.OccurrenceCount)
+                .ThenByDescending(i => i.LastSeenAt),
+            "firstseen" => q.OrderByDescending(i => i.FirstSeenAt),
+            _ => q.OrderByDescending(i => i.LastSeenAt),
+        };
+
         var totalCount = await q.CountAsync(cancellationToken);
-        var items = await q.OrderByDescending(i => i.LastSeenAt)
+        var items = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(i => MapSummary(i, i.Application.Name))
@@ -97,11 +110,48 @@ public sealed class IssueService(
             .Take(20)
             .ToListAsync(cancellationToken);
 
+        var historySince = DateTimeOffset.UtcNow.AddHours(-24);
+        var recentTimestamps = await dbContext
+            .ExceptionOccurrences.AsNoTracking()
+            .Where(o => o.ExceptionIssueId == id && o.Timestamp >= historySince)
+            .Select(o => o.Timestamp)
+            .ToListAsync(cancellationToken);
+
+        var utcNow = DateTimeOffset.UtcNow;
+        var currentHour = new DateTimeOffset(
+            utcNow.Year,
+            utcNow.Month,
+            utcNow.Day,
+            utcNow.Hour,
+            0,
+            0,
+            TimeSpan.Zero
+        );
+        var countsByHour = recentTimestamps
+            .GroupBy(ts =>
+            {
+                var u = ts.ToUniversalTime();
+                return new DateTimeOffset(u.Year, u.Month, u.Day, u.Hour, 0, 0, TimeSpan.Zero);
+            })
+            .ToDictionary(g => g.Key, g => g.Count());
+        var history = Enumerable
+            .Range(0, 24)
+            .Select(offset =>
+            {
+                var bucket = currentHour.AddHours(-(23 - offset));
+                return new IssueOccurrenceBucketDto(
+                    bucket,
+                    countsByHour.GetValueOrDefault(bucket, 0)
+                );
+            })
+            .ToList();
+
         var mappedOccs = occurrences.Select(MapOccurrence).ToList();
         return new ExceptionIssueDetailDto(
             MapSummary(issue, issue.Application.Name),
             mappedOccs.FirstOrDefault(),
-            mappedOccs
+            mappedOccs,
+            history
         );
     }
 
@@ -149,6 +199,66 @@ public sealed class IssueService(
         }
 
         return MapSummary(issue, issue.Application.Name);
+    }
+
+    public async Task<BulkIssueStatusResultDto> BulkUpdateStatusAsync(
+        BulkUpdateIssueStatusRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (request.IssueIds is null || request.IssueIds.Count == 0)
+        {
+            return new BulkIssueStatusResultDto(0);
+        }
+
+        var distinctIds = request.IssueIds.Distinct().ToList();
+        var issues = await dbContext
+            .ExceptionIssues.Where(i => distinctIds.Contains(i.Id))
+            .ToListAsync(cancellationToken);
+
+        if (issues.Count == 0)
+        {
+            return new BulkIssueStatusResultDto(0);
+        }
+
+        foreach (var issue in issues)
+        {
+            issue.Status = request.Status;
+            if (request.Status == ExceptionIssueStatus.Resolved)
+            {
+                issue.IsRegressed = false;
+                issue.ResolvedInVersion = string.IsNullOrWhiteSpace(request.ResolvedInVersion)
+                    ? issue.LastSeenVersion
+                    : request.ResolvedInVersion.Trim();
+            }
+            else if (request.Status == ExceptionIssueStatus.Ignored)
+            {
+                issue.IsRegressed = false;
+            }
+            else if (request.Status == ExceptionIssueStatus.Open)
+            {
+                issue.ResolvedInVersion = null;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var appId in issues.Select(i => i.ApplicationId).Distinct())
+        {
+            try
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(appId, DateTimeOffset.UtcNow),
+                    cancellationToken
+                );
+            }
+            catch
+            {
+                // Live dashboard signal failures must never block bulk updates
+            }
+        }
+
+        return new BulkIssueStatusResultDto(issues.Count);
     }
 
     private static ExceptionIssueSummaryDto MapSummary(ExceptionIssue i, string appName) =>

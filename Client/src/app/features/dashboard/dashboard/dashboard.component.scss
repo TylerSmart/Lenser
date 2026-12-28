@@ -262,6 +262,7 @@
 }
 
 .app-card {
+  height: 100%;
   padding: 1rem;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container);
@@ -344,9 +345,20 @@
 }
 
 .app-card-actions {
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.endpoints-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.endpoint-mini-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .recent-split {

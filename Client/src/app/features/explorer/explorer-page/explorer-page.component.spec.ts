@@ -51,6 +51,17 @@ describe('ExplorerPageComponent', () => {
           hasNextPage: false,
         }),
       ),
+      getEndpointLeaderboard: vi.fn().mockReturnValue(
+        of({
+          items: [],
+          totalCount: 0,
+          pageNumber: 1,
+          pageSize: 25,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        }),
+      ),
     };
 
     await TestBed.configureTestingModule({
@@ -63,6 +74,7 @@ describe('ExplorerPageComponent', () => {
           useValue: {
             selectedApplicationIds: signal<readonly string[]>([]),
             selectedApplicationId: signal<string | null>(null),
+            selectedEnvironment: signal<number | null>(null),
             selectedTimeRange: signal('24h'),
             getTimeWindow: () => ({
               from: '2026-12-04T00:00:00Z',

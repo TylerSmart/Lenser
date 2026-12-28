@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,14 +7,22 @@ using App.Core.Exceptions;
 using App.Core.SourceMaps;
 using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 
 namespace App.Data.Services;
 
-public sealed class SourceMapService(AppDbContext dbContext, IConfiguration configuration)
-    : ISourceMapService
+public sealed class SourceMapService(
+    AppDbContext dbContext,
+    IConfiguration configuration,
+    IMemoryCache? memoryCache = null
+) : ISourceMapService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly ConcurrentDictionary<
+        Guid,
+        ConcurrentDictionary<string, byte>
+    > CacheKeysByApp = new();
 
     public async Task<SourceMapArtifactDto> UploadSourceMapAsync(
         UploadSourceMapRequest request,
@@ -107,6 +116,7 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateAppCache(app.Id);
 
         // Retroactively re-resolve existing occurrences for this (ApplicationId, AppVersion)
         await ReResolveExistingOccurrencesAsync(app.Id, appVersion, cancellationToken);
@@ -183,6 +193,7 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
 
         dbContext.SourceMapArtifacts.Remove(artifact);
         await dbContext.SaveChangesAsync(cancellationToken);
+        InvalidateAppCache(artifact.ApplicationId);
         return true;
     }
 
@@ -252,6 +263,20 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
         CancellationToken cancellationToken
     )
     {
+        var versionKey = string.IsNullOrWhiteSpace(appVersion) ? "__all__" : appVersion.Trim();
+        var cacheKey = $"lenser:sourcemaps:{applicationId:N}:{versionKey}";
+        if (
+            memoryCache is not null
+            && memoryCache.TryGetValue<Dictionary<string, SourceMapResolver.ParsedSourceMap>>(
+                cacheKey,
+                out var cached
+            )
+            && cached is not null
+        )
+        {
+            return cached;
+        }
+
         var query = dbContext
             .SourceMapArtifacts.AsNoTracking()
             .Where(s => s.ApplicationId == applicationId);
@@ -296,7 +321,36 @@ public sealed class SourceMapService(AppDbContext dbContext, IConfiguration conf
             }
         }
 
+        if (memoryCache is not null)
+        {
+            var keys = CacheKeysByApp.GetOrAdd(
+                applicationId,
+                _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal)
+            );
+            keys.TryAdd(cacheKey, 0);
+            memoryCache.Set(
+                cacheKey,
+                result,
+                new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(30) }
+            );
+        }
+
         return result;
+    }
+
+    private void InvalidateAppCache(Guid applicationId)
+    {
+        if (memoryCache is null || !CacheKeysByApp.TryGetValue(applicationId, out var keys))
+        {
+            return;
+        }
+
+        foreach (var key in keys.Keys)
+        {
+            memoryCache.Remove(key);
+        }
+
+        keys.Clear();
     }
 
     private string ResolveStorageRoot()

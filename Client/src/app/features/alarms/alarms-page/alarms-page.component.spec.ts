@@ -87,6 +87,7 @@ describe('AlarmsPageComponent', () => {
         {
           provide: ObservabilityContextService,
           useValue: {
+            applications: signal([]),
             selectedApplicationIds: signal<readonly string[]>([]),
             selectedApplicationId: signal<string | null>(null),
           },

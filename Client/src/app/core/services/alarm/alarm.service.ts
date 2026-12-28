@@ -6,6 +6,10 @@ import {
   AlarmEvaluationSummaryDto,
   AlarmIncidentDto,
   AlarmRuleDto,
+  AlarmSilenceWindowDto,
+  BulkIncidentActionRequest,
+  BulkIncidentActionResultDto,
+  CreateAlarmSilenceWindowRequest,
   SaveAlarmRuleRequest,
 } from '../../models/observability.models';
 import { PagedResultDto } from '../../models/pagination.models';
@@ -76,7 +80,38 @@ export class AlarmService {
     return this.http.post<AlarmIncidentDto>(apiUrl(`/alarms/incidents/${id}/resolve`), {});
   }
 
+  bulkAcknowledgeIncidents(
+    request: BulkIncidentActionRequest,
+  ): Observable<BulkIncidentActionResultDto> {
+    return this.http.post<BulkIncidentActionResultDto>(
+      apiUrl('/alarms/incidents/bulk-acknowledge'),
+      request,
+    );
+  }
+
+  bulkResolveIncidents(
+    request: BulkIncidentActionRequest,
+  ): Observable<BulkIncidentActionResultDto> {
+    return this.http.post<BulkIncidentActionResultDto>(
+      apiUrl('/alarms/incidents/bulk-resolve'),
+      request,
+    );
+  }
+
   evaluateRules(): Observable<AlarmEvaluationSummaryDto> {
     return this.http.post<AlarmEvaluationSummaryDto>(apiUrl('/alarms/evaluate'), {});
+  }
+
+  getSilences(activeOnly = false): Observable<readonly AlarmSilenceWindowDto[]> {
+    const params = activeOnly ? new HttpParams().set('activeOnly', 'true') : undefined;
+    return this.http.get<readonly AlarmSilenceWindowDto[]>(apiUrl('/alarms/silences'), { params });
+  }
+
+  createSilence(request: CreateAlarmSilenceWindowRequest): Observable<AlarmSilenceWindowDto> {
+    return this.http.post<AlarmSilenceWindowDto>(apiUrl('/alarms/silences'), request);
+  }
+
+  deleteSilence(id: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(`/alarms/silences/${id}`));
   }
 }

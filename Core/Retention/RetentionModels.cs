@@ -21,7 +21,8 @@ public sealed record TableStorageStatDto(
     string Category,
     long TotalRows,
     long ExpiredRows,
-    string RetentionPolicySummary
+    string RetentionPolicySummary,
+    long? EstimatedSizeBytes = null
 );
 
 public sealed record ApplicationRetentionOverrideDto(
@@ -37,7 +38,11 @@ public sealed record StorageInspectionDto(
     long TotalTelemetryRows,
     long TotalExpiredRows,
     IReadOnlyList<TableStorageStatDto> Tables,
-    IReadOnlyList<ApplicationRetentionOverrideDto> ApplicationOverrides
+    IReadOnlyList<ApplicationRetentionOverrideDto> ApplicationOverrides,
+    long? TotalDatabaseSizeBytes = null,
+    long SourceMapDiskBytes = 0,
+    int SourceMapArtifactCount = 0,
+    int ExpiredSourceMapCount = 0
 );
 
 public sealed record RetentionPurgeResultDto(

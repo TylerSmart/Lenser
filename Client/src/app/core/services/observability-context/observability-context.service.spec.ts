@@ -108,5 +108,12 @@ describe('ObservabilityContextService', () => {
     service.setTimeRange('30d');
     expect(service.selectedGranularity()).toBe('auto');
     expect(service.getEffectiveBucketMinutes()).toBe(360);
+
+    service.setEnvironment(1);
+    expect(service.selectedEnvironment()).toBe(1);
+
+    service.setCustomRange('2026-12-27T00:00', '2026-12-27T06:00');
+    expect(service.selectedTimeRange()).toBe('custom');
+    expect(service.getWindowMinutes()).toBe(360);
   });
 });

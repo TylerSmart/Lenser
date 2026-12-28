@@ -138,4 +138,50 @@ public sealed class TelemetryController(ITelemetryQueryService telemetryQuerySer
         var result = await telemetryQueryService.GlobalSearchAsync(q, limit, cancellationToken);
         return Ok(result);
     }
+
+    [HttpGet("endpoints")]
+    [ProducesResponseType(typeof(PagedResultDto<EndpointPerformanceDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetEndpointLeaderboard(
+        [FromQuery] EndpointPerformanceQuery query,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var result = await telemetryQueryService.GetEndpointLeaderboardAsync(
+            query,
+            cancellationToken
+        );
+        return Ok(result);
+    }
+
+    [HttpGet("releases")]
+    [ProducesResponseType(typeof(IReadOnlyList<ApplicationReleaseDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetReleases(
+        [FromQuery] Guid? applicationId,
+        [FromQuery] Guid[]? applicationIds,
+        [FromQuery] ApplicationEnvironment? environment,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] int? windowMinutes,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var resolvedTo = to;
+        var resolvedFrom = from;
+        if (!resolvedFrom.HasValue && windowMinutes is > 0)
+        {
+            var anchor = resolvedTo ?? DateTimeOffset.UtcNow;
+            resolvedTo ??= anchor;
+            resolvedFrom = anchor.AddMinutes(-windowMinutes.Value);
+        }
+
+        var result = await telemetryQueryService.GetReleasesAsync(
+            applicationId,
+            environment,
+            resolvedFrom,
+            resolvedTo,
+            applicationIds,
+            cancellationToken
+        );
+        return Ok(result);
+    }
 }

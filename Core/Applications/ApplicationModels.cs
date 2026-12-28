@@ -77,3 +77,11 @@ public sealed record CreateIngestionKeyRequest(
     [MaxLength(1000)] string? AllowedOrigins = null,
     [Range(1, 10000)] int RateLimitRps = 200
 );
+
+public sealed record TestTelemetryResultDto(
+    Guid ApplicationId,
+    string TraceId,
+    int AcceptedRequests,
+    int AcceptedSpans,
+    int AcceptedLogs
+);

@@ -1,0 +1,131 @@
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>article</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">Structured Log Entry</h2>
+      <p class="dialog-subtitle">{{ log.applicationName }} · {{ log.category }}</p>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content class="detail-body">
+  <div class="meta-grid">
+    <div>
+      <strong>Severity:</strong>{{ ' ' }}
+      <span
+        class="level-pill"
+        [class.warn-level]="formatLevel(log.level) === 'Warning'"
+        [class.err-level]="
+          formatLevel(log.level) === 'Error' || formatLevel(log.level) === 'Critical'
+        "
+      >
+        {{ formatLevel(log.level) }}
+      </span>
+    </div>
+    <div><strong>Source Role:</strong> {{ formatRole(log.sourceRole) }}</div>
+    <div><strong>Timestamp:</strong> {{ log.timestamp | date: 'medium' }}</div>
+    <div><strong>Version:</strong> {{ log.appVersion || '—' }}</div>
+    <div class="full-span">
+      <strong>Category:</strong> <code>{{ log.category }}</code>
+    </div>
+    @if (log.traceId) {
+      <div class="full-span trace-row">
+        <span
+          ><strong>TraceId:</strong> <code>{{ log.traceId }}</code></span
+        >
+        <button
+          type="button"
+          mat-icon-button
+          class="compact-icon-btn"
+          aria-label="Copy Trace ID"
+          matTooltip="Copy Trace ID"
+          (click)="copyTraceId()"
+        >
+          <mat-icon>content_copy</mat-icon>
+        </button>
+      </div>
+    }
+  </div>
+
+  <div class="block">
+    <div class="block-label">Rendered Message</div>
+    <div class="message-box" data-testid="log-detail-message">{{ log.message }}</div>
+  </div>
+
+  @if (log.messageTemplate && log.messageTemplate !== log.message) {
+    <div class="block">
+      <div class="block-label">Message Template</div>
+      <pre class="code-box">{{ log.messageTemplate }}</pre>
+    </div>
+  }
+
+  <div class="block">
+    <div class="block-header-row">
+      <span class="block-label">Structured Properties</span>
+      <button
+        type="button"
+        mat-stroked-button
+        class="copy-json-btn"
+        data-testid="copy-log-json-btn"
+        (click)="copyJson()"
+      >
+        <mat-icon>content_copy</mat-icon>
+        <span>Copy JSON</span>
+      </button>
+    </div>
+
+    @if (parsedProperties().length > 0) {
+      <div class="props-table" data-testid="log-properties-table">
+        @for (prop of parsedProperties(); track prop.key) {
+          <div class="prop-row">
+            <span class="prop-key">{{ prop.key }}</span>
+            <span class="prop-val">
+              <code>{{ prop.value }}</code>
+              <button
+                type="button"
+                mat-stroked-button
+                class="filter-chip-btn"
+                data-testid="log-prop-filter-chip"
+                [matTooltip]="'Filter Explorer by ' + prop.value"
+                (click)="filterByValue(prop.value)"
+              >
+                <mat-icon aria-hidden="true">filter_alt</mat-icon>
+                <span>Filter</span>
+              </button>
+            </span>
+          </div>
+        }
+      </div>
+    } @else if (formattedJson(); as rawJson) {
+      <pre class="code-box" data-testid="log-properties-raw">{{ rawJson }}</pre>
+    } @else {
+      <p class="empty-note">No structured properties recorded for this log entry.</p>
+    }
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" mat-button cdkFocusInitial (click)="close()">Close</button>
+  @if (log.traceId) {
+    <button
+      type="button"
+      mat-flat-button
+      data-testid="log-detail-open-trace-btn"
+      (click)="openTrace()"
+    >
+      <mat-icon>account_tree</mat-icon>
+      <span>Open Trace</span>
+    </button>
+  }
+</mat-dialog-actions>

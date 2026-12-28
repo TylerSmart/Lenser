@@ -38,6 +38,13 @@ public interface INotificationChannelService
         CancellationToken cancellationToken = default
     );
 
+    Task<int> DispatchAlarmIncidentResolvedAsync(
+        AlarmSeverity severity,
+        string subject,
+        string messageBody,
+        CancellationToken cancellationToken = default
+    );
+
     Task<IReadOnlyList<NotificationDeliveryLogDto>> GetDeliveryLogsAsync(
         Guid? channelId = null,
         int limit = 50,

@@ -1,4 +1,5 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
@@ -7,7 +8,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   ActivatedRouteSnapshot,
   NavigationEnd,
@@ -16,11 +16,13 @@ import {
   RouterLinkActive,
   RouterOutlet,
 } from '@angular/router';
-import { filter, map, startWith } from 'rxjs';
+import { catchError, filter, map, of, startWith } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
 import { TimeGranularityPreset, TimeRangePreset } from '../../../core/models/observability.models';
 import { AccountService } from '../../../core/services/account/account.service';
+import { AlarmService } from '../../../core/services/alarm/alarm.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { IssueService } from '../../../core/services/issue/issue.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { PwaService } from '../../../core/services/pwa/pwa.service';
@@ -40,7 +42,16 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   system: 'System',
 };
 
-const TIME_RANGES: readonly TimeRangePreset[] = ['15m', '1h', '6h', '24h', '7d', '30d', '90d'];
+const TIME_RANGES: readonly TimeRangePreset[] = [
+  '15m',
+  '1h',
+  '6h',
+  '24h',
+  '7d',
+  '30d',
+  '90d',
+  'custom',
+];
 
 function hasFullWidthData(route: ActivatedRouteSnapshot): boolean {
   let current: ActivatedRouteSnapshot | null = route;
@@ -83,6 +94,8 @@ export class AppShellComponent {
   protected readonly liveTailService = inject(LiveTailService);
   protected readonly themeService = inject(ThemeService);
   protected readonly pwaService = inject(PwaService);
+  private readonly issueService = inject(IssueService, { optional: true });
+  private readonly alarmService = inject(AlarmService, { optional: true });
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -90,6 +103,8 @@ export class AppShellComponent {
   protected readonly isRemountingOutlet = signal<boolean>(false);
   protected readonly isAppSelectionCleared = signal<boolean>(false);
   protected readonly dismissedAlarmIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly openIssueCount = signal<number>(0);
+  protected readonly activeIncidentCount = signal<number>(0);
   private remountTimerId: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly activeAlarmBanner = computed(() => {
@@ -115,6 +130,29 @@ export class AppShellComponent {
       window.addEventListener('keydown', this.handleKeyDown);
     }
 
+    effect(() => {
+      const appIds = this.contextService.selectedApplicationIds();
+      const env = this.contextService.selectedEnvironment?.() ?? null;
+      const isAuth = this.authService.isAuthenticated();
+      if (!isAuth) {
+        this.openIssueCount.set(0);
+        this.activeIncidentCount.set(0);
+        return;
+      }
+      untracked(() => this.refreshNavCounts(appIds, env));
+    });
+
+    this.liveTailService.dashboardRefresh$
+      ?.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.authService.isAuthenticated()) {
+          this.refreshNavCounts(
+            this.contextService.selectedApplicationIds(),
+            this.contextService.selectedEnvironment?.() ?? null,
+          );
+        }
+      });
+
     this.authService.backendRecovered$
       ?.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((bootedWhileOffline) => {
@@ -134,7 +172,6 @@ export class AppShellComponent {
     });
   }
 
-  /** Routes opt out of the centered max-width layout with `data: { fullWidth: true }`. */
   protected readonly isFullWidthRoute = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
@@ -144,12 +181,21 @@ export class AppShellComponent {
     { initialValue: false },
   );
 
+  protected readonly hideContextBar = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => ['/settings', '/monitors'].some((prefix) => this.router.url.startsWith(prefix))),
+    ),
+    { initialValue: false },
+  );
+
   protected readonly isMobileOverflowRouteActive = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       startWith(null),
       map(() =>
-        ['/traces', '/live-tail', '/security', '/applications'].some((prefix) =>
+        ['/traces', '/monitors', '/live-tail', '/security', '/applications'].some((prefix) =>
           this.router.url.startsWith(prefix),
         ),
       ),
@@ -207,7 +253,6 @@ export class AppShellComponent {
     const hasSentinel = rawValues.includes(this.allAppsSentinel);
     const realIds = rawValues.filter((v) => v && v !== this.allAppsSentinel);
 
-    // 1. User clicked "All Applications" while all were checked -> uncheck ALL checkboxes
     if (wasAllChecked && !hasSentinel) {
       this.isAppSelectionCleared.set(true);
       this.contextService.setApplications([]);
@@ -215,7 +260,6 @@ export class AppShellComponent {
       return;
     }
 
-    // 2. User clicked "All Applications" while partial or none were checked -> check ALL checkboxes
     if (!wasAllChecked && hasSentinel) {
       this.isAppSelectionCleared.set(false);
       this.contextService.setApplications([]);
@@ -223,7 +267,6 @@ export class AppShellComponent {
       return;
     }
 
-    // 3. No individual apps remain checked -> stay unchecked while menu is open
     if (realIds.length === 0) {
       this.isAppSelectionCleared.set(true);
       this.contextService.setApplications([]);
@@ -231,7 +274,6 @@ export class AppShellComponent {
       return;
     }
 
-    // 4. User manually checked every individual app -> promote to All Applications (check sentinel too)
     if (!wasAllChecked && allIds.length > 0 && allIds.every((id) => realIds.includes(id))) {
       this.isAppSelectionCleared.set(false);
       this.contextService.setApplications([]);
@@ -239,7 +281,6 @@ export class AppShellComponent {
       return;
     }
 
-    // 5. Partial subset (including deselecting a single app when all were checked -> unchecks sentinel)
     this.isAppSelectionCleared.set(false);
     this.contextService.setApplications(realIds);
     event.source.value = realIds;
@@ -252,8 +293,32 @@ export class AppShellComponent {
     }
   }
 
+  onEnvironmentChange(env: number | string | null): void {
+    this.contextService.setEnvironment?.(
+      env === '' || env === null || env === undefined ? null : Number(env),
+    );
+  }
+
   onTimeRangeSelectionChange(range: TimeRangePreset): void {
     this.contextService.setTimeRange(range);
+  }
+
+  onCustomFromEvent(event: Event): void {
+    this.onCustomFromChange((event.target as HTMLInputElement).value);
+  }
+
+  onCustomToEvent(event: Event): void {
+    this.onCustomToChange((event.target as HTMLInputElement).value);
+  }
+
+  onCustomFromChange(value: string): void {
+    const to = this.contextService.customTo?.() ?? '';
+    this.contextService.setCustomRange?.(value, to);
+  }
+
+  onCustomToChange(value: string): void {
+    const from = this.contextService.customFrom?.() ?? '';
+    this.contextService.setCustomRange?.(from, value);
   }
 
   onGranularitySelectionChange(granularity: TimeGranularityPreset): void {
@@ -288,6 +353,49 @@ export class AppShellComponent {
 
   onLogout(): void {
     this.authService.logout();
+  }
+
+  private refreshNavCounts(appIds: readonly string[], env: number | null): void {
+    const hasToken =
+      typeof this.authService.token === 'function' ? Boolean(this.authService.token()) : true;
+    if (!hasToken || !this.authService.isAuthenticated()) {
+      return;
+    }
+
+    this.issueService
+      ?.searchIssues?.({
+        applicationIds: appIds,
+        environment: env,
+        status: 0,
+        page: 1,
+        pageSize: 1,
+      })
+      ?.pipe(
+        catchError(() => of(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      ?.subscribe((res) => {
+        if (res) {
+          this.openIssueCount.set(res.totalCount);
+        }
+      });
+
+    this.alarmService
+      ?.searchIncidents?.({
+        applicationIds: appIds,
+        status: 0,
+        page: 1,
+        pageSize: 1,
+      })
+      ?.pipe(
+        catchError(() => of(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      ?.subscribe((res) => {
+        if (res) {
+          this.activeIncidentCount.set(res.totalCount);
+        }
+      });
   }
 
   private remountActiveView(): void {

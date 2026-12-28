@@ -4,15 +4,19 @@ using App.Core.Observability;
 using App.Core.Rollups;
 using App.Core.Telemetry;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace App.Data.Services;
 
 public sealed class TelemetryQueryService(
     AppDbContext dbContext,
     IApplicationService applicationService,
-    IMetricRollupService? rollupService = null
+    IMetricRollupService? rollupService = null,
+    IMemoryCache? memoryCache = null
 ) : ITelemetryQueryService
 {
+    internal const string RollupRefreshGateCacheKey = "lenser:timeseries:rollup-gate";
+
     public async Task<ObservabilityOverviewDto> GetOverviewAsync(
         Guid? applicationId = null,
         ApplicationEnvironment? environment = null,
@@ -59,25 +63,136 @@ public sealed class TelemetryQueryService(
             );
         }
 
-        var reqStats = await reqQuery
-            .Select(r => new
-            {
-                r.StatusCode,
-                r.DurationMs,
-                r.ThreatTags,
-            })
-            .ToListAsync(cancellationToken);
+        var totalRequests = await reqQuery.LongCountAsync(cancellationToken);
+        long clientErrors = 0;
+        long serverErrors = 0;
+        long threatTagged = 0;
+        double avgLatency = 0;
+        double p95Latency = 0;
 
-        var totalRequests = reqStats.Count;
-        var clientErrors = reqStats.LongCount(r => r.StatusCode is >= 400 and < 500);
-        var serverErrors = reqStats.LongCount(r => r.StatusCode >= 500);
-        var threatTagged = reqStats.LongCount(r => r.ThreatTags != ThreatTagFlags.None);
-        var sortedDurations = reqStats.Select(r => r.DurationMs).OrderBy(d => d).ToList();
-        var avgLatency = totalRequests > 0 ? Math.Round(sortedDurations.Average(), 2) : 0;
-        var p95Latency =
-            totalRequests > 0
-                ? Math.Round(ApplicationService.ComputePercentile(sortedDurations, 0.95), 2)
-                : 0;
+        if (totalRequests > 0)
+        {
+            threatTagged = await reqQuery.LongCountAsync(
+                r =>
+                    (r.ThreatTags & ~ThreatTagFlags.AuthFailure) != ThreatTagFlags.None
+                    || (
+                        (r.ThreatTags & ThreatTagFlags.AuthFailure) != ThreatTagFlags.None
+                        && (
+                            r.Path.StartsWith("/api/auth/")
+                            || r.Path.StartsWith("/oauth/")
+                            || r.Path.StartsWith("/api/oauth/")
+                            || r.Path.StartsWith("/login")
+                        )
+                    ),
+                cancellationToken
+            );
+
+            var windowSpan = windowEnd - windowStart;
+            var useRollups = totalRequests > 2000 && windowSpan >= TimeSpan.FromMinutes(15);
+            var rollupLoaded = false;
+
+            if (useRollups)
+            {
+                var gran =
+                    windowSpan > TimeSpan.FromHours(24)
+                        ? MetricRollupGranularity.OneHour
+                        : MetricRollupGranularity.OneMinute;
+                var granMinutes = gran == MetricRollupGranularity.OneHour ? 60 : 1;
+                var rollupQuery = dbContext
+                    .MetricRollups.AsNoTracking()
+                    .Where(r =>
+                        r.Granularity == gran
+                        && r.HostNodeId == null
+                        && r.BucketStart >= windowStart
+                        && r.BucketStart <= windowEnd
+                    );
+
+                if (filterIds is { Count: > 0 })
+                {
+                    rollupQuery = rollupQuery.Where(r =>
+                        r.ApplicationId.HasValue && filterIds.Contains(r.ApplicationId.Value)
+                    );
+                }
+                else if (environment.HasValue)
+                {
+                    rollupQuery = rollupQuery.Where(r =>
+                        r.Application != null && r.Application.Environment == environment.Value
+                    );
+                }
+
+                var rollups = await rollupQuery.ToListAsync(cancellationToken);
+                if (rollups.Count > 0)
+                {
+                    rollupLoaded = true;
+                    var maxBucketEnd = rollups.Max(r => r.BucketStart).AddMinutes(granMinutes);
+                    var rollupReqs = rollups.Sum(r => r.RequestCount);
+                    var rollup4xx = rollups.Sum(r => r.Http4xxCount);
+                    var rollup5xx = rollups.Sum(r => r.Http5xxCount);
+                    var reqRollups = rollups.Where(r => r.RequestCount > 0).ToList();
+                    var rollupDurSum = reqRollups.Sum(r => r.AvgDurationMs * r.RequestCount);
+                    var rollupP95 = reqRollups.Count > 0 ? reqRollups.Max(r => r.P95DurationMs) : 0;
+
+                    var tailReqs = await reqQuery
+                        .Where(r => r.Timestamp >= maxBucketEnd)
+                        .GroupBy(_ => 1)
+                        .Select(g => new
+                        {
+                            Count = g.LongCount(),
+                            ClientErrors = g.LongCount(x =>
+                                x.StatusCode >= 400 && x.StatusCode < 500
+                            ),
+                            ServerErrors = g.LongCount(x => x.StatusCode >= 500),
+                            SumDuration = g.Sum(x => x.DurationMs),
+                        })
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    var tailCount = tailReqs?.Count ?? 0;
+                    var combinedCount = rollupReqs + tailCount;
+                    clientErrors = rollup4xx + (tailReqs?.ClientErrors ?? 0);
+                    serverErrors = rollup5xx + (tailReqs?.ServerErrors ?? 0);
+                    avgLatency =
+                        combinedCount > 0
+                            ? Math.Round(
+                                (rollupDurSum + (tailReqs?.SumDuration ?? 0)) / combinedCount,
+                                2
+                            )
+                            : 0;
+                    p95Latency = Math.Round(rollupP95, 2);
+                }
+            }
+
+            if (!rollupLoaded)
+            {
+                var agg = await reqQuery
+                    .GroupBy(_ => 1)
+                    .Select(g => new
+                    {
+                        ClientErrors = g.LongCount(x => x.StatusCode >= 400 && x.StatusCode < 500),
+                        ServerErrors = g.LongCount(x => x.StatusCode >= 500),
+                        AvgDuration = g.Average(x => x.DurationMs),
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (agg is not null)
+                {
+                    clientErrors = agg.ClientErrors;
+                    serverErrors = agg.ServerErrors;
+                    avgLatency = Math.Round(agg.AvgDuration, 2);
+                }
+
+                var durations = await reqQuery
+                    .OrderByDescending(r => r.Timestamp)
+                    .Take(5000)
+                    .Select(r => r.DurationMs)
+                    .ToListAsync(cancellationToken);
+                durations.Sort();
+                p95Latency =
+                    durations.Count > 0
+                        ? Math.Round(ApplicationService.ComputePercentile(durations, 0.95), 2)
+                        : 0;
+            }
+        }
+
         var errorRate =
             totalRequests > 0 ? Math.Round((double)serverErrors / totalRequests * 100.0, 2) : 0;
 
@@ -452,98 +567,304 @@ public sealed class TelemetryQueryService(
             );
         }
 
-        var candidateRequests = await reqQuery
-            .OrderByDescending(r => r.Timestamp)
-            .Take(2000)
-            .Select(r => new
-            {
-                r.TraceId,
-                r.ApplicationId,
-                ApplicationName = r.Application.Name,
-                r.Method,
-                r.RouteTemplate,
-                r.Path,
-                r.StatusCode,
-                r.DurationMs,
-                r.Timestamp,
-            })
-            .ToListAsync(cancellationToken);
-
-        var groupedByTrace = candidateRequests
+        var reqTraceGroups = reqQuery
             .GroupBy(r => r.TraceId)
-            .Select(g =>
-            {
-                var root = g.OrderBy(x => x.Timestamp).First();
-                return new
-                {
-                    TraceId = g.Key,
-                    root.ApplicationId,
-                    root.ApplicationName,
-                    RootOperation = $"{root.Method} {root.RouteTemplate ?? root.Path}",
-                    root.Method,
-                    StatusCode = (int?)root.StatusCode,
-                    TotalDurationMs = g.Max(x => x.DurationMs),
-                    RequestCount = g.Count(),
-                    HasReqErrors = g.Any(x => x.StatusCode >= 400),
-                    StartedAt = g.Min(x => x.Timestamp),
-                };
-            })
-            .OrderByDescending(x => x.StartedAt)
-            .ToList();
-
-        var totalCount = groupedByTrace.Count;
-        var pageItems = groupedByTrace.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        var traceIds = pageItems.Select(t => t.TraceId).ToList();
-
-        var spans = await dbContext
-            .DependencySpans.AsNoTracking()
-            .Where(s => traceIds.Contains(s.TraceId))
-            .Select(s => new
-            {
-                s.TraceId,
-                s.SpanKind,
-                s.Success,
-            })
-            .ToListAsync(cancellationToken);
-
-        var logCounts = await dbContext
-            .LogEntries.AsNoTracking()
-            .Where(l => l.TraceId != null && traceIds.Contains(l.TraceId))
-            .GroupBy(l => l.TraceId!)
             .Select(g => new
             {
                 TraceId = g.Key,
-                Count = g.Count(),
-                HasError = g.Any(l => l.Level >= TelemetryLogLevel.Error),
-            })
-            .ToDictionaryAsync(x => x.TraceId, cancellationToken);
+                StartedAt = g.Min(x => x.Timestamp),
+                TotalDurationMs = g.Max(x => x.DurationMs),
+                RequestCount = g.Count(),
+                MaxStatusCode = g.Max(x => x.StatusCode),
+            });
+
+        var reqTraceTotal = await reqTraceGroups.CountAsync(cancellationToken);
+
+        var includeSpanOnly = !query.ErrorsOnly && !query.MinDurationMs.HasValue;
+        var spanOnlyTotal = 0;
+        IQueryable<Entities.DependencySpan>? spanOnlyFiltered = null;
+        if (includeSpanOnly)
+        {
+            var spanBase = dbContext.DependencySpans.AsNoTracking();
+            if (filterIds is { Count: > 0 })
+            {
+                spanBase = spanBase.Where(s => filterIds.Contains(s.ApplicationId));
+            }
+            if (query.Environment.HasValue)
+            {
+                spanBase = spanBase.Where(s =>
+                    s.Application.Environment == query.Environment.Value
+                );
+            }
+            if (query.From.HasValue)
+            {
+                spanBase = spanBase.Where(s => s.Timestamp >= query.From.Value);
+            }
+            if (query.To.HasValue)
+            {
+                spanBase = spanBase.Where(s => s.Timestamp <= query.To.Value);
+            }
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var term = query.Search.Trim().ToLowerInvariant();
+                spanBase = spanBase.Where(s =>
+                    s.TraceId.ToLower().Contains(term) || s.OperationName.ToLower().Contains(term)
+                );
+            }
+            spanOnlyFiltered = spanBase.Where(s =>
+                !dbContext.InboundRequestEvents.Any(r => r.TraceId == s.TraceId)
+            );
+            spanOnlyTotal = await spanOnlyFiltered
+                .GroupBy(s => s.TraceId)
+                .CountAsync(cancellationToken);
+        }
+
+        var totalCount = reqTraceTotal + spanOnlyTotal;
+        var skip = (page - 1) * pageSize;
+
+        var combinedSlots =
+            new List<(
+                string TraceId,
+                DateTimeOffset StartedAt,
+                double TotalDurationMs,
+                int RequestCount,
+                bool HasReqErrors,
+                bool IsSpanOnly
+            )>();
+
+        if (spanOnlyTotal == 0 || spanOnlyFiltered is null)
+        {
+            var pagedReqGroups = await reqTraceGroups
+                .OrderByDescending(g => g.StartedAt)
+                .Skip(skip)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            foreach (var g in pagedReqGroups)
+            {
+                combinedSlots.Add(
+                    (
+                        g.TraceId,
+                        g.StartedAt,
+                        g.TotalDurationMs,
+                        g.RequestCount,
+                        g.MaxStatusCode >= 400,
+                        false
+                    )
+                );
+            }
+        }
+        else if (skip + pageSize <= 500)
+        {
+            var fetchWindow = skip + pageSize;
+            var topReqGroups = await reqTraceGroups
+                .OrderByDescending(g => g.StartedAt)
+                .Take(fetchWindow)
+                .ToListAsync(cancellationToken);
+            var topSpanGroups = await spanOnlyFiltered
+                .GroupBy(s => s.TraceId)
+                .Select(g => new
+                {
+                    TraceId = g.Key,
+                    StartedAt = g.Min(x => x.Timestamp),
+                    TotalDurationMs = g.Max(x => x.DurationMs),
+                })
+                .OrderByDescending(g => g.StartedAt)
+                .Take(fetchWindow)
+                .ToListAsync(cancellationToken);
+
+            combinedSlots = topReqGroups
+                .Select(g =>
+                    (
+                        g.TraceId,
+                        g.StartedAt,
+                        g.TotalDurationMs,
+                        g.RequestCount,
+                        g.MaxStatusCode >= 400,
+                        false
+                    )
+                )
+                .Concat(
+                    topSpanGroups.Select(g =>
+                        (g.TraceId, g.StartedAt, g.TotalDurationMs, 0, false, true)
+                    )
+                )
+                .OrderByDescending(x => x.StartedAt)
+                .Skip(skip)
+                .Take(pageSize)
+                .ToList();
+        }
+        else
+        {
+            var pagedReqGroups = await reqTraceGroups
+                .OrderByDescending(g => g.StartedAt)
+                .Skip(skip)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+            foreach (var g in pagedReqGroups)
+            {
+                combinedSlots.Add(
+                    (
+                        g.TraceId,
+                        g.StartedAt,
+                        g.TotalDurationMs,
+                        g.RequestCount,
+                        g.MaxStatusCode >= 400,
+                        false
+                    )
+                );
+            }
+
+            if (combinedSlots.Count < pageSize)
+            {
+                var spanSkip = Math.Max(0, skip - reqTraceTotal);
+                var spanTake = pageSize - combinedSlots.Count;
+                var pagedSpanGroups = await spanOnlyFiltered
+                    .GroupBy(s => s.TraceId)
+                    .Select(g => new
+                    {
+                        TraceId = g.Key,
+                        StartedAt = g.Min(x => x.Timestamp),
+                        TotalDurationMs = g.Max(x => x.DurationMs),
+                    })
+                    .OrderByDescending(g => g.StartedAt)
+                    .Skip(spanSkip)
+                    .Take(spanTake)
+                    .ToListAsync(cancellationToken);
+                foreach (var g in pagedSpanGroups)
+                {
+                    combinedSlots.Add((g.TraceId, g.StartedAt, g.TotalDurationMs, 0, false, true));
+                }
+            }
+        }
+
+        var traceIds = combinedSlots.Select(t => t.TraceId).ToList();
+        var reqTraceIds = combinedSlots.Where(t => !t.IsSpanOnly).Select(t => t.TraceId).ToList();
+
+        var rootRequestCandidates =
+            reqTraceIds.Count > 0
+                ? await dbContext
+                    .InboundRequestEvents.AsNoTracking()
+                    .Where(r => reqTraceIds.Contains(r.TraceId))
+                    .OrderBy(r => r.Timestamp)
+                    .Select(r => new
+                    {
+                        r.TraceId,
+                        r.ApplicationId,
+                        ApplicationName = r.Application.Name,
+                        r.Method,
+                        r.RouteTemplate,
+                        r.Path,
+                        r.StatusCode,
+                    })
+                    .ToListAsync(cancellationToken)
+                : [];
+        var rootByTrace = rootRequestCandidates
+            .GroupBy(r => r.TraceId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var spans =
+            traceIds.Count > 0
+                ? await dbContext
+                    .DependencySpans.AsNoTracking()
+                    .Include(s => s.Application)
+                    .Where(s => traceIds.Contains(s.TraceId))
+                    .OrderBy(s => s.Timestamp)
+                    .Select(s => new
+                    {
+                        s.TraceId,
+                        s.SpanId,
+                        s.SpanKind,
+                        s.ApplicationId,
+                        ApplicationName = s.Application.Name,
+                        s.OperationName,
+                        s.DurationMs,
+                        s.StatusCode,
+                        s.Success,
+                        s.MetadataJson,
+                    })
+                    .ToListAsync(cancellationToken)
+                : [];
+
+        var logCounts =
+            traceIds.Count > 0
+                ? await dbContext
+                    .LogEntries.AsNoTracking()
+                    .Where(l => l.TraceId != null && traceIds.Contains(l.TraceId))
+                    .GroupBy(l => l.TraceId!)
+                    .Select(g => new
+                    {
+                        TraceId = g.Key,
+                        Count = g.Count(),
+                        HasError = g.Any(l => l.Level >= TelemetryLogLevel.Error),
+                    })
+                    .ToDictionaryAsync(x => x.TraceId, cancellationToken)
+                : [];
 
         var spansByTrace = spans.GroupBy(s => s.TraceId).ToDictionary(g => g.Key, g => g.ToList());
 
-        var summaries = pageItems
+        var summaries = combinedSlots
             .Select(item =>
             {
                 var traceSpans = spansByTrace.GetValueOrDefault(item.TraceId) ?? [];
                 var logStat = logCounts.GetValueOrDefault(item.TraceId);
+                var nPlusOne = SqlNPlusOneDetector.Detect(
+                    traceSpans.Select(s => new SqlNPlusOneDetector.SqlSpanInput(
+                        s.SpanId,
+                        s.SpanKind,
+                        s.OperationName,
+                        s.DurationMs,
+                        s.MetadataJson
+                    ))
+                );
+                var dupSqlCount = nPlusOne.Sum(s => s.ExecutionCount);
+
+                if (!item.IsSpanOnly && rootByTrace.TryGetValue(item.TraceId, out var root))
+                {
+                    return new TraceSummaryDto(
+                        item.TraceId,
+                        root.ApplicationId,
+                        root.ApplicationName,
+                        $"{root.Method} {root.RouteTemplate ?? root.Path}",
+                        root.Method,
+                        root.StatusCode,
+                        Math.Round(item.TotalDurationMs, 2),
+                        item.RequestCount + traceSpans.Count,
+                        traceSpans.Count(s => s.SpanKind == DependencySpanKind.EfCoreSql),
+                        traceSpans.Count(s =>
+                            s.SpanKind == DependencySpanKind.HttpClient
+                            || s.SpanKind == DependencySpanKind.BrowserHttp
+                        ),
+                        logStat?.Count ?? 0,
+                        item.HasReqErrors
+                            || traceSpans.Any(s => !s.Success)
+                            || (logStat?.HasError ?? false),
+                        item.StartedAt,
+                        dupSqlCount,
+                        nPlusOne.Count > 0
+                    );
+                }
+
+                var firstSpan = traceSpans.FirstOrDefault();
                 return new TraceSummaryDto(
                     item.TraceId,
-                    item.ApplicationId,
-                    item.ApplicationName,
-                    item.RootOperation,
-                    item.Method,
-                    item.StatusCode,
+                    firstSpan?.ApplicationId ?? Guid.Empty,
+                    firstSpan?.ApplicationName ?? "Application",
+                    firstSpan?.OperationName ?? "Background / Browser Trace",
+                    null,
+                    firstSpan?.StatusCode,
                     Math.Round(item.TotalDurationMs, 2),
-                    item.RequestCount + traceSpans.Count,
+                    traceSpans.Count,
                     traceSpans.Count(s => s.SpanKind == DependencySpanKind.EfCoreSql),
                     traceSpans.Count(s =>
                         s.SpanKind == DependencySpanKind.HttpClient
                         || s.SpanKind == DependencySpanKind.BrowserHttp
                     ),
                     logStat?.Count ?? 0,
-                    item.HasReqErrors
-                        || traceSpans.Any(s => !s.Success)
-                        || (logStat?.HasError ?? false),
-                    item.StartedAt
+                    traceSpans.Any(s => !s.Success) || (logStat?.HasError ?? false),
+                    item.StartedAt,
+                    dupSqlCount,
+                    nPlusOne.Count > 0
                 );
             })
             .ToList();
@@ -659,6 +980,31 @@ public sealed class TelemetryQueryService(
             startedAt = logs.Min(l => l.Timestamp);
         }
 
+        var exceptions = await dbContext
+            .ExceptionOccurrences.AsNoTracking()
+            .Where(o => o.TraceId == normalizedTraceId)
+            .OrderBy(o => o.Timestamp)
+            .Select(o => new TraceExceptionSummaryDto(
+                o.Id,
+                o.ExceptionIssueId,
+                o.ExceptionType,
+                o.Message,
+                o.InboundRequest != null ? o.InboundRequest.SpanId : null,
+                o.ExceptionIssue.Culprit,
+                o.Timestamp
+            ))
+            .ToListAsync(cancellationToken);
+
+        var nPlusOneSuspects = SqlNPlusOneDetector.Detect(
+            spans.Select(s => new SqlNPlusOneDetector.SqlSpanInput(
+                s.SpanId,
+                s.SpanKind,
+                s.OperationName,
+                s.DurationMs,
+                s.MetadataJson
+            ))
+        );
+
         var orderedNodes = BuildDepthOrderedWaterfall(rawNodes, startedAt);
         var totalDurationMs =
             orderedNodes.Count > 0
@@ -666,7 +1012,8 @@ public sealed class TelemetryQueryService(
                 : 0;
         var errorCount =
             orderedNodes.Count(n => !n.Success || (n.StatusCode is >= 400))
-            + logs.Count(l => l.Level >= TelemetryLogLevel.Error);
+            + logs.Count(l => l.Level >= TelemetryLogLevel.Error)
+            + exceptions.Count;
 
         return new TraceWaterfallDto(
             normalizedTraceId,
@@ -675,7 +1022,9 @@ public sealed class TelemetryQueryService(
             orderedNodes.Count,
             errorCount,
             orderedNodes,
-            logs
+            logs,
+            exceptions,
+            nPlusOneSuspects
         );
     }
 
@@ -728,14 +1077,15 @@ public sealed class TelemetryQueryService(
         var result = new List<TraceWaterfallNodeDto>(rawNodes.Count);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        void Visit(RawSpanNode node, int depth)
+        void Visit(RawSpanNode node, int depth, double parentStartOffsetMs)
         {
             if (!visited.Add(node.SpanId))
             {
                 return;
             }
 
-            var startOffset = Math.Max(0, (node.Timestamp - startedAt).TotalMilliseconds);
+            var rawOffset = Math.Max(0, (node.Timestamp - startedAt).TotalMilliseconds);
+            var startOffset = depth > 0 ? Math.Max(parentStartOffsetMs, rawOffset) : rawOffset;
             result.Add(
                 new TraceWaterfallNodeDto(
                     node.SpanId,
@@ -761,14 +1111,14 @@ public sealed class TelemetryQueryService(
             {
                 foreach (var child in children.OrderBy(c => c.Timestamp))
                 {
-                    Visit(child, depth + 1);
+                    Visit(child, depth + 1, startOffset);
                 }
             }
         }
 
         foreach (var root in roots.OrderBy(r => r.Timestamp))
         {
-            Visit(root, 0);
+            Visit(root, 0, 0);
         }
 
         // Guard against disconnected cycles
@@ -776,11 +1126,24 @@ public sealed class TelemetryQueryService(
         {
             if (!visited.Contains(remaining.SpanId))
             {
-                Visit(remaining, 0);
+                Visit(remaining, 0, 0);
             }
         }
 
         return result;
+    }
+
+    internal static bool IsAuthEndpointPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        return path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/oauth/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/oauth/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/login", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<TelemetryTimeSeriesDto> GetTimeSeriesAsync(
@@ -809,13 +1172,17 @@ public sealed class TelemetryQueryService(
         var startBucket = endBucket.AddMinutes(-(long)(bucketCount - 1) * effectiveBucketMinutes);
         var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
 
-        if (rollupService is not null)
+        if (
+            rollupService is not null
+            && (memoryCache is null || !memoryCache.TryGetValue(RollupRefreshGateCacheKey, out _))
+        )
         {
             await rollupService.RefreshRollupsAsync(
                 now.AddMinutes(-Math.Min(clampedWindow, 60)),
                 now.AddMinutes(1),
                 cancellationToken
             );
+            memoryCache?.Set(RollupRefreshGateCacheKey, true, TimeSpan.FromSeconds(15));
         }
 
         var query = dbContext
@@ -1069,7 +1436,321 @@ public sealed class TelemetryQueryService(
             );
         }
 
+        var matchingApps = await dbContext
+            .Applications.AsNoTracking()
+            .Where(a => a.Name.ToLower().Contains(lower) || a.Slug.ToLower().Contains(lower))
+            .OrderBy(a => a.Name)
+            .Select(a => new
+            {
+                a.Id,
+                a.Name,
+                a.Environment,
+                a.HealthStatus,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var a in matchingApps)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Application",
+                    Id: a.Id.ToString(),
+                    Title: a.Name,
+                    Subtitle: $"{a.Environment} · {a.HealthStatus}",
+                    Route: $"/explorer?appId={a.Id}"
+                )
+            );
+        }
+
+        var matchingLogs = await dbContext
+            .LogEntries.AsNoTracking()
+            .Where(l =>
+                l.Message.ToLower().Contains(lower)
+                || l.Category.ToLower().Contains(lower)
+                || (l.PropertiesJson != null && l.PropertiesJson.ToLower().Contains(lower))
+            )
+            .OrderByDescending(l => l.Timestamp)
+            .Select(l => new
+            {
+                l.Id,
+                l.Level,
+                l.Category,
+                l.Message,
+                l.TraceId,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var l in matchingLogs)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Log",
+                    Id: l.Id.ToString(),
+                    Title: $"[{l.Level}] {l.Category}",
+                    Subtitle: l.Message.Length <= 90 ? l.Message : l.Message[..90] + "…",
+                    Route: $"/explorer?tab=logs&search={Uri.EscapeDataString(term)}"
+                )
+            );
+        }
+
+        var matchingIncidents = await dbContext
+            .AlarmIncidents.AsNoTracking()
+            .Where(i => i.Title.ToLower().Contains(lower) || i.Summary.ToLower().Contains(lower))
+            .OrderByDescending(i => i.TriggeredAt)
+            .Select(i => new
+            {
+                i.Id,
+                i.Title,
+                i.Severity,
+                i.Status,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var inc in matchingIncidents)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Alarm",
+                    Id: inc.Id.ToString(),
+                    Title: inc.Title,
+                    Subtitle: $"{inc.Severity} · {inc.Status}",
+                    Route: $"/alarms?incidentId={inc.Id}"
+                )
+            );
+        }
+
+        var matchingMonitors = await dbContext
+            .SyntheticMonitors.AsNoTracking()
+            .Where(m =>
+                m.Name.ToLower().Contains(lower) || m.TargetUrlOrHost.ToLower().Contains(lower)
+            )
+            .OrderBy(m => m.Name)
+            .Select(m => new
+            {
+                m.Id,
+                m.Name,
+                m.TargetUrlOrHost,
+                m.LastStatus,
+            })
+            .Take(perKind)
+            .ToListAsync(cancellationToken);
+
+        foreach (var mon in matchingMonitors)
+        {
+            hits.Add(
+                new GlobalSearchHitDto(
+                    Kind: "Monitor",
+                    Id: mon.Id.ToString(),
+                    Title: mon.Name,
+                    Subtitle: $"{mon.TargetUrlOrHost} · {mon.LastStatus?.ToString() ?? "Pending"}",
+                    Route: $"/monitors/{mon.Id}"
+                )
+            );
+        }
+
         return new GlobalSearchResultDto(term, hits.Take(Math.Clamp(limit, 1, 50)).ToList());
+    }
+
+    public async Task<PagedResultDto<EndpointPerformanceDto>> GetEndpointLeaderboardAsync(
+        EndpointPerformanceQuery query,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        var reqQuery = dbContext.InboundRequestEvents.AsNoTracking();
+        var filterIds = ApplicationFilterHelper.Normalize(
+            query.ApplicationId,
+            query.ApplicationIds
+        );
+
+        if (filterIds is { Count: > 0 })
+        {
+            reqQuery = reqQuery.Where(r => filterIds.Contains(r.ApplicationId));
+        }
+
+        if (query.Environment.HasValue)
+        {
+            reqQuery = reqQuery.Where(r => r.Application.Environment == query.Environment.Value);
+        }
+
+        if (query.From.HasValue)
+        {
+            reqQuery = reqQuery.Where(r => r.Timestamp >= query.From.Value);
+        }
+
+        if (query.To.HasValue)
+        {
+            reqQuery = reqQuery.Where(r => r.Timestamp <= query.To.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLowerInvariant();
+            reqQuery = reqQuery.Where(r =>
+                r.Path.ToLower().Contains(term)
+                || (r.RouteTemplate != null && r.RouteTemplate.ToLower().Contains(term))
+                || r.Method.ToLower().Contains(term)
+            );
+        }
+
+        var rawReqs = await reqQuery
+            .Select(r => new
+            {
+                r.ApplicationId,
+                ApplicationName = r.Application.Name,
+                r.Method,
+                Endpoint = r.RouteTemplate ?? r.Path,
+                r.StatusCode,
+                r.DurationMs,
+                r.TraceId,
+            })
+            .OrderByDescending(r => r.DurationMs)
+            .Take(10_000)
+            .ToListAsync(cancellationToken);
+
+        var grouped = rawReqs
+            .GroupBy(r => (r.ApplicationId, r.ApplicationName, r.Method, r.Endpoint))
+            .Select(g =>
+            {
+                var durations = g.Select(x => x.DurationMs).OrderBy(d => d).ToList();
+                var count = durations.Count;
+                var err4xx = g.LongCount(x => x.StatusCode is >= 400 and < 500);
+                var err5xx = g.LongCount(x => x.StatusCode >= 500);
+                var totalDur = durations.Sum();
+                return new
+                {
+                    g.Key.ApplicationId,
+                    g.Key.ApplicationName,
+                    g.Key.Method,
+                    g.Key.Endpoint,
+                    RequestCount = (long)count,
+                    Error4xxCount = err4xx,
+                    Error5xxCount = err5xx,
+                    ErrorRatePercent = Math.Round((double)err5xx / Math.Max(1, count) * 100.0, 2),
+                    AvgDurationMs = Math.Round(durations.Average(), 2),
+                    P50DurationMs = Math.Round(
+                        ApplicationService.ComputePercentile(durations, 0.50),
+                        2
+                    ),
+                    P95DurationMs = Math.Round(
+                        ApplicationService.ComputePercentile(durations, 0.95),
+                        2
+                    ),
+                    TotalDurationMs = Math.Round(totalDur, 2),
+                    SampleTraceIds = g.Select(x => x.TraceId).Distinct().Take(25).ToList(),
+                };
+            });
+
+        var sorted = (query.SortBy ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "p95" => grouped.OrderByDescending(x => x.P95DurationMs),
+            "errors" => grouped
+                .OrderByDescending(x => x.Error5xxCount)
+                .ThenByDescending(x => x.ErrorRatePercent),
+            "volume" => grouped.OrderByDescending(x => x.RequestCount),
+            _ => grouped.OrderByDescending(x => x.TotalDurationMs),
+        };
+
+        var allRows = sorted.ToList();
+        var totalCount = allRows.Count;
+        var pageRows = allRows.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+
+        var sampleTraceIds = pageRows.SelectMany(r => r.SampleTraceIds).Distinct().ToList();
+        var sqlCountsByTrace =
+            sampleTraceIds.Count > 0
+                ? await dbContext
+                    .DependencySpans.AsNoTracking()
+                    .Where(s =>
+                        sampleTraceIds.Contains(s.TraceId)
+                        && s.SpanKind == DependencySpanKind.EfCoreSql
+                    )
+                    .GroupBy(s => s.TraceId)
+                    .Select(g => new { TraceId = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.TraceId, x => x.Count, cancellationToken)
+                : [];
+
+        var items = pageRows
+            .Select(r =>
+            {
+                var avgSql =
+                    r.SampleTraceIds.Count > 0
+                        ? Math.Round(
+                            r.SampleTraceIds.Average(tid =>
+                                sqlCountsByTrace.GetValueOrDefault(tid, 0)
+                            ),
+                            1
+                        )
+                        : 0;
+                return new EndpointPerformanceDto(
+                    r.ApplicationId,
+                    r.ApplicationName,
+                    r.Method,
+                    r.Endpoint,
+                    r.RequestCount,
+                    r.Error4xxCount,
+                    r.Error5xxCount,
+                    r.ErrorRatePercent,
+                    r.AvgDurationMs,
+                    r.P50DurationMs,
+                    r.P95DurationMs,
+                    r.TotalDurationMs,
+                    avgSql
+                );
+            })
+            .ToList();
+
+        return new PagedResultDto<EndpointPerformanceDto>(items, totalCount, page, pageSize);
+    }
+
+    public async Task<IReadOnlyList<ApplicationReleaseDto>> GetReleasesAsync(
+        Guid? applicationId = null,
+        ApplicationEnvironment? environment = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null,
+        IReadOnlyList<Guid>? applicationIds = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var query = dbContext.ApplicationReleases.AsNoTracking();
+        var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
+
+        if (filterIds is { Count: > 0 })
+        {
+            query = query.Where(r => filterIds.Contains(r.ApplicationId));
+        }
+
+        if (environment.HasValue)
+        {
+            query = query.Where(r => r.Application.Environment == environment.Value);
+        }
+
+        if (from.HasValue)
+        {
+            query = query.Where(r => r.FirstSeenAt >= from.Value);
+        }
+
+        if (to.HasValue)
+        {
+            query = query.Where(r => r.FirstSeenAt <= to.Value);
+        }
+
+        return await query
+            .OrderBy(r => r.FirstSeenAt)
+            .Take(100)
+            .Select(r => new ApplicationReleaseDto(
+                r.Id,
+                r.ApplicationId,
+                r.Application.Name,
+                r.AppVersion,
+                r.FirstSeenAt,
+                r.LastSeenAt,
+                r.Notes
+            ))
+            .ToListAsync(cancellationToken);
     }
 
     private sealed record RawSpanNode(

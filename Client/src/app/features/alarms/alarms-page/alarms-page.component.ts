@@ -1,22 +1,26 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   AlarmIncidentDto,
   AlarmRuleDto,
+  AlarmSilenceWindowDto,
   NotificationChannelDto,
   NotificationDeliveryLogDto,
   formatAlarmRuleTypeLabel,
@@ -34,15 +38,26 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { AlarmRuleDialogComponent } from '../alarm-rule-dialog/alarm-rule-dialog.component';
 import { NotificationChannelDialogComponent } from '../notification-channel-dialog/notification-channel-dialog.component';
 
-type AlarmsTab = 'incidents' | 'rules' | 'channels';
+type AlarmsTab = 'incidents' | 'rules' | 'silences' | 'channels';
+
+export interface EvidenceDeepLink {
+  readonly label: string;
+  readonly icon: string;
+  readonly route: readonly string[];
+  readonly queryParams?: Readonly<Record<string, string>>;
+}
 
 @Component({
   imports: [
     DatePipe,
+    ReactiveFormsModule,
+    RouterLink,
     MatButtonModule,
     MatCardModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
@@ -54,15 +69,19 @@ type AlarmsTab = 'incidents' | 'rules' | 'channels';
   styleUrl: './alarms-page.component.scss',
 })
 export class AlarmsPageComponent {
+  private readonly fb = inject(FormBuilder);
   private readonly accountService = inject(AccountService);
   private readonly alarmService = inject(AlarmService);
   private readonly authService = inject(AuthService);
   private readonly channelService = inject(NotificationChannelService);
-  private readonly contextService = inject(ObservabilityContextService);
+  protected readonly contextService = inject(ObservabilityContextService);
   protected readonly pushService = inject(PushNotificationService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly silenceFormDir = viewChild<FormGroupDirective>('silenceFormDir');
+
+  protected readonly availableApps = computed(() => this.contextService.applications?.() ?? []);
 
   protected readonly enabledPushDeviceCount = computed(
     () => this.pushService.subscriptions().filter((s) => s.isEnabled).length,
@@ -74,7 +93,7 @@ export class AlarmsPageComponent {
   protected readonly formatChannelType = formatNotificationChannelTypeLabel;
 
   protected readonly pageSizeOptions = [10, 25, 50, 100];
-  protected readonly incidentColumns = [
+  protected readonly baseIncidentColumns = [
     'severity',
     'incident',
     'scope',
@@ -82,6 +101,11 @@ export class AlarmsPageComponent {
     'triggeredAt',
     'actions',
   ] as const;
+  protected readonly incidentColumns = computed(() =>
+    this.canOperate()
+      ? (['select', ...this.baseIncidentColumns] as const)
+      : this.baseIncidentColumns,
+  );
   protected readonly ruleColumns = [
     'name',
     'ruleType',
@@ -103,19 +127,23 @@ export class AlarmsPageComponent {
   protected readonly canOperate = computed(() => this.authService.hasRole('User', 'Admin'));
   protected readonly activeTabIndex = computed(() => {
     const t = this.activeTab();
-    return t === 'rules' ? 1 : t === 'channels' ? 2 : 0;
+    return t === 'rules' ? 1 : t === 'silences' ? 2 : t === 'channels' ? 3 : 0;
   });
   protected readonly highlightedIncidentId = signal<string | null>(null);
   protected readonly statusFilter = signal<number | null>(null);
   protected readonly isLoading = signal(true);
   protected readonly isEvaluating = signal(false);
+  protected readonly isBulkWorking = signal(false);
+  protected readonly isSavingSilence = signal(false);
 
   protected readonly incidents = signal<readonly AlarmIncidentDto[]>([]);
+  protected readonly selectedIncidentIds = signal<ReadonlySet<string>>(new Set());
   protected readonly incidentsTotal = signal(0);
   protected readonly incidentsPageIndex = signal(0);
   protected readonly incidentsPageSize = signal(25);
 
   protected readonly rules = signal<readonly AlarmRuleDto[]>([]);
+  protected readonly silences = signal<readonly AlarmSilenceWindowDto[]>([]);
   protected readonly channels = signal<readonly NotificationChannelDto[]>([]);
 
   protected readonly deliveryLogs = signal<readonly NotificationDeliveryLogDto[]>([]);
@@ -124,6 +152,20 @@ export class AlarmsPageComponent {
   protected readonly pagedDeliveryLogs = computed(() => {
     const start = this.deliveryPageIndex() * this.deliveryPageSize();
     return this.deliveryLogs().slice(start, start + this.deliveryPageSize());
+  });
+
+  protected readonly silenceForm = this.fb.nonNullable.group({
+    name: ['', [Validators.required, Validators.minLength(2)]],
+    durationMinutes: [60, [Validators.required, Validators.min(1), Validators.max(43200)]],
+    applicationId: [''],
+    alarmRuleId: [''],
+    reason: [''],
+  });
+
+  protected readonly allVisibleIncidentsSelected = computed(() => {
+    const list = this.incidents();
+    const sel = this.selectedIncidentIds();
+    return list.length > 0 && list.every((i) => sel.has(i.id));
   });
 
   constructor() {
@@ -136,7 +178,12 @@ export class AlarmsPageComponent {
       if (incidentId) {
         this.highlightedIncidentId.set(incidentId);
         this.activeTab.set('incidents');
-      } else if (tab === 'incidents' || tab === 'rules' || tab === 'channels') {
+      } else if (
+        tab === 'incidents' ||
+        tab === 'rules' ||
+        tab === 'silences' ||
+        tab === 'channels'
+      ) {
         this.activeTab.set(tab);
       }
 
@@ -168,7 +215,9 @@ export class AlarmsPageComponent {
   }
 
   onTabIndexChange(index: number): void {
-    this.activeTab.set(index === 1 ? 'rules' : index === 2 ? 'channels' : 'incidents');
+    this.activeTab.set(
+      index === 1 ? 'rules' : index === 2 ? 'silences' : index === 3 ? 'channels' : 'incidents',
+    );
   }
 
   onIncidentsPageChange(event: PageEvent): void {
@@ -180,6 +229,123 @@ export class AlarmsPageComponent {
   onDeliveryPageChange(event: PageEvent): void {
     this.deliveryPageIndex.set(event.pageIndex);
     this.deliveryPageSize.set(event.pageSize);
+  }
+
+  parseEvidenceLinks(inc: AlarmIncidentDto): EvidenceDeepLink[] {
+    if (!inc.evidenceJson) return [];
+    let parsed: Record<string, unknown>;
+    try {
+      const obj: unknown = JSON.parse(inc.evidenceJson);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return [];
+      parsed = obj as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+
+    const links: EvidenceDeepLink[] = [];
+    const traceId = firstString(parsed, ['traceId', 'TraceId', 'sampleTraceId']);
+    if (traceId) {
+      links.push({ label: 'Open Trace', icon: 'account_tree', route: ['/traces', traceId] });
+    }
+
+    const issueId = firstString(parsed, ['issueId', 'IssueId']);
+    if (issueId) {
+      links.push({ label: 'View Issue', icon: 'bug_report', route: ['/issues', issueId] });
+    }
+
+    const hostId = firstString(parsed, ['hostNodeId', 'hostId', 'HostNodeId']) ?? inc.hostNodeId;
+    if (hostId) {
+      links.push({ label: 'View Host', icon: 'dns', route: ['/hosts', hostId] });
+    }
+
+    const clientIp = firstString(parsed, ['clientIp', 'ClientIp']);
+    if (clientIp) {
+      links.push({
+        label: `Inspect IP (${clientIp})`,
+        icon: 'shield',
+        route: ['/explorer'],
+        queryParams: { tab: 'requests', clientIp, threatOnly: 'true' },
+      });
+    }
+
+    const monitorId = firstString(parsed, ['monitorId', 'MonitorId']);
+    if (monitorId) {
+      links.push({ label: 'View Monitor', icon: 'monitor_heart', route: ['/monitors', monitorId] });
+    }
+
+    return links;
+  }
+
+  toggleSelectIncident(id: string, checked: boolean): void {
+    this.selectedIncidentIds.update((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  toggleSelectAllIncidents(checked: boolean): void {
+    if (!checked) {
+      this.selectedIncidentIds.set(new Set());
+      return;
+    }
+    this.selectedIncidentIds.set(new Set(this.incidents().map((i) => i.id)));
+  }
+
+  clearIncidentSelection(): void {
+    this.selectedIncidentIds.set(new Set());
+  }
+
+  bulkAcknowledge(): void {
+    const ids = Array.from(this.selectedIncidentIds());
+    if (ids.length === 0 || !this.alarmService.bulkAcknowledgeIncidents) return;
+    this.isBulkWorking.set(true);
+    this.alarmService.bulkAcknowledgeIncidents({ incidentIds: ids }).subscribe({
+      next: (res) => {
+        this.isBulkWorking.set(false);
+        this.clearIncidentSelection();
+        this.snackBar.open(
+          `Acknowledged ${res.updatedCount} ${res.updatedCount === 1 ? 'incident' : 'incidents'}.`,
+          'Close',
+          { duration: 2500 },
+        );
+        this.loadAll();
+      },
+      error: (err) => {
+        this.isBulkWorking.set(false);
+        this.snackBar.open(apiErrorMessage(err, 'Failed to bulk acknowledge.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
+  }
+
+  bulkResolve(): void {
+    const ids = Array.from(this.selectedIncidentIds());
+    if (ids.length === 0 || !this.alarmService.bulkResolveIncidents) return;
+    this.isBulkWorking.set(true);
+    this.alarmService.bulkResolveIncidents({ incidentIds: ids }).subscribe({
+      next: (res) => {
+        this.isBulkWorking.set(false);
+        this.clearIncidentSelection();
+        this.snackBar.open(
+          `Resolved ${res.updatedCount} ${res.updatedCount === 1 ? 'incident' : 'incidents'}.`,
+          'Close',
+          { duration: 2500 },
+        );
+        this.loadAll();
+      },
+      error: (err) => {
+        this.isBulkWorking.set(false);
+        this.snackBar.open(apiErrorMessage(err, 'Failed to bulk resolve.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
   }
 
   loadIncidents(
@@ -198,6 +364,14 @@ export class AlarmsPageComponent {
         next: (res) => {
           this.incidents.set(res.items);
           this.incidentsTotal.set(res.totalCount);
+          const visibleIds = new Set(res.items.map((i) => i.id));
+          this.selectedIncidentIds.update((prev) => {
+            const next = new Set<string>();
+            for (const id of prev) {
+              if (visibleIds.has(id)) next.add(id);
+            }
+            return next;
+          });
           this.isLoading.set(false);
         },
         error: (err) => {
@@ -219,6 +393,10 @@ export class AlarmsPageComponent {
       next: (rules) => this.rules.set(rules),
     });
 
+    this.alarmService.getSilences?.().subscribe({
+      next: (silences) => this.silences.set(silences),
+    });
+
     if (this.isAdmin()) {
       this.channelService.getChannels().subscribe({
         next: (channels) => this.channels.set(channels),
@@ -237,13 +415,74 @@ export class AlarmsPageComponent {
     }
   }
 
+  setSilencePresetDuration(minutes: number): void {
+    this.silenceForm.controls.durationMinutes.setValue(minutes);
+  }
+
+  createSilence(): void {
+    if (this.silenceForm.invalid || this.isSavingSilence() || !this.alarmService.createSilence) {
+      this.silenceForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.silenceForm.getRawValue();
+    this.isSavingSilence.set(true);
+    this.alarmService
+      .createSilence({
+        name: raw.name.trim(),
+        durationMinutes: Number(raw.durationMinutes),
+        applicationId: raw.applicationId || null,
+        alarmRuleId: raw.alarmRuleId || null,
+        reason: raw.reason.trim() || null,
+      })
+      .subscribe({
+        next: (created) => {
+          this.isSavingSilence.set(false);
+          const defaults = {
+            name: '',
+            durationMinutes: 60,
+            applicationId: '',
+            alarmRuleId: '',
+            reason: '',
+          };
+          if (this.silenceFormDir()) {
+            this.silenceFormDir()!.resetForm(defaults);
+          } else {
+            this.silenceForm.reset(defaults);
+          }
+          this.snackBar.open(`Created silence "${created.name}".`, 'Close', { duration: 2500 });
+          this.loadAll();
+        },
+        error: (err) => {
+          this.isSavingSilence.set(false);
+          this.snackBar.open(apiErrorMessage(err, 'Failed to create silence window.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
+  }
+
+  deleteSilence(silence: AlarmSilenceWindowDto): void {
+    if (!this.alarmService.deleteSilence) return;
+    this.alarmService.deleteSilence(silence.id).subscribe({
+      next: () => {
+        this.snackBar.open('Silence window removed.', 'Close', { duration: 2200 });
+        this.loadAll();
+      },
+      error: (err) => {
+        this.snackBar.open(apiErrorMessage(err, 'Failed to delete silence window.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
+  }
+
   evaluateNow(): void {
     this.isEvaluating.set(true);
     this.alarmService.evaluateRules().subscribe({
       next: (res) => {
         this.isEvaluating.set(false);
         this.snackBar.open(
-          `Evaluated ${res.rulesEvaluated} rules: ${res.incidentsTriggered} triggered, ${res.notificationsDispatched} notified.`,
+          `Evaluated ${res.rulesEvaluated} rules: ${res.incidentsTriggered} triggered, ${res.incidentsAutoResolved ?? 0} auto-resolved.`,
           'Close',
           { duration: 3500 },
         );
@@ -426,4 +665,14 @@ export class AlarmsPageComponent {
   isTriggeredOnly(status: number | string): boolean {
     return status === 0 || status === 'Triggered';
   }
+}
+
+function firstString(obj: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
 }

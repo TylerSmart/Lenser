@@ -42,6 +42,11 @@
       >
         <mat-icon aria-hidden="true">bug_report</mat-icon>
         <span class="nav-label">Issues</span>
+        @if (openIssueCount() > 0) {
+          <span class="nav-count-badge" data-testid="nav-issues-count">{{
+            openIssueCount() > 99 ? '99+' : openIssueCount()
+          }}</span>
+        }
       </a>
       <a
         mat-button
@@ -81,6 +86,18 @@
       </a>
       <a
         mat-button
+        routerLink="/monitors"
+        routerLinkActive="active-nav-link"
+        class="nav-link"
+        aria-label="Monitors"
+        matTooltip="Synthetic Uptime & TLS Monitors"
+        [matTooltipShowDelay]="350"
+      >
+        <mat-icon aria-hidden="true">monitor_heart</mat-icon>
+        <span class="nav-label">Monitors</span>
+      </a>
+      <a
+        mat-button
         routerLink="/live-tail"
         routerLinkActive="active-nav-link"
         class="nav-link"
@@ -114,6 +131,11 @@
       >
         <mat-icon aria-hidden="true">crisis_alert</mat-icon>
         <span class="nav-label">Alarms</span>
+        @if (activeIncidentCount() > 0) {
+          <span class="nav-count-badge alarm-badge" data-testid="nav-alarms-count">{{
+            activeIncidentCount() > 99 ? '99+' : activeIncidentCount()
+          }}</span>
+        }
       </a>
       <a
         mat-button
@@ -157,6 +179,10 @@
         <a mat-menu-item routerLink="/traces" routerLinkActive="active-menu-item">
           <mat-icon>account_tree</mat-icon>
           <span>Traces</span>
+        </a>
+        <a mat-menu-item routerLink="/monitors" routerLinkActive="active-menu-item">
+          <mat-icon>monitor_heart</mat-icon>
+          <span>Monitors</span>
         </a>
         <a mat-menu-item routerLink="/live-tail" routerLinkActive="active-menu-item">
           <mat-icon>sensors</mat-icon>
@@ -334,79 +360,132 @@
     </div>
   </header>
 
-  <!-- Global Application & Time-Range Filter Strip -->
-  <div class="context-bar" aria-label="Observability Context Filters">
-    <mat-form-field
-      appearance="outline"
-      subscriptSizing="dynamic"
-      class="context-field context-app-field"
+  @if (!hideContextBar()) {
+    <!-- Global Application, Environment & Time-Range Filter Strip -->
+    <div
+      class="context-bar"
+      aria-label="Observability Context Filters"
+      data-testid="shell-context-bar"
     >
-      <mat-icon matPrefix aria-hidden="true">layers</mat-icon>
-      <mat-select
-        id="shell-app-select"
-        multiple
-        placeholder="Select applications…"
-        aria-label="Filter by application"
-        panelClass="shell-app-select-panel"
-        [value]="selectedAppSelectValues()"
-        (selectionChange)="onAppSelectionChange($event)"
-        (openedChange)="onAppSelectOpenedChange($event)"
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="context-field context-app-field"
       >
-        <mat-select-trigger>{{ selectedAppsTriggerLabel() }}</mat-select-trigger>
-        <mat-option
-          [value]="allAppsSentinel"
-          class="all-apps-option"
-          data-testid="shell-app-option-all"
+        <mat-icon matPrefix aria-hidden="true">layers</mat-icon>
+        <mat-select
+          id="shell-app-select"
+          multiple
+          placeholder="Select applications…"
+          aria-label="Filter by application"
+          panelClass="shell-app-select-panel"
+          [value]="selectedAppSelectValues()"
+          (selectionChange)="onAppSelectionChange($event)"
+          (openedChange)="onAppSelectOpenedChange($event)"
         >
-          All Applications
-        </mat-option>
-        @for (app of contextService.applications(); track app.id) {
-          <mat-option [value]="app.id">{{ app.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    <mat-form-field
-      appearance="outline"
-      subscriptSizing="dynamic"
-      class="context-field context-range-field"
-    >
-      <mat-icon matPrefix aria-hidden="true">schedule</mat-icon>
-      <mat-select
-        id="shell-range-select"
-        aria-label="Filter by time range"
-        [value]="contextService.selectedTimeRange()"
-        (selectionChange)="onTimeRangeSelectionChange($event.value)"
-      >
-        @for (range of timeRanges; track range) {
-          <mat-option [value]="range">Last {{ range }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    <mat-form-field
-      appearance="outline"
-      subscriptSizing="dynamic"
-      class="context-field context-granularity-field"
-    >
-      <mat-icon matPrefix aria-hidden="true">bar_chart</mat-icon>
-      <mat-select
-        id="shell-granularity-select"
-        aria-label="Filter by data granularity"
-        [value]="contextService.selectedGranularity()"
-        (selectionChange)="onGranularitySelectionChange($event.value)"
-      >
-        @for (opt of contextService.availableGranularities(); track opt.value) {
+          <mat-select-trigger>{{ selectedAppsTriggerLabel() }}</mat-select-trigger>
           <mat-option
-            [value]="opt.value"
-            [attr.data-testid]="'shell-granularity-option-' + opt.value"
+            [value]="allAppsSentinel"
+            class="all-apps-option"
+            data-testid="shell-app-option-all"
           >
-            {{ opt.label }}
+            All Applications
           </mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-  </div>
+          @for (app of contextService.applications(); track app.id) {
+            <mat-option [value]="app.id">{{ app.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="context-field context-env-field"
+      >
+        <mat-icon matPrefix aria-hidden="true">public</mat-icon>
+        <mat-select
+          id="shell-env-select"
+          placeholder="All Envs"
+          aria-label="Filter by environment"
+          [value]="contextService.selectedEnvironment?.() ?? ''"
+          (selectionChange)="onEnvironmentChange($event.value)"
+        >
+          <mat-option value="">All Envs</mat-option>
+          <mat-option [value]="0">Production</mat-option>
+          <mat-option [value]="1">Staging</mat-option>
+          <mat-option [value]="2">Development</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="context-field context-range-field"
+      >
+        <mat-icon matPrefix aria-hidden="true">schedule</mat-icon>
+        <mat-select
+          id="shell-range-select"
+          aria-label="Filter by time range"
+          [value]="contextService.selectedTimeRange()"
+          (selectionChange)="onTimeRangeSelectionChange($event.value)"
+        >
+          @for (range of timeRanges; track range) {
+            <mat-option [value]="range">
+              {{ range === 'custom' ? 'Custom Range' : 'Last ' + range }}
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (contextService.selectedTimeRange() === 'custom') {
+        <label class="custom-date-wrap">
+          <span class="sr-only">Custom start date and time</span>
+          <input
+            type="datetime-local"
+            class="custom-datetime-input"
+            aria-label="Custom start date and time"
+            [value]="contextService.customFrom?.() ?? ''"
+            (change)="onCustomFromEvent($event)"
+            data-testid="shell-custom-from"
+          />
+        </label>
+        <label class="custom-date-wrap">
+          <span class="sr-only">Custom end date and time</span>
+          <input
+            type="datetime-local"
+            class="custom-datetime-input"
+            aria-label="Custom end date and time"
+            [value]="contextService.customTo?.() ?? ''"
+            (change)="onCustomToEvent($event)"
+            data-testid="shell-custom-to"
+          />
+        </label>
+      }
+
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="context-field context-granularity-field"
+      >
+        <mat-icon matPrefix aria-hidden="true">bar_chart</mat-icon>
+        <mat-select
+          id="shell-granularity-select"
+          aria-label="Filter by data granularity"
+          [value]="contextService.selectedGranularity()"
+          (selectionChange)="onGranularitySelectionChange($event.value)"
+        >
+          @for (opt of contextService.availableGranularities(); track opt.value) {
+            <mat-option
+              [value]="opt.value"
+              [attr.data-testid]="'shell-granularity-option-' + opt.value"
+            >
+              {{ opt.label }}
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  }
 
   <!-- Server Reconnection Banner -->
   @if (authService.isBackendUnreachable()) {

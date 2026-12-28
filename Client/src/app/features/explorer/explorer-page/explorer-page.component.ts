@@ -16,14 +16,21 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { of } from 'rxjs';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
+  EndpointPerformanceDto,
   InboundRequestSummaryDto,
   LogEntryDto,
   formatLogLevelLabel,
+  formatSourceRoleLabel,
 } from '../../../core/models/observability.models';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { TelemetryService } from '../../../core/services/telemetry/telemetry.service';
+import {
+  LogDetailDialogComponent,
+  LogDetailDialogResult,
+} from '../log-detail-dialog/log-detail-dialog.component';
 import { RequestDetailDialogComponent } from '../request-detail-dialog/request-detail-dialog.component';
 
 @Component({
@@ -56,6 +63,7 @@ export class ExplorerPageComponent {
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly formatLevel = formatLogLevelLabel;
+  protected readonly formatRole = formatSourceRoleLabel;
   protected readonly pageSizeOptions = [10, 25, 50, 100];
   protected readonly requestColumns = [
     'timestamp',
@@ -69,17 +77,31 @@ export class ExplorerPageComponent {
   protected readonly logColumns = [
     'timestamp',
     'level',
+    'sourceRole',
     'applicationName',
     'category',
     'message',
     'trace',
   ] as const;
+  protected readonly endpointColumns = [
+    'endpoint',
+    'applicationName',
+    'requestCount',
+    'errorRate',
+    'latency',
+    'sqlPerReq',
+    'actions',
+  ] as const;
 
   protected readonly activeTabIndex = signal(0);
   protected readonly searchQuery = signal('');
   protected readonly statusGroup = signal('');
+  protected readonly methodFilter = signal('');
+  protected readonly clientIpFilter = signal('');
   protected readonly threatOnly = signal(false);
   protected readonly minLogLevel = signal<number | null>(null);
+  protected readonly sourceRoleFilter = signal<number | null>(null);
+  protected readonly endpointSortBy = signal<'impact' | 'p95' | 'errors' | 'volume'>('impact');
 
   protected readonly requests = signal<InboundRequestSummaryDto[]>([]);
   protected readonly requestsTotal = signal(0);
@@ -91,8 +113,14 @@ export class ExplorerPageComponent {
   protected readonly logsPageIndex = signal(0);
   protected readonly logsPageSize = signal(25);
 
+  protected readonly endpoints = signal<EndpointPerformanceDto[]>([]);
+  protected readonly endpointsTotal = signal(0);
+  protected readonly endpointsPageIndex = signal(0);
+  protected readonly endpointsPageSize = signal(25);
+
   protected readonly isLoading = signal(true);
   protected readonly isLoadingLogs = signal(false);
+  protected readonly isLoadingEndpoints = signal(false);
 
   constructor() {
     let initialized = false;
@@ -100,12 +128,18 @@ export class ExplorerPageComponent {
       const appId = params.get('appId');
       const tab = params.get('tab');
       const statusGroup = params.get('statusGroup');
+      const method = params.get('method');
+      const clientIp = params.get('clientIp');
+      const search = params.get('search');
       const minLevelRaw = params.get('minLevel');
+      const sourceRoleRaw = params.get('sourceRole');
       const threatOnly = params.get('threatOnly');
       const prevAppId = this.contextService.selectedApplicationId();
 
       if (tab === 'logs') {
         this.activeTabIndex.set(1);
+      } else if (tab === 'endpoints') {
+        this.activeTabIndex.set(2);
       } else if (tab === 'requests') {
         this.activeTabIndex.set(0);
       }
@@ -113,8 +147,20 @@ export class ExplorerPageComponent {
       if (statusGroup !== null) {
         this.statusGroup.set(statusGroup);
       }
+      if (method !== null) {
+        this.methodFilter.set(method);
+      }
+      if (clientIp !== null) {
+        this.clientIpFilter.set(clientIp);
+      }
+      if (search !== null) {
+        this.searchQuery.set(search);
+      }
       if (minLevelRaw !== null && minLevelRaw !== '' && !Number.isNaN(Number(minLevelRaw))) {
         this.minLogLevel.set(Number(minLevelRaw));
+      }
+      if (sourceRoleRaw !== null && sourceRoleRaw !== '' && !Number.isNaN(Number(sourceRoleRaw))) {
+        this.sourceRoleFilter.set(Number(sourceRoleRaw));
       }
       if (threatOnly !== null) {
         this.threatOnly.set(threatOnly === 'true');
@@ -132,10 +178,13 @@ export class ExplorerPageComponent {
     effect(() => {
       const appIds = this.contextService.selectedApplicationIds();
       const range = this.contextService.selectedTimeRange();
+      const env = this.contextService.selectedEnvironment?.() ?? null;
       void range;
+      void env;
       untracked(() => {
         this.requestsPageIndex.set(0);
         this.logsPageIndex.set(0);
+        this.endpointsPageIndex.set(0);
         this.loadAll(appIds);
       });
     });
@@ -144,6 +193,7 @@ export class ExplorerPageComponent {
   applyFilters(): void {
     this.requestsPageIndex.set(0);
     this.logsPageIndex.set(0);
+    this.endpointsPageIndex.set(0);
     this.loadAll();
   }
 
@@ -159,21 +209,32 @@ export class ExplorerPageComponent {
     this.loadLogs();
   }
 
+  onEndpointsPageChange(event: PageEvent): void {
+    this.endpointsPageIndex.set(event.pageIndex);
+    this.endpointsPageSize.set(event.pageSize);
+    this.loadEndpoints();
+  }
+
   loadAll(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.loadRequests(appIds);
     this.loadLogs(appIds);
+    this.loadEndpoints(appIds);
   }
 
   loadRequests(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoading.set(true);
     const { from, to } = this.contextService.getTimeWindow();
+    const environment = this.contextService.selectedEnvironment?.() ?? null;
 
     this.telemetryService
       .searchRequests({
         applicationIds: appIds,
+        environment,
         from,
         to,
         statusGroup: this.statusGroup() || null,
+        method: this.methodFilter() || null,
+        clientIp: this.clientIpFilter().trim() || null,
         threatOnly: this.threatOnly(),
         search: this.searchQuery().trim() || null,
         page: this.requestsPageIndex() + 1,
@@ -197,13 +258,16 @@ export class ExplorerPageComponent {
   loadLogs(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
     this.isLoadingLogs.set(true);
     const { from, to } = this.contextService.getTimeWindow();
+    const environment = this.contextService.selectedEnvironment?.() ?? null;
 
     this.telemetryService
       .searchLogs({
         applicationIds: appIds,
+        environment,
         from,
         to,
         minLevel: this.minLogLevel(),
+        sourceRole: this.sourceRoleFilter(),
         search: this.searchQuery().trim() || null,
         page: this.logsPageIndex() + 1,
         pageSize: this.logsPageSize(),
@@ -216,9 +280,48 @@ export class ExplorerPageComponent {
         },
         error: () => {
           this.isLoadingLogs.set(false);
-          // Request call surfaces errors
         },
       });
+  }
+
+  loadEndpoints(appIds: readonly string[] = this.contextService.selectedApplicationIds()): void {
+    if (!this.telemetryService.getEndpointLeaderboard) {
+      return;
+    }
+    this.isLoadingEndpoints.set(true);
+    const { from, to } = this.contextService.getTimeWindow();
+    const environment = this.contextService.selectedEnvironment?.() ?? null;
+
+    (
+      this.telemetryService.getEndpointLeaderboard({
+        applicationIds: appIds,
+        environment,
+        from,
+        to,
+        search: this.searchQuery().trim() || null,
+        sortBy: this.endpointSortBy(),
+        page: this.endpointsPageIndex() + 1,
+        pageSize: this.endpointsPageSize(),
+      }) ??
+      of({
+        items: [],
+        totalCount: 0,
+        pageNumber: 1,
+        pageSize: 25,
+        totalPages: 0,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      })
+    ).subscribe({
+      next: (page) => {
+        this.endpoints.set(page.items);
+        this.endpointsTotal.set(page.totalCount);
+        this.isLoadingEndpoints.set(false);
+      },
+      error: () => {
+        this.isLoadingEndpoints.set(false);
+      },
+    });
   }
 
   openRequestDetail(req: InboundRequestSummaryDto): void {
@@ -236,5 +339,26 @@ export class ExplorerPageComponent {
         });
       },
     });
+  }
+
+  openLogDetail(log: LogEntryDto): void {
+    const ref = this.dialog.open(LogDetailDialogComponent, {
+      width: '680px',
+      maxWidth: '95vw',
+      data: log,
+    });
+    ref.afterClosed().subscribe((result?: LogDetailDialogResult) => {
+      if (result?.filterText) {
+        this.searchQuery.set(result.filterText);
+        this.applyFilters();
+      }
+    });
+  }
+
+  inspectEndpointRequests(ep: EndpointPerformanceDto): void {
+    this.searchQuery.set(ep.endpoint);
+    this.methodFilter.set(ep.method);
+    this.activeTabIndex.set(0);
+    this.applyFilters();
   }
 }

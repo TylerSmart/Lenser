@@ -3,6 +3,7 @@ using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Common;
 using App.Core.Exceptions;
+using App.Core.Hosts;
 using App.Core.Interfaces;
 using App.Core.LiveTail;
 using App.Core.Notifications;
@@ -31,7 +32,8 @@ public sealed class AlarmService(
         AlarmSeverity Severity,
         double Threshold,
         int WindowMinutes,
-        int CooldownMinutes
+        int CooldownMinutes,
+        bool AutoResolve
     )[] DefaultPack =
     [
         (
@@ -40,7 +42,8 @@ public sealed class AlarmService(
             AlarmSeverity.Warning,
             5,
             5,
-            15
+            15,
+            true
         ),
         (
             AlarmRuleType.AuthBruteForce,
@@ -48,16 +51,26 @@ public sealed class AlarmService(
             AlarmSeverity.Warning,
             8,
             5,
-            15
+            15,
+            true
         ),
-        (AlarmRuleType.Http5xxSpike, "HTTP 5xx Error Spike", AlarmSeverity.Critical, 5, 5, 15),
+        (
+            AlarmRuleType.Http5xxSpike,
+            "HTTP 5xx Error Spike",
+            AlarmSeverity.Critical,
+            5,
+            5,
+            15,
+            true
+        ),
         (
             AlarmRuleType.NewOrRegressedException,
             "New or Regressed Unhandled Exception",
             AlarmSeverity.Critical,
             1,
             10,
-            30
+            30,
+            false
         ),
         (
             AlarmRuleType.HighP95Latency,
@@ -65,7 +78,8 @@ public sealed class AlarmService(
             AlarmSeverity.Warning,
             2000,
             5,
-            15
+            15,
+            true
         ),
         (
             AlarmRuleType.ResourceSaturation,
@@ -73,7 +87,8 @@ public sealed class AlarmService(
             AlarmSeverity.Critical,
             90,
             5,
-            15
+            15,
+            true
         ),
         (
             AlarmRuleType.HeartbeatMissing,
@@ -81,7 +96,35 @@ public sealed class AlarmService(
             AlarmSeverity.Critical,
             2,
             10,
-            30
+            30,
+            true
+        ),
+        (
+            AlarmRuleType.GpuThermalThreshold,
+            "GPU Thermal Threshold (°C)",
+            AlarmSeverity.Warning,
+            85,
+            5,
+            15,
+            true
+        ),
+        (
+            AlarmRuleType.SyntheticMonitorDown,
+            "Synthetic Monitor Down",
+            AlarmSeverity.Critical,
+            2,
+            5,
+            15,
+            true
+        ),
+        (
+            AlarmRuleType.SslCertificateExpiring,
+            "TLS Certificate Expiring Soon (days)",
+            AlarmSeverity.Warning,
+            14,
+            60,
+            1440,
+            true
         ),
     ];
 
@@ -91,14 +134,26 @@ public sealed class AlarmService(
     {
         using var _ = LenserSuppressionScope.Begin();
 
-        var existingBuiltInTypes = await dbContext
-            .AlarmRules.AsNoTracking()
-            .Where(r => r.IsBuiltInDefault)
-            .Select(r => r.RuleType)
+        var existingBuiltInRules = await dbContext
+            .AlarmRules.Where(r => r.IsBuiltInDefault)
             .ToListAsync(cancellationToken);
 
-        var present = existingBuiltInTypes.ToHashSet();
-        var added = false;
+        var present = existingBuiltInRules.Select(r => r.RuleType).ToHashSet();
+        var changed = false;
+
+        foreach (var existing in existingBuiltInRules)
+        {
+            if (existing.AutoResolveConsecutiveHealthyChecks <= 0)
+            {
+                var def = DefaultPack.FirstOrDefault(d => d.RuleType == existing.RuleType);
+                existing.AutoResolveConsecutiveHealthyChecks = 2;
+                if (def != default)
+                {
+                    existing.AutoResolve = def.AutoResolve;
+                }
+                changed = true;
+            }
+        }
 
         foreach (var def in DefaultPack)
         {
@@ -119,12 +174,14 @@ public sealed class AlarmService(
                     CooldownMinutes = def.CooldownMinutes,
                     IsBuiltInDefault = true,
                     IsEnabled = true,
+                    AutoResolve = def.AutoResolve,
+                    AutoResolveConsecutiveHealthyChecks = 2,
                 }
             );
-            added = true;
+            changed = true;
         }
 
-        if (added)
+        if (changed)
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
@@ -164,7 +221,9 @@ public sealed class AlarmService(
                 r.IsBuiltInDefault,
                 r.IsEnabled,
                 r.CreatedAt,
-                r.ModifiedAt
+                r.ModifiedAt,
+                r.AutoResolve,
+                r.AutoResolveConsecutiveHealthyChecks
             ))
             .ToListAsync(cancellationToken);
     }
@@ -196,6 +255,8 @@ public sealed class AlarmService(
             HostNodeId = request.HostNodeId,
             IsBuiltInDefault = false,
             IsEnabled = request.IsEnabled,
+            AutoResolve = request.AutoResolve,
+            AutoResolveConsecutiveHealthyChecks = request.AutoResolveConsecutiveHealthyChecks,
         };
 
         dbContext.AlarmRules.Add(entity);
@@ -231,6 +292,8 @@ public sealed class AlarmService(
         entity.ApplicationId = request.ApplicationId;
         entity.HostNodeId = request.HostNodeId;
         entity.IsEnabled = request.IsEnabled;
+        entity.AutoResolve = request.AutoResolve;
+        entity.AutoResolveConsecutiveHealthyChecks = request.AutoResolveConsecutiveHealthyChecks;
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return (await GetRuleByIdAsync(entity.Id, cancellationToken))!;
@@ -302,7 +365,9 @@ public sealed class AlarmService(
                 i.TriggeredAt,
                 i.AcknowledgedAt,
                 i.AcknowledgedByUserId,
-                i.ResolvedAt
+                i.ResolvedAt,
+                i.IsAutoResolved,
+                i.ResolutionNote
             ))
             .ToListAsync(cancellationToken);
 
@@ -335,7 +400,9 @@ public sealed class AlarmService(
                 i.TriggeredAt,
                 i.AcknowledgedAt,
                 i.AcknowledgedByUserId,
-                i.ResolvedAt
+                i.ResolvedAt,
+                i.IsAutoResolved,
+                i.ResolutionNote
             ))
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -459,6 +526,11 @@ public sealed class AlarmService(
                     || (i.IsRegressed && i.LastSeenAt >= earliestSince)
                 )
             )
+            .ToListAsync(cancellationToken);
+
+        var syntheticMonitors = await dbContext
+            .SyntheticMonitors.AsNoTracking()
+            .Where(m => m.IsEnabled)
             .ToListAsync(cancellationToken);
 
         var pendingIncidents = new List<(AlarmIncident Incident, string AppOrHostLabel)>();
@@ -760,25 +832,42 @@ public sealed class AlarmService(
 
                     foreach (var g in hostSamples)
                     {
-                        var latest = g.OrderByDescending(x => x.Timestamp).First();
-                        var gpus = HostService.ParseGpus(latest.GpuMetricsJson);
-                        var gpuPeak =
-                            gpus.Count > 0
-                                ? Math.Max(
-                                    gpus.Max(x => x.UtilizationPercent),
-                                    Math.Max(
-                                        gpus.Max(x => x.VramPercent),
-                                        gpus.Max(x => x.TemperatureC ?? 0)
-                                    )
-                                )
-                                : 0;
-                        var peak = Math.Max(
-                            latest.CpuPercent,
-                            Math.Max(
-                                latest.RamPercent,
-                                Math.Max(latest.DiskUsedPercent ?? 0, gpuPeak)
-                            )
-                        );
+                        var sampleList = g.OrderByDescending(x => x.Timestamp).ToList();
+                        var latest = sampleList[0];
+                        var avgCpu = Math.Round(sampleList.Average(s => s.CpuPercent), 1);
+                        var avgRam = Math.Round(sampleList.Average(s => s.RamPercent), 1);
+                        var diskVals = sampleList
+                            .Where(s => s.DiskUsedPercent.HasValue)
+                            .Select(s => s.DiskUsedPercent!.Value)
+                            .ToList();
+                        var avgDisk = diskVals.Count > 0 ? Math.Round(diskVals.Average(), 1) : 0;
+
+                        var gpuUtils = new List<double>();
+                        var gpuVrams = new List<double>();
+                        foreach (var s in sampleList)
+                        {
+                            var gpus = HostService.ParseGpus(s.GpuMetricsJson);
+                            if (gpus.Count > 0)
+                            {
+                                gpuUtils.Add(gpus.Max(x => x.UtilizationPercent));
+                                gpuVrams.Add(gpus.Max(x => x.VramPercent));
+                            }
+                        }
+
+                        var hasGpu = gpuUtils.Count > 0;
+                        var avgGpuUtil = hasGpu ? Math.Round(gpuUtils.Average(), 1) : 0;
+                        var avgGpuVram = hasGpu ? Math.Round(gpuVrams.Average(), 1) : 0;
+
+                        var candidates = new (string Resource, double Value)[]
+                        {
+                            ("CPU", avgCpu),
+                            ("RAM", avgRam),
+                            ("Disk", avgDisk),
+                            ("GPU Compute", avgGpuUtil),
+                            ("GPU VRAM", avgGpuVram),
+                        };
+                        var top = candidates.OrderByDescending(c => c.Value).First();
+                        var peak = top.Value;
 
                         if (peak < rule.ThresholdValue)
                         {
@@ -786,6 +875,9 @@ public sealed class AlarmService(
                         }
 
                         var hostName = hosts.GetValueOrDefault(g.Key)?.HostName ?? "Host";
+                        var gpuClause = hasGpu
+                            ? $", GPU {avgGpuUtil:0.#}%, VRAM {avgGpuVram:0.#}%"
+                            : string.Empty;
                         pendingIncidents.Add(
                             (
                                 new AlarmIncident
@@ -797,16 +889,102 @@ public sealed class AlarmService(
                                     DeduplicationKey = $"sat:{g.Key}",
                                     Status = AlarmIncidentStatus.Triggered,
                                     Severity = rule.Severity,
-                                    Title = $"Resource saturation on {hostName} ({peak:0.#}%)",
+                                    Title =
+                                        $"Resource saturation on {hostName} ({top.Resource} {peak:0.#}%)",
                                     Summary =
-                                        $"CPU {latest.CpuPercent:0.#}%, RAM {latest.RamPercent:0.#}%, Disk {latest.DiskUsedPercent ?? 0:0.#}% (threshold {rule.ThresholdValue:0.#}).",
+                                        $"Sustained {top.Resource} at {peak:0.#}% over {rule.WindowMinutes}m (CPU {avgCpu:0.#}%, RAM {avgRam:0.#}%, Disk {avgDisk:0.#}%{gpuClause}; threshold {rule.ThresholdValue:0.#}%).",
                                     EvidenceJson = JsonSerializer.Serialize(
                                         new
                                         {
+                                            hostId = g.Key,
+                                            saturatedResource = top.Resource,
                                             peak,
-                                            latest.CpuPercent,
-                                            latest.RamPercent,
-                                            latest.DiskUsedPercent,
+                                            avgCpuPercent = avgCpu,
+                                            avgRamPercent = avgRam,
+                                            avgDiskUsedPercent = avgDisk,
+                                            avgGpuUtilPercent = avgGpuUtil,
+                                            avgGpuVramPercent = avgGpuVram,
+                                        }
+                                    ),
+                                    TriggeredAt = now,
+                                },
+                                hostName
+                            )
+                        );
+                    }
+                    break;
+                }
+
+                case AlarmRuleType.GpuThermalThreshold:
+                {
+                    var hostSamples = recentSamples
+                        .Where(m =>
+                            m.Timestamp >= since
+                            && m.HostNodeId.HasValue
+                            && (!rule.HostNodeId.HasValue || m.HostNodeId == rule.HostNodeId.Value)
+                            && (
+                                !rule.ApplicationId.HasValue
+                                || m.ApplicationId == rule.ApplicationId.Value
+                            )
+                        )
+                        .GroupBy(m => m.HostNodeId!.Value);
+
+                    foreach (var g in hostSamples)
+                    {
+                        var sampleList = g.OrderByDescending(x => x.Timestamp).ToList();
+                        var temps = new List<double>();
+                        GpuDeviceDto? hottestGpu = null;
+
+                        foreach (var s in sampleList)
+                        {
+                            var gpus = HostService.ParseGpus(s.GpuMetricsJson);
+                            var withTemp = gpus.Where(x => x.TemperatureC.HasValue).ToList();
+                            if (withTemp.Count > 0)
+                            {
+                                var sampleMaxGpu = withTemp
+                                    .OrderByDescending(x => x.TemperatureC!.Value)
+                                    .First();
+                                temps.Add(sampleMaxGpu.TemperatureC!.Value);
+                                hottestGpu ??= sampleMaxGpu;
+                            }
+                        }
+
+                        if (temps.Count == 0 || hottestGpu is null)
+                        {
+                            continue;
+                        }
+
+                        var avgTemp = Math.Round(temps.Average(), 1);
+                        if (avgTemp < rule.ThresholdValue)
+                        {
+                            continue;
+                        }
+
+                        var latest = sampleList[0];
+                        var hostName = hosts.GetValueOrDefault(g.Key)?.HostName ?? "Host";
+                        pendingIncidents.Add(
+                            (
+                                new AlarmIncident
+                                {
+                                    Id = Guid.NewGuid(),
+                                    AlarmRuleId = rule.Id,
+                                    ApplicationId = latest.ApplicationId,
+                                    HostNodeId = g.Key,
+                                    DeduplicationKey = $"gputemp:{g.Key}",
+                                    Status = AlarmIncidentStatus.Triggered,
+                                    Severity = rule.Severity,
+                                    Title =
+                                        $"GPU thermal threshold on {hostName} ({avgTemp:0.#} °C)",
+                                    Summary =
+                                        $"{hottestGpu.Name} averaged {avgTemp:0.#} °C over {rule.WindowMinutes}m (threshold {rule.ThresholdValue:0.#} °C).",
+                                    EvidenceJson = JsonSerializer.Serialize(
+                                        new
+                                        {
+                                            hostId = g.Key,
+                                            gpuIndex = hottestGpu.Index,
+                                            gpuName = hottestGpu.Name,
+                                            temperatureC = avgTemp,
+                                            powerDrawWatts = hottestGpu.PowerDrawWatts,
                                         }
                                     ),
                                     TriggeredAt = now,
@@ -852,11 +1030,11 @@ public sealed class AlarmService(
                                         Severity = rule.Severity,
                                         Title = $"Host heartbeat missing: {host.HostName}",
                                         Summary =
-                                            $"No heartbeat received from {host.HostName} since {host.LastHeartbeatAt:O}.",
+                                            $"No heartbeat received from {host.HostName} since {host.LastHeartbeatAt.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.",
                                         EvidenceJson = JsonSerializer.Serialize(
                                             new
                                             {
-                                                host.Id,
+                                                hostId = host.Id,
                                                 host.HostName,
                                                 host.LastHeartbeatAt,
                                             }
@@ -870,10 +1048,432 @@ public sealed class AlarmService(
                     }
                     break;
                 }
+
+                case AlarmRuleType.SyntheticMonitorDown:
+                {
+                    foreach (var mon in syntheticMonitors)
+                    {
+                        if (
+                            rule.ApplicationId.HasValue
+                            && mon.ApplicationId != rule.ApplicationId.Value
+                        )
+                        {
+                            continue;
+                        }
+
+                        if (
+                            mon.LastStatus == SyntheticCheckStatus.Down
+                            && mon.ConsecutiveFailures >= rule.ThresholdValue
+                        )
+                        {
+                            pendingIncidents.Add(
+                                (
+                                    new AlarmIncident
+                                    {
+                                        Id = Guid.NewGuid(),
+                                        AlarmRuleId = rule.Id,
+                                        ApplicationId = mon.ApplicationId,
+                                        DeduplicationKey = $"synth:down:{mon.Id}",
+                                        Status = AlarmIncidentStatus.Triggered,
+                                        Severity = rule.Severity,
+                                        Title = $"Synthetic monitor down: {mon.Name}",
+                                        Summary =
+                                            $"{mon.TargetUrlOrHost} failed {mon.ConsecutiveFailures} consecutive check(s): {mon.LastError ?? "Unavailable"}.",
+                                        EvidenceJson = JsonSerializer.Serialize(
+                                            new
+                                            {
+                                                monitorId = mon.Id,
+                                                monitorName = mon.Name,
+                                                target = mon.TargetUrlOrHost,
+                                                lastStatusCode = mon.LastStatusCode,
+                                                lastError = mon.LastError,
+                                            }
+                                        ),
+                                        TriggeredAt = now,
+                                    },
+                                    mon.Name
+                                )
+                            );
+                        }
+                    }
+                    break;
+                }
+
+                case AlarmRuleType.SslCertificateExpiring:
+                {
+                    foreach (var mon in syntheticMonitors)
+                    {
+                        if (
+                            (
+                                rule.ApplicationId.HasValue
+                                && mon.ApplicationId != rule.ApplicationId.Value
+                            ) || !mon.SslExpiresAt.HasValue
+                        )
+                        {
+                            continue;
+                        }
+
+                        var daysLeft = Math.Round(
+                            (mon.SslExpiresAt.Value - now).TotalDays,
+                            MidpointRounding.AwayFromZero
+                        );
+                        var thresholdDays = mon.SslWarningDays ?? rule.ThresholdValue;
+                        if (daysLeft <= thresholdDays)
+                        {
+                            pendingIncidents.Add(
+                                (
+                                    new AlarmIncident
+                                    {
+                                        Id = Guid.NewGuid(),
+                                        AlarmRuleId = rule.Id,
+                                        ApplicationId = mon.ApplicationId,
+                                        DeduplicationKey = $"synth:ssl:{mon.Id}",
+                                        Status = AlarmIncidentStatus.Triggered,
+                                        Severity = rule.Severity,
+                                        Title = $"TLS certificate expiring: {mon.Name}",
+                                        Summary =
+                                            $"Certificate for {mon.TargetUrlOrHost} expires in {Math.Max(0, daysLeft):0} day(s) ({mon.SslExpiresAt.Value:yyyy-MM-dd}).",
+                                        EvidenceJson = JsonSerializer.Serialize(
+                                            new
+                                            {
+                                                monitorId = mon.Id,
+                                                monitorName = mon.Name,
+                                                target = mon.TargetUrlOrHost,
+                                                sslExpiresAt = mon.SslExpiresAt,
+                                                daysRemaining = daysLeft,
+                                            }
+                                        ),
+                                        TriggeredAt = now,
+                                    },
+                                    mon.Name
+                                )
+                            );
+                        }
+                    }
+                    break;
+                }
             }
         }
 
-        return await PersistNewIncidentsAsync(pendingIncidents, rules, now, cancellationToken);
+        var activeFiringKeys = pendingIncidents
+            .Select(p => (p.Incident.AlarmRuleId, p.Incident.DeduplicationKey))
+            .ToHashSet();
+
+        var autoResolvedCount = await AutoResolveRecoveredIncidentsAsync(
+            activeFiringKeys,
+            hosts,
+            now,
+            cancellationToken
+        );
+
+        var persisted = await PersistNewIncidentsAsync(
+            pendingIncidents,
+            rules,
+            now,
+            cancellationToken
+        );
+
+        return persisted with
+        {
+            IncidentsAutoResolved = autoResolvedCount,
+        };
+    }
+
+    public async Task<BulkIncidentActionResultDto> BulkAcknowledgeIncidentsAsync(
+        BulkIncidentActionRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var query = dbContext.AlarmIncidents.Where(i => i.Status == AlarmIncidentStatus.Triggered);
+        if (request.IncidentIds is { Count: > 0 })
+        {
+            var ids = request.IncidentIds.Distinct().ToList();
+            query = query.Where(i => ids.Contains(i.Id));
+        }
+        else if (request.ApplicationIds is { Length: > 0 })
+        {
+            var appIds = request.ApplicationIds.ToList();
+            query = query.Where(i =>
+                i.ApplicationId.HasValue && appIds.Contains(i.ApplicationId.Value)
+            );
+        }
+
+        var items = await query.ToListAsync(cancellationToken);
+        if (items.Count == 0)
+        {
+            return new BulkIncidentActionResultDto(0);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var userId = TryResolveCurrentUserId();
+        foreach (var item in items)
+        {
+            item.Status = AlarmIncidentStatus.Acknowledged;
+            item.AcknowledgedAt ??= now;
+            item.AcknowledgedByUserId ??= userId;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await PublishBulkRefreshAsync(items, now, cancellationToken);
+        return new BulkIncidentActionResultDto(items.Count);
+    }
+
+    public async Task<BulkIncidentActionResultDto> BulkResolveIncidentsAsync(
+        BulkIncidentActionRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var query = dbContext.AlarmIncidents.Where(i => i.Status != AlarmIncidentStatus.Resolved);
+        if (request.IncidentIds is { Count: > 0 })
+        {
+            var ids = request.IncidentIds.Distinct().ToList();
+            query = query.Where(i => ids.Contains(i.Id));
+        }
+        else
+        {
+            if (request.StatusFilter.HasValue)
+            {
+                query = query.Where(i => i.Status == request.StatusFilter.Value);
+            }
+            if (request.ApplicationIds is { Length: > 0 })
+            {
+                var appIds = request.ApplicationIds.ToList();
+                query = query.Where(i =>
+                    i.ApplicationId.HasValue && appIds.Contains(i.ApplicationId.Value)
+                );
+            }
+        }
+
+        var items = await query.ToListAsync(cancellationToken);
+        if (items.Count == 0)
+        {
+            return new BulkIncidentActionResultDto(0);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var item in items)
+        {
+            item.Status = AlarmIncidentStatus.Resolved;
+            item.ResolvedAt ??= now;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await PublishBulkRefreshAsync(items, now, cancellationToken);
+        return new BulkIncidentActionResultDto(items.Count);
+    }
+
+    public async Task<IReadOnlyList<AlarmSilenceWindowDto>> GetSilenceWindowsAsync(
+        bool activeOnly = false,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var now = DateTimeOffset.UtcNow;
+        var query = dbContext.AlarmSilenceWindows.AsNoTracking();
+        if (activeOnly)
+        {
+            query = query.Where(w => w.StartsAt <= now && w.EndsAt >= now);
+        }
+
+        return await query
+            .OrderByDescending(w => w.EndsAt)
+            .Select(w => new AlarmSilenceWindowDto(
+                w.Id,
+                w.Name,
+                w.ApplicationId,
+                w.Application != null ? w.Application.Name : null,
+                w.HostNodeId,
+                w.HostNode != null ? w.HostNode.HostName : null,
+                w.AlarmRuleId,
+                w.AlarmRule != null ? w.AlarmRule.Name : null,
+                w.StartsAt,
+                w.EndsAt,
+                w.Reason,
+                w.StartsAt <= now && w.EndsAt >= now,
+                w.CreatedAt
+            ))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<AlarmSilenceWindowDto> CreateSilenceWindowAsync(
+        CreateAlarmSilenceWindowRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var name = request.Name.Trim();
+        if (name.Length < 2)
+        {
+            throw new DomainValidationException(
+                "Silence window name must be at least 2 characters.",
+                "Invalid silence window"
+            );
+        }
+
+        var startsAt = request.StartsAt ?? DateTimeOffset.UtcNow;
+        var endsAt = startsAt.AddMinutes(Math.Clamp(request.DurationMinutes, 1, 43200));
+        var entity = new AlarmSilenceWindow
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            ApplicationId = request.ApplicationId,
+            HostNodeId = request.HostNodeId,
+            AlarmRuleId = request.AlarmRuleId,
+            StartsAt = startsAt,
+            EndsAt = endsAt,
+            Reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(),
+        };
+
+        dbContext.AlarmSilenceWindows.Add(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return (await GetSilenceWindowsAsync(false, cancellationToken)).First(w =>
+            w.Id == entity.Id
+        );
+    }
+
+    public async Task<bool> DeleteSilenceWindowAsync(
+        Guid id,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var entity = await dbContext.AlarmSilenceWindows.FirstOrDefaultAsync(
+            w => w.Id == id,
+            cancellationToken
+        );
+        if (entity is null)
+        {
+            return false;
+        }
+
+        dbContext.AlarmSilenceWindows.Remove(entity);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<int> AutoResolveRecoveredIncidentsAsync(
+        HashSet<(Guid RuleId, string DeduplicationKey)> activeFiringKeys,
+        IReadOnlyDictionary<Guid, HostNode> hosts,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        var openIncidents = await dbContext
+            .AlarmIncidents.Include(i => i.AlarmRule)
+            .Where(i =>
+                i.Status != AlarmIncidentStatus.Resolved
+                && i.AlarmRule.AutoResolve
+                && i.AlarmRule.RuleType != AlarmRuleType.NewOrRegressedException
+            )
+            .ToListAsync(cancellationToken);
+
+        if (openIncidents.Count == 0)
+        {
+            return 0;
+        }
+
+        var autoResolved = new List<AlarmIncident>();
+        var dirty = false;
+
+        foreach (var inc in openIncidents)
+        {
+            if (activeFiringKeys.Contains((inc.AlarmRuleId, inc.DeduplicationKey)))
+            {
+                if (inc.ConsecutiveHealthyChecks != 0)
+                {
+                    inc.ConsecutiveHealthyChecks = 0;
+                    dirty = true;
+                }
+                continue;
+            }
+
+            var resolveImmediately = false;
+            if (inc.AlarmRule.RuleType == AlarmRuleType.HeartbeatMissing)
+            {
+                var cutoff = now.AddMinutes(-Math.Max(1, inc.AlarmRule.ThresholdValue));
+                if (
+                    !inc.HostNodeId.HasValue
+                    || !hosts.TryGetValue(inc.HostNodeId.Value, out var host)
+                    || (host.LastHeartbeatAt.HasValue && host.LastHeartbeatAt.Value >= cutoff)
+                )
+                {
+                    resolveImmediately = true;
+                }
+            }
+
+            inc.ConsecutiveHealthyChecks++;
+            dirty = true;
+            var requiredChecks = Math.Max(1, inc.AlarmRule.AutoResolveConsecutiveHealthyChecks);
+            if (resolveImmediately || inc.ConsecutiveHealthyChecks >= requiredChecks)
+            {
+                inc.Status = AlarmIncidentStatus.Resolved;
+                inc.IsAutoResolved = true;
+                inc.ResolvedAt = now;
+                inc.ResolutionNote = "Auto-resolved after returning to healthy state.";
+                autoResolved.Add(inc);
+            }
+        }
+
+        if (!dirty)
+        {
+            return 0;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (autoResolved.Count > 0)
+        {
+            await PublishBulkRefreshAsync(autoResolved, now, cancellationToken);
+            if (notificationChannelService is not null)
+            {
+                foreach (var inc in autoResolved)
+                {
+                    try
+                    {
+                        await notificationChannelService.DispatchAlarmIncidentResolvedAsync(
+                            inc.Severity,
+                            $"[Resolved] {inc.Title}",
+                            $"{inc.Title} automatically resolved at {now.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.",
+                            cancellationToken
+                        );
+                    }
+                    catch
+                    {
+                        // Recovery notification failures must never fail evaluation
+                    }
+                }
+            }
+        }
+
+        return autoResolved.Count;
+    }
+
+    private async Task PublishBulkRefreshAsync(
+        IReadOnlyList<AlarmIncident> incidents,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            var appIds = incidents.Select(i => i.ApplicationId).Distinct().ToList();
+            if (appIds.Count == 1)
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(appIds[0], now),
+                    cancellationToken
+                );
+            }
+            else
+            {
+                await _broadcaster.PublishDashboardRefreshSignalAsync(
+                    new LiveDashboardRefreshSignalDto(null, now),
+                    cancellationToken
+                );
+            }
+        }
+        catch
+        {
+            // Live dashboard signal failures must never block incident updates
+        }
     }
 
     public async Task NotifyNewOrRegressedIssueAsync(
@@ -961,12 +1561,27 @@ public sealed class AlarmService(
             })
             .ToListAsync(cancellationToken);
 
+        var activeSilences = await dbContext
+            .AlarmSilenceWindows.AsNoTracking()
+            .Where(w => w.StartsAt <= now && w.EndsAt >= now)
+            .ToListAsync(cancellationToken);
+
         var createdIncidents = new List<(AlarmIncident Incident, string Label)>();
         var batchKeys = new HashSet<(Guid, string)>();
 
         foreach (var (incident, label) in candidates)
         {
             if (!batchKeys.Add((incident.AlarmRuleId, incident.DeduplicationKey)))
+            {
+                continue;
+            }
+
+            var isSilenced = activeSilences.Any(w =>
+                (!w.ApplicationId.HasValue || w.ApplicationId == incident.ApplicationId)
+                && (!w.HostNodeId.HasValue || w.HostNodeId == incident.HostNodeId)
+                && (!w.AlarmRuleId.HasValue || w.AlarmRuleId == incident.AlarmRuleId)
+            );
+            if (isSilenced)
             {
                 continue;
             }
@@ -1143,7 +1758,9 @@ public sealed class AlarmService(
                 r.IsBuiltInDefault,
                 r.IsEnabled,
                 r.CreatedAt,
-                r.ModifiedAt
+                r.ModifiedAt,
+                r.AutoResolve,
+                r.AutoResolveConsecutiveHealthyChecks
             ))
             .FirstOrDefaultAsync(cancellationToken);
     }

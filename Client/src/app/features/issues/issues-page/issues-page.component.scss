@@ -55,7 +55,31 @@
 }
 
 .status-field {
-  flex: 1 1 160px;
+  flex: 1 1 150px;
+}
+
+.bulk-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--mat-sys-primary) 40%, transparent);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.select-col {
+  width: 44px;
+  padding-inline: 8px !important;
 }
 
 .loading-box {

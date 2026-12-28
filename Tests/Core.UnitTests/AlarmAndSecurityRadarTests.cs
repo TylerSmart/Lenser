@@ -73,7 +73,7 @@ public sealed class AlarmAndSecurityRadarTests
         await _alarmService.EnsureDefaultAlarmPackSeededAsync(); // idempotent
 
         var rules = await _alarmService.GetRulesAsync();
-        Assert.HasCount(7, rules);
+        Assert.HasCount(10, rules);
         Assert.IsTrue(rules.All(r => r.IsBuiltInDefault && r.IsEnabled));
 
         await _channelService.CreateChannelAsync(
@@ -137,7 +137,7 @@ public sealed class AlarmAndSecurityRadarTests
 
         // First evaluation triggers ExploitProbeBurst (NewOrRegressedException already fired via IngestionService)
         var eval1 = await _alarmService.EvaluateRulesAsync();
-        Assert.AreEqual(7, eval1.RulesEvaluated);
+        Assert.AreEqual(10, eval1.RulesEvaluated);
         Assert.IsGreaterThanOrEqualTo(1, eval1.IncidentsTriggered);
 
         // Immediate second evaluation respects deduplication + cooldown -> 0 new duplicate incidents

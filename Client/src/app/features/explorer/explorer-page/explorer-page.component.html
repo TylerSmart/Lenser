@@ -1,9 +1,10 @@
 <div class="explorer-page">
   <div class="page-header">
     <div>
-      <h1>Logs &amp; Requests Explorer</h1>
+      <h1>Logs, Requests &amp; Endpoints Explorer</h1>
       <p class="subtitle">
-        Inspect captured HTTP requests, redacted headers/bodies, passive threat tags, and logs.
+        Inspect captured HTTP requests, redacted headers/bodies, structured log properties, and
+        slowest endpoints.
       </p>
     </div>
 
@@ -20,7 +21,7 @@
         subscriptSizing="dynamic"
         class="search-field compact-mat-field"
       >
-        <mat-label>Search requests & logs</mat-label>
+        <mat-label>Search path, message, IP, or trace</mat-label>
         <mat-icon matPrefix aria-hidden="true">search</mat-icon>
         <input
           matInput
@@ -30,47 +31,119 @@
         />
       </mat-form-field>
 
-      <mat-form-field
-        appearance="outline"
-        subscriptSizing="dynamic"
-        class="compact-field compact-mat-field"
-      >
-        <mat-label>Status</mat-label>
-        <mat-select
-          [ngModel]="statusGroup()"
-          (ngModelChange)="statusGroup.set($event); applyFilters()"
+      @if (activeTabIndex() === 0) {
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-field compact-mat-field"
         >
-          <mat-option value="">All Statuses</mat-option>
-          <mat-option value="2xx">2xx Success</mat-option>
-          <mat-option value="4xx">4xx Client Error</mat-option>
-          <mat-option value="5xx">5xx Server Error</mat-option>
-        </mat-select>
-      </mat-form-field>
+          <mat-label>Status</mat-label>
+          <mat-select
+            [ngModel]="statusGroup()"
+            (ngModelChange)="statusGroup.set($event); applyFilters()"
+          >
+            <mat-option value="">All Statuses</mat-option>
+            <mat-option value="2xx">2xx Success</mat-option>
+            <mat-option value="4xx">4xx Client Error</mat-option>
+            <mat-option value="5xx">5xx Server Error</mat-option>
+          </mat-select>
+        </mat-form-field>
 
-      <mat-form-field
-        appearance="outline"
-        subscriptSizing="dynamic"
-        class="compact-field compact-mat-field"
-      >
-        <mat-label>Log Level</mat-label>
-        <mat-select
-          [ngModel]="minLogLevel()"
-          (ngModelChange)="minLogLevel.set($event); applyFilters()"
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-field compact-mat-field"
         >
-          <mat-option [value]="null">All Levels</mat-option>
-          <mat-option [value]="2">Information+</mat-option>
-          <mat-option [value]="3">Warning+</mat-option>
-          <mat-option [value]="4">Error+</mat-option>
-        </mat-select>
-      </mat-form-field>
+          <mat-label>Method</mat-label>
+          <mat-select
+            [ngModel]="methodFilter()"
+            (ngModelChange)="methodFilter.set($event); applyFilters()"
+          >
+            <mat-option value="">All Methods</mat-option>
+            <mat-option value="GET">GET</mat-option>
+            <mat-option value="POST">POST</mat-option>
+            <mat-option value="PUT">PUT</mat-option>
+            <mat-option value="PATCH">PATCH</mat-option>
+            <mat-option value="DELETE">DELETE</mat-option>
+          </mat-select>
+        </mat-form-field>
 
-      <mat-checkbox
-        [ngModel]="threatOnly()"
-        (ngModelChange)="threatOnly.set($event); applyFilters()"
-        data-testid="threat-only-checkbox"
-      >
-        Threat Probes Only
-      </mat-checkbox>
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-field compact-mat-field"
+        >
+          <mat-label>Client IP</mat-label>
+          <input
+            matInput
+            [ngModel]="clientIpFilter()"
+            (ngModelChange)="clientIpFilter.set($event)"
+            (keyup.enter)="applyFilters()"
+            data-testid="explorer-client-ip-input"
+          />
+        </mat-form-field>
+
+        <mat-checkbox
+          [ngModel]="threatOnly()"
+          (ngModelChange)="threatOnly.set($event); applyFilters()"
+          data-testid="threat-only-checkbox"
+        >
+          Threat Probes Only
+        </mat-checkbox>
+      } @else if (activeTabIndex() === 1) {
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-field compact-mat-field"
+        >
+          <mat-label>Log Level</mat-label>
+          <mat-select
+            [ngModel]="minLogLevel()"
+            (ngModelChange)="minLogLevel.set($event); applyFilters()"
+          >
+            <mat-option [value]="null">All Levels</mat-option>
+            <mat-option [value]="2">Information+</mat-option>
+            <mat-option [value]="3">Warning+</mat-option>
+            <mat-option [value]="4">Error+</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-field compact-mat-field"
+        >
+          <mat-label>Source Role</mat-label>
+          <mat-select
+            [ngModel]="sourceRoleFilter()"
+            (ngModelChange)="sourceRoleFilter.set($event); applyFilters()"
+            data-testid="explorer-source-role-select"
+          >
+            <mat-option [value]="null">All Sources</mat-option>
+            <mat-option [value]="0">.NET API</mat-option>
+            <mat-option [value]="1">Browser SPA</mat-option>
+            <mat-option [value]="2">Lenser.Agent</mat-option>
+          </mat-select>
+        </mat-form-field>
+      } @else {
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="compact-field compact-mat-field"
+        >
+          <mat-label>Sort Endpoints By</mat-label>
+          <mat-select
+            [ngModel]="endpointSortBy()"
+            (ngModelChange)="endpointSortBy.set($event); applyFilters()"
+            data-testid="explorer-endpoint-sort-select"
+          >
+            <mat-option value="impact">Total Impact</mat-option>
+            <mat-option value="p95">Slowest P95</mat-option>
+            <mat-option value="errors">Most 5xx Errors</mat-option>
+            <mat-option value="volume">Request Volume</mat-option>
+          </mat-select>
+        </mat-form-field>
+      }
     </div>
   </mat-card>
 
@@ -245,6 +318,13 @@
                   </td>
                 </ng-container>
 
+                <ng-container matColumnDef="sourceRole">
+                  <th mat-header-cell *matHeaderCellDef>Source</th>
+                  <td mat-cell *matCellDef="let log" data-label="Source">
+                    <span class="role-pill">{{ formatRole(log.sourceRole) }}</span>
+                  </td>
+                </ng-container>
+
                 <ng-container matColumnDef="applicationName">
                   <th mat-header-cell *matHeaderCellDef>Application</th>
                   <td mat-cell *matCellDef="let log" data-label="Application">
@@ -270,7 +350,11 @@
                   <th mat-header-cell *matHeaderCellDef>Trace</th>
                   <td mat-cell *matCellDef="let log" class="nowrap-cell" data-label="Trace">
                     @if (log.traceId) {
-                      <a class="trace-link" [routerLink]="['/traces', log.traceId]">
+                      <a
+                        class="trace-link"
+                        [routerLink]="['/traces', log.traceId]"
+                        (click)="$event.stopPropagation()"
+                      >
                         Trace {{ log.traceId.slice(0, 12) }}…
                       </a>
                     } @else {
@@ -283,7 +367,11 @@
                 <tr
                   mat-row
                   *matRowDef="let log; columns: logColumns"
+                  class="clickable-row"
+                  tabindex="0"
                   data-testid="explorer-log-row"
+                  (click)="openLogDetail(log)"
+                  (keydown.enter)="openLogDetail(log)"
                 ></tr>
               </table>
             </div>
@@ -297,6 +385,119 @@
               showFirstLastButtons
               aria-label="Select structured logs page"
               (page)="onLogsPageChange($event)"
+            />
+          </mat-card>
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span data-testid="explorer-tab-endpoints">Endpoints ({{ endpointsTotal() }})</span>
+      </ng-template>
+      <div class="tab-table-wrap">
+        @if (isLoadingEndpoints()) {
+          <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
+        } @else if (endpoints().length === 0) {
+          <p class="empty-state">No endpoint performance aggregates found in this window.</p>
+        } @else {
+          <mat-card class="app-table-card">
+            <div class="app-table-scroll">
+              <table
+                mat-table
+                [dataSource]="endpoints()"
+                class="app-data-table mobile-stack-table"
+                aria-label="Endpoint performance leaderboard"
+              >
+                <ng-container matColumnDef="endpoint">
+                  <th mat-header-cell *matHeaderCellDef>Endpoint</th>
+                  <td mat-cell *matCellDef="let ep" class="mobile-primary-cell">
+                    <div class="event-title">
+                      <span class="method-pill">{{ ep.method }}</span>
+                      <strong class="path-label">{{ ep.endpoint }}</strong>
+                    </div>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="applicationName">
+                  <th mat-header-cell *matHeaderCellDef>Application</th>
+                  <td mat-cell *matCellDef="let ep" data-label="Application">
+                    {{ ep.applicationName }}
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="requestCount">
+                  <th mat-header-cell *matHeaderCellDef class="num-col">Requests</th>
+                  <td mat-cell *matCellDef="let ep" class="num-col" data-label="Requests">
+                    <strong>{{ ep.requestCount }}</strong>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="errorRate">
+                  <th mat-header-cell *matHeaderCellDef class="num-col">Error Rate</th>
+                  <td mat-cell *matCellDef="let ep" class="num-col" data-label="Errors">
+                    <span class="status-pill" [class.err]="ep.error5xxCount > 0">
+                      {{ ep.errorRatePercent | number: '1.0-1' }}% ({{ ep.error5xxCount }} 5xx)
+                    </span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="latency">
+                  <th mat-header-cell *matHeaderCellDef class="num-col">Avg / P95</th>
+                  <td
+                    mat-cell
+                    *matCellDef="let ep"
+                    class="num-col nowrap-cell"
+                    data-label="Latency"
+                  >
+                    {{ ep.avgDurationMs | number: '1.0-1' }} /
+                    <strong>{{ ep.p95DurationMs | number: '1.0-1' }} ms</strong>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="sqlPerReq">
+                  <th mat-header-cell *matHeaderCellDef class="num-col">SQL / Req</th>
+                  <td mat-cell *matCellDef="let ep" class="num-col" data-label="SQL/Req">
+                    {{ ep.avgSqlSpansPerReq | number: '1.0-1' }}
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="actions">
+                  <th mat-header-cell *matHeaderCellDef class="actions-col">Pivot</th>
+                  <td mat-cell *matCellDef="let ep" class="actions-col">
+                    <a
+                      mat-button
+                      [routerLink]="['/traces']"
+                      [queryParams]="{ search: ep.endpoint }"
+                      (click)="$event.stopPropagation()"
+                    >
+                      Traces
+                    </a>
+                  </td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="endpointColumns"></tr>
+                <tr
+                  mat-row
+                  *matRowDef="let ep; columns: endpointColumns"
+                  class="clickable-row"
+                  tabindex="0"
+                  data-testid="explorer-endpoint-row"
+                  (click)="inspectEndpointRequests(ep)"
+                  (keydown.enter)="inspectEndpointRequests(ep)"
+                ></tr>
+              </table>
+            </div>
+
+            <mat-paginator
+              data-testid="explorer-endpoints-paginator"
+              [length]="endpointsTotal()"
+              [pageIndex]="endpointsPageIndex()"
+              [pageSize]="endpointsPageSize()"
+              [pageSizeOptions]="pageSizeOptions"
+              showFirstLastButtons
+              aria-label="Select endpoints page"
+              (page)="onEndpointsPageChange($event)"
             />
           </mat-card>
         }

@@ -12,6 +12,7 @@ public sealed class LenserBatchShipperService(
 ) : BackgroundService
 {
     private readonly LenserHardwareSampler _sampler = new();
+    private readonly SemaphoreSlim _flushLock = new(1, 1);
     private DateTimeOffset? _lastMetricSampleAt;
     private string? _cachedCpuModel;
     private long? _cachedTotalMemoryMb;
@@ -40,56 +41,66 @@ public sealed class LenserBatchShipperService(
 
     public async Task FlushNowAsync(CancellationToken cancellationToken = default)
     {
-        var opts = options.Value;
-        var now = DateTimeOffset.UtcNow;
+        await _flushLock.WaitAsync(cancellationToken);
+        try
+        {
+            var opts = options.Value;
+            var now = DateTimeOffset.UtcNow;
 
-        if (
-            opts.EnableHardwareMetrics
-            && (
-                !_lastMetricSampleAt.HasValue
-                || now - _lastMetricSampleAt.Value
-                    >= TimeSpan.FromSeconds(Math.Clamp(opts.MetricsSampleIntervalSeconds, 5, 3600))
+            if (
+                opts.EnableHardwareMetrics
+                && (
+                    !_lastMetricSampleAt.HasValue
+                    || now - _lastMetricSampleAt.Value
+                        >= TimeSpan.FromSeconds(
+                            Math.Clamp(opts.MetricsSampleIntervalSeconds, 5, 3600)
+                        )
+                )
             )
-        )
-        {
-            _lastMetricSampleAt = now;
-            var hw = await _sampler.SampleAsync(includeDotNetRuntime: true, cancellationToken);
-            _cachedCpuModel ??= hw.CpuModel;
-            _cachedTotalMemoryMb ??= hw.TotalMemoryMb;
-            _cachedGpuSummaryJson = hw.GpuSummaryJson ?? _cachedGpuSummaryJson;
-            queue.EnqueueMetric(hw.Sample);
+            {
+                _lastMetricSampleAt = now;
+                var hw = await _sampler.SampleAsync(includeDotNetRuntime: true, cancellationToken);
+                _cachedCpuModel ??= hw.CpuModel;
+                _cachedTotalMemoryMb ??= hw.TotalMemoryMb;
+                _cachedGpuSummaryJson = hw.GpuSummaryJson ?? _cachedGpuSummaryJson;
+                queue.EnqueueMetric(hw.Sample);
+            }
+
+            if (!queue.HasPending)
+            {
+                return;
+            }
+
+            var (resolvedHostName, resolvedInstanceId) = ResolveHostIdentity(opts);
+
+            var host = new LenserHostPayload(
+                HostName: resolvedHostName,
+                InstanceId: resolvedInstanceId,
+                Role: LenserHostRole.DotNetApi,
+                OsDescription: RuntimeInformation.OSDescription,
+                Architecture: RuntimeInformation.OSArchitecture.ToString(),
+                CpuModel: _cachedCpuModel,
+                LogicalCores: Environment.ProcessorCount,
+                TotalMemoryMb: _cachedTotalMemoryMb,
+                GpuSummaryJson: _cachedGpuSummaryJson,
+                SdkVersion: opts.AppVersion
+                    ?? typeof(LenserBatchShipperService).Assembly.GetName().Version?.ToString(3)
+                    ?? "1.0.0"
+            );
+
+            var batch = queue.DrainBatch(Math.Max(1, opts.BatchSize), opts.AppVersion, host);
+            if (batch is null)
+            {
+                return;
+            }
+
+            using var _ = LenserSuppressionScope.Begin();
+            await transport.SendBatchAsync(batch, cancellationToken);
         }
-
-        if (!queue.HasPending)
+        finally
         {
-            return;
+            _flushLock.Release();
         }
-
-        var (resolvedHostName, resolvedInstanceId) = ResolveHostIdentity(opts);
-
-        var host = new LenserHostPayload(
-            HostName: resolvedHostName,
-            InstanceId: resolvedInstanceId,
-            Role: LenserHostRole.DotNetApi,
-            OsDescription: RuntimeInformation.OSDescription,
-            Architecture: RuntimeInformation.OSArchitecture.ToString(),
-            CpuModel: _cachedCpuModel,
-            LogicalCores: Environment.ProcessorCount,
-            TotalMemoryMb: _cachedTotalMemoryMb,
-            GpuSummaryJson: _cachedGpuSummaryJson,
-            SdkVersion: opts.AppVersion
-                ?? typeof(LenserBatchShipperService).Assembly.GetName().Version?.ToString(3)
-                ?? "1.0.0"
-        );
-
-        var batch = queue.DrainBatch(Math.Max(1, opts.BatchSize), opts.AppVersion, host);
-        if (batch is null)
-        {
-            return;
-        }
-
-        using var _ = LenserSuppressionScope.Begin();
-        await transport.SendBatchAsync(batch, cancellationToken);
     }
 
     public static (string HostName, string InstanceId) ResolveHostIdentity(
@@ -159,5 +170,11 @@ public sealed class LenserBatchShipperService(
         }
 
         return true;
+    }
+
+    public override void Dispose()
+    {
+        _flushLock.Dispose();
+        base.Dispose();
     }
 }

@@ -7,6 +7,18 @@
       </a>
       <h1>Issue Detail</h1>
     </div>
+
+    @if (detail()) {
+      <button
+        type="button"
+        mat-stroked-button
+        data-testid="issue-copy-ai-brief-btn"
+        (click)="copyAiDebugBrief()"
+      >
+        <mat-icon>content_copy</mat-icon>
+        <span>Copy AI Debug Brief</span>
+      </button>
+    }
   </div>
 
   @if (isLoading()) {
@@ -31,7 +43,12 @@
             }
             <span>{{ data.issue.applicationName }}</span>
             <span class="meta-dot" aria-hidden="true">·</span>
-            <span>{{ data.issue.occurrenceCount }} occurrences</span>
+            <span>{{ formatRole(data.issue.sourceRole) }}</span>
+            <span class="meta-dot" aria-hidden="true">·</span>
+            <span>
+              {{ data.issue.occurrenceCount }}
+              {{ data.issue.occurrenceCount === 1 ? 'occurrence' : 'occurrences' }}
+            </span>
             @if (data.issue.lastSeenVersion) {
               <span class="meta-dot" aria-hidden="true">·</span>
               <span>Last seen v{{ data.issue.lastSeenVersion }}</span>
@@ -45,6 +62,17 @@
               <mat-icon>account_tree</mat-icon>
               <span>Trace Waterfall</span>
             </a>
+          }
+          @if (selectedOccurrence()?.inboundRequestId; as reqId) {
+            <button
+              type="button"
+              mat-stroked-button
+              data-testid="issue-inspect-request-btn"
+              (click)="inspectInboundRequest(reqId)"
+            >
+              <mat-icon>http</mat-icon>
+              <span>Inspect HTTP Request</span>
+            </button>
           }
           @if (canOperate()) {
             @if (formatStatus(data.issue.status) !== 'Resolved') {
@@ -66,24 +94,102 @@
           }
         </div>
       </div>
+
+      @if (occurrences().length > 1) {
+        <div class="occurrence-switcher" data-testid="occurrence-switcher">
+          <button
+            type="button"
+            mat-stroked-button
+            data-testid="occurrence-prev-btn"
+            [disabled]="selectedOccurrenceIndex() <= 0"
+            (click)="prevOccurrence()"
+          >
+            <mat-icon>chevron_left</mat-icon>
+            <span>Newer</span>
+          </button>
+          <span class="occ-counter" data-testid="occurrence-counter">
+            Occurrence {{ selectedOccurrenceIndex() + 1 }} of {{ occurrences().length }}
+          </span>
+          <button
+            type="button"
+            mat-stroked-button
+            data-testid="occurrence-next-btn"
+            [disabled]="selectedOccurrenceIndex() + 1 >= occurrences().length"
+            (click)="nextOccurrence()"
+          >
+            <span>Older</span>
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </div>
+      }
+
+      @if (selectedOccurrence(); as occ) {
+        <div class="occurrence-meta-grid" data-testid="occurrence-meta-grid">
+          <div>
+            <span class="meta-label">Captured</span>
+            <strong>{{ occ.timestamp | date: 'medium' }}</strong>
+          </div>
+          <div>
+            <span class="meta-label">Version</span>
+            <strong>{{ occ.appVersion || '—' }}</strong>
+          </div>
+          <div>
+            <span class="meta-label">Client IP</span>
+            <strong>{{ occ.clientIp || '—' }}</strong>
+          </div>
+          <div>
+            <span class="meta-label">Path / URL</span>
+            <strong>{{ occ.requestPath || occ.browserUrl || '—' }}</strong>
+          </div>
+        </div>
+      }
     </mat-card>
+
+    @if ((data.occurrenceHistory?.length ?? 0) > 0) {
+      <mat-card class="history-card" data-testid="issue-frequency-chart">
+        <h3>Occurrence Frequency (Last 24h)</h3>
+        <app-telemetry-chart
+          type="bar"
+          [labels]="occurrenceChartLabels()"
+          [datasets]="occurrenceChartDatasets()"
+          ariaLabel="Issue occurrence frequency over 24 hours"
+          [heightPx]="150"
+        />
+      </mat-card>
+    }
 
     @if (selectedOccurrence(); as occ) {
       <mat-card class="stack-card">
         <div class="section-header">
           <h3>Stack Trace &amp; Unminified Source Context</h3>
-          <button type="button" mat-stroked-button (click)="showRawStack.set(!showRawStack())">
-            {{ showRawStack() ? 'Show Resolved Frames' : 'Show Raw Stack' }}
-          </button>
+          <div class="stack-controls">
+            @if (!showRawStack() && occ.frames.length > 0) {
+              <mat-checkbox
+                [checked]="inAppOnly()"
+                (change)="inAppOnly.set($event.checked)"
+                data-testid="issue-in-app-toggle"
+              >
+                In-App Only
+              </mat-checkbox>
+            }
+            <button type="button" mat-stroked-button (click)="showRawStack.set(!showRawStack())">
+              {{ showRawStack() ? 'Show Resolved Frames' : 'Show Raw Stack' }}
+            </button>
+          </div>
         </div>
 
         @if (showRawStack()) {
           <pre class="raw-stack">{{ occ.stackTrace || occ.message }}</pre>
         } @else if (occ.frames.length === 0) {
           <pre class="raw-stack">{{ occ.stackTrace || occ.message }}</pre>
+        } @else if (displayedFrames().length === 0) {
+          <p class="empty-note">
+            No In-App frames matched this occurrence. Uncheck "In-App Only" to inspect framework
+            frames.
+          </p>
         } @else {
           <div class="frames-list" data-testid="resolved-frames-list">
-            @for (frame of occ.frames; track $index) {
+            @for (frame of displayedFrames(); track $index) {
               <div class="frame-item" [class.resolved-frame]="frame.isResolved">
                 <div class="frame-header">
                   <div class="frame-fn">
@@ -114,6 +220,29 @@
           </div>
         }
       </mat-card>
+
+      @if (innerExceptions().length > 0 || occ.innerExceptionsJson) {
+        <mat-card class="inner-card" data-testid="inner-exceptions-card">
+          <h3>Inner Exceptions</h3>
+          @if (innerExceptions().length > 0) {
+            <div class="inner-list">
+              @for (inner of innerExceptions(); track $index) {
+                <div class="inner-item">
+                  <strong>{{ inner.exceptionType || inner.type || 'InnerException' }}</strong>
+                  @if (inner.message) {
+                    <p class="inner-msg">{{ inner.message }}</p>
+                  }
+                  @if (inner.stackTrace) {
+                    <pre class="raw-stack">{{ inner.stackTrace }}</pre>
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <pre class="raw-stack">{{ occ.innerExceptionsJson }}</pre>
+          }
+        </mat-card>
+      }
 
       <mat-card class="breadcrumbs-card">
         <h3>Breadcrumbs ({{ breadcrumbs().length }})</h3>

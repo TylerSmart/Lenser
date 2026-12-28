@@ -11,6 +11,7 @@ import {
   LinearScale,
   LineController,
   LineElement,
+  Plugin,
   PointElement,
   Tooltip,
 } from 'chart.js';
@@ -39,6 +40,11 @@ export interface TelemetryChartDataset {
   readonly dashed?: boolean;
   readonly fill?: boolean;
   readonly unit?: string;
+}
+
+export interface TelemetryChartMarker {
+  readonly index: number;
+  readonly label: string;
 }
 
 const COLOR_ROLE_VAR: Record<TelemetryChartColorRole, string> = {
@@ -91,6 +97,7 @@ export class TelemetryChartComponent {
   readonly type = input<'line' | 'bar'>('line');
   readonly labels = input.required<readonly string[]>();
   readonly datasets = input.required<readonly TelemetryChartDataset[]>();
+  readonly markers = input<readonly TelemetryChartMarker[]>([]);
   readonly ariaLabel = input.required<string>();
   readonly yAxisUnit = input<string>('');
   readonly suggestedMax = input<number | undefined>(undefined);
@@ -98,6 +105,66 @@ export class TelemetryChartComponent {
 
   private chartInstance: Chart<'line' | 'bar', (number | null)[], string> | null = null;
   private renderedType: 'line' | 'bar' | null = null;
+  private activeMarkers: readonly TelemetryChartMarker[] = [];
+  private markerColors = {
+    stroke: '#7c3aed',
+    badgeBg: 'rgba(124, 58, 237, 0.16)',
+    badgeText: '#7c3aed',
+    font: "'Roboto', sans-serif",
+  };
+
+  private readonly releaseMarkersPlugin: Plugin<'line' | 'bar'> = {
+    id: 'lenserReleaseMarkers',
+    afterDatasetsDraw: (chart) => {
+      if (this.activeMarkers.length === 0) return;
+      const xScale = chart.scales['x'];
+      const area = chart.chartArea;
+      if (!xScale || !area) return;
+
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.font = `600 10px ${this.markerColors.font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const marker of this.activeMarkers) {
+        const x = xScale.getPixelForValue(marker.index);
+        if (!Number.isFinite(x) || x < area.left || x > area.right) {
+          continue;
+        }
+
+        ctx.save();
+        ctx.strokeStyle = this.markerColors.stroke;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x, area.top);
+        ctx.lineTo(x, area.bottom);
+        ctx.stroke();
+        ctx.restore();
+
+        const paddingX = 5;
+        const textWidth = ctx.measureText(marker.label).width;
+        const boxW = Math.min(86, textWidth + paddingX * 2);
+        const boxH = 15;
+        const boxX = Math.max(area.left, Math.min(area.right - boxW, x - boxW / 2));
+        const boxY = area.top + 3;
+
+        ctx.fillStyle = this.markerColors.badgeBg;
+        ctx.strokeStyle = this.markerColors.stroke;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = this.markerColors.badgeText;
+        ctx.fillText(marker.label, boxX + boxW / 2, boxY + boxH / 2, boxW - 4);
+      }
+
+      ctx.restore();
+    },
+  };
 
   constructor() {
     effect(() => {
@@ -106,14 +173,16 @@ export class TelemetryChartComponent {
       const chartType = this.type();
       const xLabels = this.labels();
       const rawDatasets = this.datasets();
+      const markers = this.markers();
       const unit = this.yAxisUnit();
       const maxY = this.suggestedMax();
 
-      // Track theme & font changes so Light/Dark mode (including OS switches) repaints Canvas immediately.
       void this.themeService?.effectiveTheme();
       void this.themeService?.mode();
       void this.themeService?.themeColor();
       void this.themeService?.fontFamily();
+
+      this.activeMarkers = markers;
 
       if (!canvas || !probe) {
         return;
@@ -134,7 +203,7 @@ export class TelemetryChartComponent {
         return;
       }
 
-      const config = this.buildConfig(probe, chartType, xLabels, rawDatasets, unit, maxY);
+      const config = this.buildConfig(probe, canvas, chartType, xLabels, rawDatasets, unit, maxY);
 
       if (this.chartInstance && this.renderedType === chartType) {
         this.chartInstance.data = config.data;
@@ -159,8 +228,10 @@ export class TelemetryChartComponent {
   buildConfigForTesting(
     probe: HTMLElement,
   ): ChartConfiguration<'line' | 'bar', (number | null)[], string> {
+    this.activeMarkers = this.markers();
     return this.buildConfig(
       probe,
+      null,
       this.type(),
       this.labels(),
       this.datasets(),
@@ -173,8 +244,6 @@ export class TelemetryChartComponent {
     if (typeof getComputedStyle === 'undefined') {
       return fallback;
     }
-    // Inline !important transition/animation disable prevents global reduced-motion
-    // 0.01ms transitions from returning the pre-transition color synchronously.
     probe.style.setProperty('transition', 'none', 'important');
     probe.style.setProperty('animation', 'none', 'important');
     probe.style.removeProperty('color');
@@ -198,6 +267,7 @@ export class TelemetryChartComponent {
 
   private buildConfig(
     probe: HTMLElement,
+    canvas: HTMLCanvasElement | null,
     chartType: 'line' | 'bar',
     xLabels: readonly string[],
     rawDatasets: readonly TelemetryChartDataset[],
@@ -213,6 +283,7 @@ export class TelemetryChartComponent {
 
     const textMuted = this.resolveColor(probe, 'var(--mat-sys-on-surface-variant)', '#6b7280');
     const textPrimary = this.resolveColor(probe, 'var(--mat-sys-on-surface)', '#1f2937');
+    const secondaryAccent = this.resolveColor(probe, COLOR_ROLE_VAR.secondary, '#7c3aed');
     const tooltipSurfaceOpaque = this.resolveColor(
       probe,
       isDark
@@ -227,6 +298,17 @@ export class TelemetryChartComponent {
     );
     const outline = this.resolveColor(probe, 'var(--mat-sys-outline-variant)', '#cbd5e1');
     const gridColor = toRgba(outline, 0.45);
+
+    this.markerColors = {
+      stroke: toRgba(secondaryAccent, 0.78),
+      badgeBg: tooltipSurfaceOpaque,
+      badgeText: secondaryAccent,
+      font: fontFamily,
+    };
+
+    const isCompactWidth =
+      (canvas?.clientWidth && canvas.clientWidth < 460) ||
+      (typeof window !== 'undefined' && window.innerWidth <= 600);
 
     const datasetUnits = rawDatasets.map((d) => d.unit ?? yAxisUnit);
     const datasetColors: string[] = [];
@@ -286,6 +368,7 @@ export class TelemetryChartComponent {
         labels: [...xLabels],
         datasets: chartDatasets,
       },
+      plugins: [this.releaseMarkersPlugin],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -351,12 +434,14 @@ export class TelemetryChartComponent {
         },
         scales: {
           x: {
+            offset: chartType === 'bar' || Boolean(isCompactWidth) || xLabels.length <= 2,
             ticks: {
               color: textMuted,
-              maxTicksLimit: 6,
+              align: 'inner',
+              maxTicksLimit: isCompactWidth ? 3 : 6,
               maxRotation: 0,
-              autoSkipPadding: 14,
-              padding: 4,
+              autoSkipPadding: isCompactWidth ? 18 : 14,
+              padding: 6,
               font: { family: fontFamily, size: 11 },
             },
             grid: {
@@ -373,7 +458,7 @@ export class TelemetryChartComponent {
             ticks: {
               color: textMuted,
               maxTicksLimit: 4,
-              padding: 4,
+              padding: 6,
               font: { family: fontFamily, size: 11 },
               callback: (val) => {
                 if (typeof val !== 'number') {

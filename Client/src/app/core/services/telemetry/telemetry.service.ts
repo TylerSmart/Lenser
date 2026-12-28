@@ -3,6 +3,8 @@ import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
 import {
+  ApplicationReleaseDto,
+  EndpointPerformanceDto,
   GlobalSearchResultDto,
   InboundRequestDetailDto,
   InboundRequestSummaryDto,
@@ -21,6 +23,8 @@ export interface RequestSearchParams {
   from?: string | null;
   to?: string | null;
   statusGroup?: string | null;
+  method?: string | null;
+  clientIp?: string | null;
   threatOnly?: boolean;
   search?: string | null;
   page?: number;
@@ -34,6 +38,7 @@ export interface LogSearchParams {
   from?: string | null;
   to?: string | null;
   minLevel?: number | null;
+  sourceRole?: number | null;
   traceId?: string | null;
   search?: string | null;
   page?: number;
@@ -49,6 +54,18 @@ export interface TraceSearchParams {
   errorsOnly?: boolean;
   minDurationMs?: number | null;
   search?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface EndpointLeaderboardParams {
+  applicationId?: string | null;
+  applicationIds?: readonly string[] | null;
+  environment?: number | null;
+  from?: string | null;
+  to?: string | null;
+  search?: string | null;
+  sortBy?: 'impact' | 'p95' | 'errors' | 'volume' | string | null;
   page?: number;
   pageSize?: number;
 }
@@ -106,6 +123,27 @@ export class TelemetryService {
   }): Observable<TelemetryTimeSeriesDto> {
     const params = this.buildParams(filters ?? {});
     return this.http.get<TelemetryTimeSeriesDto>(apiUrl('/telemetry/timeseries'), { params });
+  }
+
+  getEndpointLeaderboard(
+    filters: EndpointLeaderboardParams = {},
+  ): Observable<PagedResultDto<EndpointPerformanceDto>> {
+    const params = this.buildParams(filters);
+    return this.http.get<PagedResultDto<EndpointPerformanceDto>>(apiUrl('/telemetry/endpoints'), {
+      params,
+    });
+  }
+
+  getReleases(filters?: {
+    applicationId?: string | null;
+    applicationIds?: readonly string[] | null;
+    environment?: number | null;
+    from?: string | null;
+    to?: string | null;
+    windowMinutes?: number | null;
+  }): Observable<ApplicationReleaseDto[]> {
+    const params = this.buildParams(filters ?? {});
+    return this.http.get<ApplicationReleaseDto[]>(apiUrl('/telemetry/releases'), { params });
   }
 
   globalSearch(q: string, limit = 20): Observable<GlobalSearchResultDto> {

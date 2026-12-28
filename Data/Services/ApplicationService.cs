@@ -174,7 +174,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             );
         }
 
-        // Clear ExceptionOccurrence, MetricSample, MetricRollup, AlarmIncident, and AlarmRule links before removing Application/InboundRequestEvents (NoAction FKs)
+        // Clear ExceptionOccurrence, MetricSample, MetricRollup, AlarmIncident, AlarmRule, and AlarmSilenceWindow links before removing Application/InboundRequestEvents (NoAction FKs)
         if (dbContext.Database.IsRelational())
         {
             await dbContext
@@ -187,11 +187,20 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                 .MetricRollups.Where(r => r.ApplicationId == id)
                 .ExecuteDeleteAsync(cancellationToken);
             await dbContext
+                .AlarmSilenceWindows.Where(w => w.ApplicationId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
                 .AlarmIncidents.Where(i => i.ApplicationId == id)
                 .ExecuteDeleteAsync(cancellationToken);
             await dbContext
                 .AlarmRules.Where(r => r.ApplicationId == id)
                 .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
+                .SyntheticMonitors.Where(m => m.ApplicationId == id)
+                .ExecuteUpdateAsync(
+                    s => s.SetProperty(m => m.ApplicationId, (Guid?)null),
+                    cancellationToken
+                );
         }
         else
         {
@@ -220,6 +229,14 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                 dbContext.MetricRollups.RemoveRange(rollups);
             }
 
+            var silences = await dbContext
+                .AlarmSilenceWindows.Where(w => w.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            if (silences.Count > 0)
+            {
+                dbContext.AlarmSilenceWindows.RemoveRange(silences);
+            }
+
             var incidents = await dbContext
                 .AlarmIncidents.Where(i => i.ApplicationId == id)
                 .ToListAsync(cancellationToken);
@@ -234,6 +251,14 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             if (rules.Count > 0)
             {
                 dbContext.AlarmRules.RemoveRange(rules);
+            }
+
+            var monitors = await dbContext
+                .SyntheticMonitors.Where(m => m.ApplicationId == id)
+                .ToListAsync(cancellationToken);
+            foreach (var mon in monitors)
+            {
+                mon.ApplicationId = null;
             }
         }
 
@@ -475,19 +500,72 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             .Select(g => new { ApplicationId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.ApplicationId, x => x.Count, cancellationToken);
 
-        var recentRequests = await dbContext
+        var reqAggs = await dbContext
             .InboundRequestEvents.AsNoTracking()
             .Where(r => appIds.Contains(r.ApplicationId) && r.Timestamp >= windowStart)
+            .GroupBy(r => r.ApplicationId)
+            .Select(g => new
+            {
+                ApplicationId = g.Key,
+                Count = g.LongCount(),
+                Errors = g.LongCount(x => x.StatusCode >= 500),
+                Avg = g.Average(x => x.DurationMs),
+                MaxTimestamp = g.Max(x => x.Timestamp),
+            })
+            .ToListAsync(cancellationToken);
+
+        var latest5xxReqs = await dbContext
+            .InboundRequestEvents.AsNoTracking()
+            .Where(r =>
+                appIds.Contains(r.ApplicationId)
+                && r.Timestamp >= windowStart
+                && r.StatusCode >= 500
+            )
+            .OrderByDescending(r => r.Timestamp)
             .Select(r => new
             {
                 r.ApplicationId,
-                r.StatusCode,
-                r.DurationMs,
                 r.Method,
                 r.Path,
+                r.StatusCode,
                 r.Timestamp,
             })
+            .Take(200)
             .ToListAsync(cancellationToken);
+
+        var rollupP95ByApp = await dbContext
+            .MetricRollups.AsNoTracking()
+            .Where(r =>
+                r.ApplicationId.HasValue
+                && appIds.Contains(r.ApplicationId.Value)
+                && r.HostNodeId == null
+                && r.Granularity == MetricRollupGranularity.OneMinute
+                && r.BucketStart >= windowStart
+                && r.RequestCount > 0
+            )
+            .GroupBy(r => r.ApplicationId!.Value)
+            .Select(g => new { ApplicationId = g.Key, P95 = g.Max(x => x.P95DurationMs) })
+            .ToDictionaryAsync(x => x.ApplicationId, x => x.P95, cancellationToken);
+
+        var missingP95AppIds = reqAggs
+            .Where(a => a.Count > 0 && !rollupP95ByApp.ContainsKey(a.ApplicationId))
+            .Select(a => a.ApplicationId)
+            .ToList();
+        if (missingP95AppIds.Count > 0)
+        {
+            var rawDurations = await dbContext
+                .InboundRequestEvents.AsNoTracking()
+                .Where(r =>
+                    missingP95AppIds.Contains(r.ApplicationId) && r.Timestamp >= windowStart
+                )
+                .Select(r => new { r.ApplicationId, r.DurationMs })
+                .ToListAsync(cancellationToken);
+            foreach (var grp in rawDurations.GroupBy(x => x.ApplicationId))
+            {
+                var sorted = grp.Select(x => x.DurationMs).OrderBy(d => d).ToList();
+                rollupP95ByApp[grp.Key] = Math.Round(ComputePercentile(sorted, 0.95), 2);
+            }
+        }
 
         var errorLogs = await dbContext
             .LogEntries.AsNoTracking()
@@ -547,32 +625,35 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
             })
             .ToListAsync(cancellationToken);
 
-        var statsByApp = recentRequests
-            .GroupBy(r => r.ApplicationId)
+        var latest5xxByApp = latest5xxReqs
+            .GroupBy(x => x.ApplicationId)
             .ToDictionary(
                 g => g.Key,
                 g =>
                 {
-                    var durations = g.Select(x => x.DurationMs).OrderBy(d => d).ToList();
-                    var count = durations.Count;
-                    var errors = g.LongCount(x => x.StatusCode >= 500);
-                    var avg = count > 0 ? Math.Round(durations.Average(), 2) : 0;
-                    var p95 = count > 0 ? Math.Round(ComputePercentile(durations, 0.95), 2) : 0;
-                    var latest5xx = g.Where(x => x.StatusCode >= 500)
-                        .OrderByDescending(x => x.Timestamp)
-                        .Select(x => (x.Method, x.Path, x.StatusCode))
-                        .FirstOrDefault();
-                    var hasRecent15m = g.Any(x => x.Timestamp >= recentCutoff);
-                    return (
-                        Count: (long)count,
-                        Errors: errors,
-                        Avg: avg,
-                        P95: p95,
-                        Latest5xx: latest5xx,
-                        HasRecent15m: hasRecent15m
-                    );
+                    var x = g.First();
+                    return (x.Method, x.Path, x.StatusCode);
                 }
             );
+
+        var statsByApp = reqAggs.ToDictionary(
+            a => a.ApplicationId,
+            a =>
+            {
+                var p95 = rollupP95ByApp.TryGetValue(a.ApplicationId, out var rP95)
+                    ? Math.Round(rP95, 2)
+                    : 0;
+                latest5xxByApp.TryGetValue(a.ApplicationId, out var latest5xx);
+                return (
+                    Count: a.Count,
+                    Errors: a.Errors,
+                    Avg: Math.Round(a.Avg, 2),
+                    P95: p95,
+                    Latest5xx: latest5xx,
+                    HasRecent15m: a.MaxTimestamp >= recentCutoff
+                );
+            }
+        );
 
         var errorLogsByApp = errorLogs
             .GroupBy(l => l.ApplicationId)

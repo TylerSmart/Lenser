@@ -58,4 +58,26 @@ public interface IAlarmService
         string? traceId,
         CancellationToken cancellationToken = default
     );
+
+    Task<BulkIncidentActionResultDto> BulkAcknowledgeIncidentsAsync(
+        BulkIncidentActionRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<BulkIncidentActionResultDto> BulkResolveIncidentsAsync(
+        BulkIncidentActionRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<IReadOnlyList<AlarmSilenceWindowDto>> GetSilenceWindowsAsync(
+        bool activeOnly = false,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<AlarmSilenceWindowDto> CreateSilenceWindowAsync(
+        CreateAlarmSilenceWindowRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<bool> DeleteSilenceWindowAsync(Guid id, CancellationToken cancellationToken = default);
 }

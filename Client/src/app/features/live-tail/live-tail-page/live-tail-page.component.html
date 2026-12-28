@@ -75,6 +75,7 @@
             type="button"
             matSuffix
             mat-icon-button
+            class="compact-icon-btn"
             aria-label="Clear live stream filter"
             (click)="searchTerm.set('')"
           >
@@ -82,6 +83,14 @@
           </button>
         }
       </mat-form-field>
+
+      <mat-checkbox
+        [checked]="includeHostMetrics()"
+        (change)="includeHostMetrics.set($event.checked)"
+        data-testid="live-tail-host-metrics-toggle"
+      >
+        Include Host Metrics
+      </mat-checkbox>
     </div>
   </mat-card>
 

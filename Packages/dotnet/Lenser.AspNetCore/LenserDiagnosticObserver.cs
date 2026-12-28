@@ -17,6 +17,9 @@ public sealed class LenserDiagnosticObserver(
     private static readonly HttpRequestOptionsKey<long> StartTimestampKey = new(
         "Lenser.HttpOutStartTimestamp"
     );
+    private static readonly HttpRequestOptionsKey<DateTimeOffset> StartWallTimeKey = new(
+        "Lenser.HttpOutStartWallTime"
+    );
     private readonly ConcurrentDictionary<string, PropertyInfo?> _propCache = new(
         StringComparer.Ordinal
     );
@@ -118,6 +121,7 @@ public sealed class LenserDiagnosticObserver(
         }
 
         req.Options.Set(StartTimestampKey, Stopwatch.GetTimestamp());
+        req.Options.Set(StartWallTimeKey, DateTimeOffset.UtcNow);
 
         var suppressTraceParent =
             (
@@ -167,6 +171,9 @@ public sealed class LenserDiagnosticObserver(
             req.Options.TryGetValue(StartTimestampKey, out var startTs) && startTs > 0
                 ? Stopwatch.GetElapsedTime(startTs).TotalMilliseconds
                 : activity?.Duration.TotalMilliseconds ?? 0;
+        var startedAt = req.Options.TryGetValue(StartWallTimeKey, out var startWallTime)
+            ? startWallTime
+            : DateTimeOffset.UtcNow.AddMilliseconds(-Math.Max(0, durationMs));
         var statusCode = resp is not null ? (int)resp.StatusCode : (int?)null;
         var success = resp is not null && (int)resp.StatusCode < 400;
         var safePath = LenserRedactor.RedactOutboundPath(req.RequestUri);
@@ -182,7 +189,7 @@ public sealed class LenserDiagnosticObserver(
                 DurationMs: Math.Round(Math.Max(0, durationMs), 2),
                 StatusCode: statusCode,
                 Success: success,
-                Timestamp: DateTimeOffset.UtcNow
+                Timestamp: startedAt
             )
         );
     }
@@ -219,6 +226,9 @@ public sealed class LenserDiagnosticObserver(
         var firstLine = sanitizedSql.Split('\n', '\r')[0];
         var opName = firstLine.Length <= 120 ? firstLine : firstLine[..120];
         var metadata = JsonSerializer.Serialize(new { command = sanitizedSql });
+        var startedAt = DateTimeOffset.UtcNow.AddMilliseconds(
+            -Math.Max(0, duration.TotalMilliseconds)
+        );
 
         queue.EnqueueSpan(
             new LenserSpanPayload(
@@ -232,7 +242,7 @@ public sealed class LenserDiagnosticObserver(
                 StatusCode: null,
                 Success: success,
                 MetadataJson: metadata,
-                Timestamp: DateTimeOffset.UtcNow
+                Timestamp: startedAt
             )
         );
     }

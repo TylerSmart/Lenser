@@ -1,0 +1,145 @@
+<div class="monitor-detail-page">
+  <div class="page-header">
+    <div>
+      <a class="back-link" routerLink="/monitors">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        <span>All Monitors</span>
+      </a>
+      <h1>{{ detail()?.monitor?.name || 'Monitor Details' }}</h1>
+    </div>
+
+    @if (detail() && canOperate()) {
+      <button
+        type="button"
+        mat-flat-button
+        data-testid="monitor-detail-run-check-btn"
+        [disabled]="isChecking()"
+        (click)="runCheckNow()"
+      >
+        <mat-icon>play_arrow</mat-icon>
+        <span>{{ isChecking() ? 'Running Probe...' : 'Run Check Now' }}</span>
+      </button>
+    }
+  </div>
+
+  @if (isLoading() && !detail()) {
+    <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (detail(); as data) {
+    <mat-card class="summary-card">
+      <div class="meta-grid">
+        <div>
+          <span class="meta-label">Target</span>
+          <code>{{ data.monitor.targetUrlOrHost }}</code>
+        </div>
+        <div>
+          <span class="meta-label">Current Status</span>
+          <strong class="status-text">{{ formatStatus(data.monitor.lastStatus) }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">24h Uptime</span>
+          <strong>{{
+            data.monitor.uptimePercent24h !== null
+              ? (data.monitor.uptimePercent24h | number: '1.0-2') + '%'
+              : '—'
+          }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Latest Latency</span>
+          <strong>{{
+            data.monitor.lastLatencyMs !== null
+              ? (data.monitor.lastLatencyMs | number: '1.0-1') + ' ms'
+              : '—'
+          }}</strong>
+        </div>
+        @if (data.monitor.sslExpiresAt) {
+          <div>
+            <span class="meta-label">TLS Certificate Expiry</span>
+            <strong>
+              {{ data.monitor.sslExpiresAt | date: 'mediumDate' }} ({{
+                data.monitor.sslDaysRemaining
+              }}d left)
+            </strong>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    @if (data.checkHistory.length > 0) {
+      <mat-card class="chart-card">
+        <h2>Probe Latency History (24h)</h2>
+        <app-telemetry-chart
+          type="line"
+          [labels]="chartLabels()"
+          [datasets]="chartDatasets()"
+          ariaLabel="Synthetic monitor response time chart"
+          yAxisUnit=" ms"
+          [heightPx]="190"
+        />
+      </mat-card>
+    }
+
+    <mat-card class="app-table-card">
+      <div class="table-header">
+        <h2>Recent Check Executions ({{ data.checkHistory.length }})</h2>
+      </div>
+      <div class="app-table-scroll">
+        <table
+          mat-table
+          [dataSource]="data.checkHistory"
+          class="app-data-table mobile-stack-table"
+          aria-label="Monitor check executions"
+        >
+          <ng-container matColumnDef="timestamp">
+            <th mat-header-cell *matHeaderCellDef>Time</th>
+            <td mat-cell *matCellDef="let pt" class="nowrap-cell" data-label="Time">
+              {{ pt.timestamp | date: 'short' }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let pt" data-label="Status">
+              <span
+                class="pill status-pill"
+                [attr.data-status]="formatStatus(pt.status).toLowerCase()"
+              >
+                {{ formatStatus(pt.status) }}
+              </span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="statusCode">
+            <th mat-header-cell *matHeaderCellDef>HTTP</th>
+            <td mat-cell *matCellDef="let pt" data-label="HTTP">
+              {{ pt.statusCode ?? '—' }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="latencyMs">
+            <th mat-header-cell *matHeaderCellDef class="num-col">Latency</th>
+            <td mat-cell *matCellDef="let pt" class="num-col nowrap-cell" data-label="Latency">
+              {{ pt.latencyMs | number: '1.0-1' }} ms
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="sslDaysRemaining">
+            <th mat-header-cell *matHeaderCellDef>TLS Days</th>
+            <td mat-cell *matCellDef="let pt" data-label="TLS Days">
+              {{ pt.sslDaysRemaining !== null ? pt.sslDaysRemaining + 'd' : '—' }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="errorMessage">
+            <th mat-header-cell *matHeaderCellDef>Error</th>
+            <td mat-cell *matCellDef="let pt" class="err-cell" data-label="Error">
+              {{ pt.errorMessage || '—' }}
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="checkColumns"></tr>
+          <tr mat-row *matRowDef="let pt; columns: checkColumns"></tr>
+        </table>
+      </div>
+    </mat-card>
+  }
+</div>

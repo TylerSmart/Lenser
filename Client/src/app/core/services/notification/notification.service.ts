@@ -34,7 +34,9 @@ export class NotificationService {
   }
 
   refreshUnreadCountSafe(): void {
-    if (!this.authService.isAuthenticated()) {
+    const hasToken =
+      typeof this.authService.token === 'function' ? Boolean(this.authService.token()) : true;
+    if (!hasToken || !this.authService.isAuthenticated()) {
       this.unreadCount.set(0);
       return;
     }

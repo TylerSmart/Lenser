@@ -2,10 +2,13 @@ using System.ComponentModel;
 using System.Security.Claims;
 using App.Core.Alarms;
 using App.Core.Applications;
+using App.Core.Authentication;
 using App.Core.Exceptions;
 using App.Core.Hosts;
 using App.Core.Issues;
 using App.Core.Observability;
+using App.Core.Security;
+using App.Core.Synthetics;
 using App.Core.Telemetry;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -18,7 +21,9 @@ public sealed class LenserMcpTools(
     ITelemetryQueryService telemetryQueryService,
     IIssueService issueService,
     IHostService hostService,
-    IAlarmService alarmService
+    IAlarmService alarmService,
+    ISecurityRadarService securityRadarService,
+    ISyntheticMonitorService syntheticMonitorService
 )
 {
     [McpServerTool(
@@ -148,7 +153,7 @@ public sealed class LenserMcpTools(
         OpenWorld = false
     )]
     [Description(
-        "Update an exception issue status (Open, Resolved, Ignored) and optional ResolvedInVersion."
+        "Update an exception issue status (Open, Resolved, Ignored) and optional ResolvedInVersion. Requires Operator or Admin role."
     )]
     public Task<CallToolResult> UpdateIssueStatusAsync(
         [Description("Exception issue unique ID (Guid)")] Guid issueId,
@@ -162,11 +167,14 @@ public sealed class LenserMcpTools(
         return McpToolResultHelper.ExecuteAsync(
             user,
             async () =>
-                await issueService.UpdateIssueStatusAsync(
+            {
+                EnsureOperatorOrAdmin(user);
+                return await issueService.UpdateIssueStatusAsync(
                     issueId,
                     new UpdateIssueStatusRequest(status, resolvedInVersion),
                     cancellationToken
-                )
+                );
+            }
         );
     }
 
@@ -182,8 +190,14 @@ public sealed class LenserMcpTools(
         [Description("Optional application ID filter")] Guid? applicationId = null,
         [Description("Optional minimum level: Trace, Debug, Information, Warning, Error, Critical")]
             TelemetryLogLevel? minLevel = null,
+        [Description(
+            "Optional source role filter: DotNetApi, AngularClient, BackgroundWorker, HostAgent"
+        )]
+            TelemetrySourceRole? sourceRole = null,
         [Description("Optional W3C TraceId filter")] string? traceId = null,
         [Description("Optional text search across message and category")] string? search = null,
+        [Description("Optional ISO-8601 start timestamp")] DateTimeOffset? from = null,
+        [Description("Optional ISO-8601 end timestamp")] DateTimeOffset? to = null,
         [Description("Maximum results to return (1-100)")] int pageSize = 25,
         ClaimsPrincipal? user = null,
         CancellationToken cancellationToken = default
@@ -195,7 +209,10 @@ public sealed class LenserMcpTools(
                 await telemetryQueryService.SearchLogsAsync(
                     new LogEntryQuery(
                         ApplicationId: applicationId,
+                        From: from,
+                        To: to,
                         MinLevel: minLevel,
+                        SourceRole: sourceRole,
                         TraceId: traceId,
                         Search: search,
                         Page: 1,
@@ -223,6 +240,8 @@ public sealed class LenserMcpTools(
             bool threatOnly = false,
         [Description("Optional search term across path, route, traceId, and IP")]
             string? search = null,
+        [Description("Optional ISO-8601 start timestamp")] DateTimeOffset? from = null,
+        [Description("Optional ISO-8601 end timestamp")] DateTimeOffset? to = null,
         [Description("Maximum results to return (1-100)")] int pageSize = 25,
         ClaimsPrincipal? user = null,
         CancellationToken cancellationToken = default
@@ -234,6 +253,8 @@ public sealed class LenserMcpTools(
                 await telemetryQueryService.SearchInboundRequestsAsync(
                     new InboundRequestQuery(
                         ApplicationId: applicationId,
+                        From: from,
+                        To: to,
                         StatusGroup: statusGroup,
                         ClientIp: clientIp,
                         ThreatOnly: threatOnly,
@@ -254,7 +275,7 @@ public sealed class LenserMcpTools(
         OpenWorld = false
     )]
     [Description(
-        "Retrieve the full distributed W3C trace waterfall and correlated logs for a TraceId."
+        "Retrieve the full distributed W3C trace waterfall, N+1 SQL suspects, exceptions, and correlated logs for a TraceId."
     )]
     public Task<CallToolResult> GetTraceWaterfallAsync(
         [Description("W3C 32-hex TraceId")] string traceId,
@@ -314,6 +335,8 @@ public sealed class LenserMcpTools(
             double? minDurationMs = null,
         [Description("Optional search term across path, route template, or traceId")]
             string? search = null,
+        [Description("Optional ISO-8601 start timestamp")] DateTimeOffset? from = null,
+        [Description("Optional ISO-8601 end timestamp")] DateTimeOffset? to = null,
         [Description("Maximum results to return (1-100)")] int pageSize = 25,
         ClaimsPrincipal? user = null,
         CancellationToken cancellationToken = default
@@ -325,6 +348,8 @@ public sealed class LenserMcpTools(
                 await telemetryQueryService.SearchTracesAsync(
                     new TraceSearchQuery(
                         ApplicationId: applicationId,
+                        From: from,
+                        To: to,
                         ErrorsOnly: errorsOnly,
                         MinDurationMs: minDurationMs,
                         Search: search,
@@ -420,5 +445,203 @@ public sealed class LenserMcpTools(
                     cancellationToken
                 )
         );
+    }
+
+    [McpServerTool(
+        Name = "get_security_radar",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description(
+        "Get passive Security Radar threat probe counts, offending IPs, targeted paths, and recent threat requests."
+    )]
+    public Task<CallToolResult> GetSecurityRadarAsync(
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description("Lookback window in minutes (default 1440 = 24h)")] int windowMinutes = 1440,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await securityRadarService.GetRadarOverviewAsync(
+                    applicationId,
+                    Math.Clamp(windowMinutes, 5, 43200),
+                    cancellationToken: cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "get_application_timeseries",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description(
+        "Get rolled-up request throughput, HTTP errors, P50/P95/P99 latency, CPU/RAM/GC, and Core Web Vitals time-series buckets."
+    )]
+    public Task<CallToolResult> GetApplicationTimeseriesAsync(
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description("Window in minutes (default 60)")] int windowMinutes = 60,
+        [Description("Optional bucket granularity in minutes (1, 5, 15, 60, 360, 1440)")]
+            int? bucketMinutes = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await telemetryQueryService.GetTimeSeriesAsync(
+                    applicationId,
+                    Math.Clamp(windowMinutes, 5, 43200),
+                    bucketMinutes: bucketMinutes,
+                    cancellationToken: cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "get_endpoint_leaderboard",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description(
+        "Get slowest and highest-impact HTTP endpoints ranked by impact, p95 latency, errors, or volume."
+    )]
+    public Task<CallToolResult> GetEndpointLeaderboardAsync(
+        [Description("Optional application ID filter")] Guid? applicationId = null,
+        [Description("Sort order: impact (default), p95, errors, or volume")] string? sortBy = null,
+        [Description("Optional ISO-8601 start timestamp")] DateTimeOffset? from = null,
+        [Description("Optional ISO-8601 end timestamp")] DateTimeOffset? to = null,
+        [Description("Maximum results to return (1-50)")] int pageSize = 20,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await telemetryQueryService.GetEndpointLeaderboardAsync(
+                    new EndpointPerformanceQuery(
+                        ApplicationId: applicationId,
+                        From: from,
+                        To: to,
+                        SortBy: sortBy,
+                        Page: 1,
+                        PageSize: Math.Clamp(pageSize, 1, 50)
+                    ),
+                    cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "list_synthetic_monitors",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description(
+        "List synthetic HTTP/TCP uptime monitors with status, latency, 24h uptime percentage, and TLS certificate expiry."
+    )]
+    public Task<CallToolResult> ListSyntheticMonitorsAsync(
+        [Description("Optional linked application ID filter")] Guid? applicationId = null,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+                await syntheticMonitorService.GetMonitorsAsync(
+                    applicationId,
+                    cancellationToken: cancellationToken
+                )
+        );
+    }
+
+    [McpServerTool(
+        Name = "acknowledge_alarm_incident",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description("Acknowledge an active alarm incident by ID. Requires Operator or Admin role.")]
+    public Task<CallToolResult> AcknowledgeAlarmIncidentAsync(
+        [Description("Alarm incident unique ID (Guid)")] Guid incidentId,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+            {
+                EnsureOperatorOrAdmin(user);
+                return await alarmService.AcknowledgeIncidentAsync(incidentId, cancellationToken);
+            }
+        );
+    }
+
+    [McpServerTool(
+        Name = "resolve_alarm_incident",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false
+    )]
+    [Description("Resolve an alarm incident by ID. Requires Operator or Admin role.")]
+    public Task<CallToolResult> ResolveAlarmIncidentAsync(
+        [Description("Alarm incident unique ID (Guid)")] Guid incidentId,
+        ClaimsPrincipal? user = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return McpToolResultHelper.ExecuteAsync(
+            user,
+            async () =>
+            {
+                EnsureOperatorOrAdmin(user);
+                return await alarmService.ResolveIncidentAsync(incidentId, cancellationToken);
+            }
+        );
+    }
+
+    private static void EnsureOperatorOrAdmin(ClaimsPrincipal? user)
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        var roleClaims = user.FindAll(ClaimTypes.Role)
+            .Concat(user.FindAll("role"))
+            .Select(c => c.Value)
+            .ToList();
+
+        if (roleClaims.Count == 0)
+        {
+            throw new ForbiddenException("Operator or Admin role is required for this MCP tool.");
+        }
+
+        var isAllowed = roleClaims.Any(r =>
+            string.Equals(r, AppRoles.User, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r, AppRoles.Admin, StringComparison.OrdinalIgnoreCase)
+        );
+
+        if (!isAllowed)
+        {
+            throw new ForbiddenException("Operator or Admin role is required for this MCP tool.");
+        }
     }
 }

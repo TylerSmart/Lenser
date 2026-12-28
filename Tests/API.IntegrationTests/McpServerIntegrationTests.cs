@@ -192,6 +192,12 @@ public sealed class McpServerIntegrationTests
             ["get_trace_waterfall"] = (true, false, true, false),
             ["get_host_metrics"] = (true, false, true, false),
             ["list_alarm_incidents"] = (true, false, true, false),
+            ["get_security_radar"] = (true, false, true, false),
+            ["get_application_timeseries"] = (true, false, true, false),
+            ["get_endpoint_leaderboard"] = (true, false, true, false),
+            ["list_synthetic_monitors"] = (true, false, true, false),
+            ["acknowledge_alarm_incident"] = (false, false, true, false),
+            ["resolve_alarm_incident"] = (false, false, true, false),
         };
 
         Assert.HasCount(expectedAnnotations.Count, tools);

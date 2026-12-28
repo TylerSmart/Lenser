@@ -307,6 +307,39 @@ public sealed class NotificationChannelService(
         CancellationToken cancellationToken = default
     )
     {
+        return await DispatchAlarmEventAsync(
+            NotificationEventType.AlarmIncidentTriggered,
+            severity,
+            subject,
+            messageBody,
+            cancellationToken
+        );
+    }
+
+    public async Task<int> DispatchAlarmIncidentResolvedAsync(
+        AlarmSeverity severity,
+        string subject,
+        string messageBody,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await DispatchAlarmEventAsync(
+            NotificationEventType.AlarmIncidentResolved,
+            severity,
+            subject,
+            messageBody,
+            cancellationToken
+        );
+    }
+
+    private async Task<int> DispatchAlarmEventAsync(
+        NotificationEventType eventType,
+        AlarmSeverity severity,
+        string subject,
+        string messageBody,
+        CancellationToken cancellationToken
+    )
+    {
         var targets = await dbContext
             .NotificationChannels.Where(c => c.IsEnabled && c.MinSeverity <= severity)
             .ToListAsync(cancellationToken);
@@ -321,7 +354,7 @@ public sealed class NotificationChannelService(
         {
             var log = await DispatchSingleAsync(
                 ch,
-                NotificationEventType.AlarmIncidentTriggered,
+                eventType,
                 severity,
                 subject,
                 messageBody,

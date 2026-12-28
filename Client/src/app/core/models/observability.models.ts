@@ -5,7 +5,7 @@ export type IngestionKeyType = 'BackendOrRelay' | 'PublicBrowser' | 0 | 1;
 export type TelemetrySourceRole = 'DotNetApi' | 'AngularClient' | 'HostAgent' | 0 | 1 | 2;
 export type TelemetryLogLevel =
   'Trace' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Critical' | 0 | 1 | 2 | 3 | 4 | 5;
-export type TimeRangePreset = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | '90d';
+export type TimeRangePreset = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | '90d' | 'custom';
 export type TimeGranularityPreset = 'auto' | '1m' | '5m' | '15m' | '1h' | '6h' | '1d';
 
 export interface ApplicationHealthSignalDto {
@@ -96,6 +96,14 @@ export interface CreateIngestionKeyRequest {
   readonly keyType: number;
   readonly allowedOrigins?: string | null;
   readonly rateLimitRps: number;
+}
+
+export interface TestTelemetryResultDto {
+  readonly applicationId: string;
+  readonly traceId: string;
+  readonly acceptedRequests: number;
+  readonly acceptedSpans: number;
+  readonly acceptedLogs: number;
 }
 
 export interface InboundRequestSummaryDto {
@@ -194,6 +202,25 @@ export interface TraceSummaryDto {
   readonly logCount: number;
   readonly hasErrors: boolean;
   readonly startedAt: string;
+  readonly duplicateSqlSpanCount?: number;
+  readonly hasNPlusOneSuspect?: boolean;
+}
+
+export interface TraceExceptionSummaryDto {
+  readonly occurrenceId: string;
+  readonly issueId: string;
+  readonly exceptionType: string;
+  readonly message: string;
+  readonly spanId: string | null;
+  readonly culprit: string | null;
+  readonly timestamp: string;
+}
+
+export interface TraceNPlusOneSuspectDto {
+  readonly normalizedSql: string;
+  readonly executionCount: number;
+  readonly totalDurationMs: number;
+  readonly spanIds: readonly string[];
 }
 
 export interface TraceWaterfallNodeDto {
@@ -223,6 +250,34 @@ export interface TraceWaterfallDto {
   readonly errorCount: number;
   readonly nodes: readonly TraceWaterfallNodeDto[];
   readonly logs: readonly LogEntryDto[];
+  readonly exceptions?: readonly TraceExceptionSummaryDto[] | null;
+  readonly nPlusOneSuspects?: readonly TraceNPlusOneSuspectDto[] | null;
+}
+
+export interface EndpointPerformanceDto {
+  readonly applicationId: string;
+  readonly applicationName: string;
+  readonly method: string;
+  readonly endpoint: string;
+  readonly requestCount: number;
+  readonly error4xxCount: number;
+  readonly error5xxCount: number;
+  readonly errorRatePercent: number;
+  readonly avgDurationMs: number;
+  readonly p50DurationMs: number;
+  readonly p95DurationMs: number;
+  readonly totalDurationMs: number;
+  readonly avgSqlSpansPerReq: number;
+}
+
+export interface ApplicationReleaseDto {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly applicationName: string;
+  readonly appVersion: string;
+  readonly firstSeenAt: string;
+  readonly lastSeenAt: string;
+  readonly notes: string | null;
 }
 
 export interface RetentionSettingsDto {
@@ -245,6 +300,7 @@ export interface TableStorageStatDto {
   readonly totalRows: number;
   readonly expiredRows: number;
   readonly retentionPolicySummary: string;
+  readonly estimatedSizeBytes?: number | null;
 }
 
 export interface ApplicationRetentionOverrideDto {
@@ -261,6 +317,10 @@ export interface StorageInspectionDto {
   readonly totalExpiredRows: number;
   readonly tables: readonly TableStorageStatDto[];
   readonly applicationOverrides: readonly ApplicationRetentionOverrideDto[];
+  readonly totalDatabaseSizeBytes?: number | null;
+  readonly sourceMapDiskBytes?: number;
+  readonly sourceMapArtifactCount?: number;
+  readonly expiredSourceMapCount?: number;
 }
 
 export interface RetentionPurgeResultDto {
@@ -403,10 +463,26 @@ export interface ExceptionOccurrenceDto {
   readonly timestamp: string;
 }
 
+export interface IssueOccurrenceBucketDto {
+  readonly bucketStart: string;
+  readonly count: number;
+}
+
 export interface ExceptionIssueDetailDto {
   readonly issue: ExceptionIssueSummaryDto;
   readonly latestOccurrence: ExceptionOccurrenceDto | null;
   readonly recentOccurrences: readonly ExceptionOccurrenceDto[];
+  readonly occurrenceHistory?: readonly IssueOccurrenceBucketDto[] | null;
+}
+
+export interface BulkUpdateIssueStatusRequest {
+  readonly issueIds: readonly string[];
+  readonly status: number;
+  readonly resolvedInVersion?: string | null;
+}
+
+export interface BulkIssueStatusResultDto {
+  readonly updatedCount: number;
 }
 
 export function formatIssueStatusLabel(value: number | string): string {
@@ -669,6 +745,8 @@ export interface AlarmRuleDto {
   readonly isEnabled: boolean;
   readonly createdAt: string;
   readonly modifiedAt: string;
+  readonly autoResolve?: boolean;
+  readonly autoResolveConsecutiveHealthyChecks?: number;
 }
 
 export interface SaveAlarmRuleRequest {
@@ -681,6 +759,8 @@ export interface SaveAlarmRuleRequest {
   readonly applicationId?: string | null;
   readonly hostNodeId?: string | null;
   readonly isEnabled: boolean;
+  readonly autoResolve?: boolean;
+  readonly autoResolveConsecutiveHealthyChecks?: number;
 }
 
 export interface AlarmIncidentDto {
@@ -702,6 +782,8 @@ export interface AlarmIncidentDto {
   readonly acknowledgedAt: string | null;
   readonly acknowledgedByUserId: string | null;
   readonly resolvedAt: string | null;
+  readonly isAutoResolved?: boolean;
+  readonly resolutionNote?: string | null;
 }
 
 export interface AlarmEvaluationSummaryDto {
@@ -709,6 +791,101 @@ export interface AlarmEvaluationSummaryDto {
   readonly incidentsTriggered: number;
   readonly notificationsDispatched: number;
   readonly evaluatedAt: string;
+  readonly incidentsAutoResolved?: number;
+}
+
+export interface BulkIncidentActionRequest {
+  readonly incidentIds?: readonly string[] | null;
+  readonly statusFilter?: number | null;
+  readonly applicationIds?: readonly string[] | null;
+}
+
+export interface BulkIncidentActionResultDto {
+  readonly updatedCount: number;
+}
+
+export interface AlarmSilenceWindowDto {
+  readonly id: string;
+  readonly name: string;
+  readonly applicationId: string | null;
+  readonly applicationName: string | null;
+  readonly hostNodeId: string | null;
+  readonly hostName: string | null;
+  readonly alarmRuleId: string | null;
+  readonly alarmRuleName: string | null;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly reason: string | null;
+  readonly isActive: boolean;
+  readonly createdAt: string;
+}
+
+export interface CreateAlarmSilenceWindowRequest {
+  readonly name: string;
+  readonly durationMinutes: number;
+  readonly applicationId?: string | null;
+  readonly hostNodeId?: string | null;
+  readonly alarmRuleId?: string | null;
+  readonly startsAt?: string | null;
+  readonly reason?: string | null;
+}
+
+export type SyntheticMonitorType = 'Http' | 'Tcp' | 0 | 1;
+export type SyntheticCheckStatus = 'Up' | 'Degraded' | 'Down' | 0 | 1 | 2;
+
+export interface SyntheticCheckPointDto {
+  readonly timestamp: string;
+  readonly status: number | string;
+  readonly statusCode: number | null;
+  readonly latencyMs: number;
+  readonly errorMessage: string | null;
+  readonly sslExpiresAt: string | null;
+  readonly sslDaysRemaining: number | null;
+}
+
+export interface SyntheticMonitorSummaryDto {
+  readonly id: string;
+  readonly applicationId: string | null;
+  readonly applicationName: string | null;
+  readonly name: string;
+  readonly monitorType: number | string;
+  readonly targetUrlOrHost: string;
+  readonly expectedStatusCode: number;
+  readonly expectedBodySubstring: string | null;
+  readonly intervalSeconds: number;
+  readonly timeoutSeconds: number;
+  readonly sslWarningDays: number | null;
+  readonly isEnabled: boolean;
+  readonly lastStatus: number | string | null;
+  readonly lastCheckedAt: string | null;
+  readonly lastLatencyMs: number | null;
+  readonly lastStatusCode: number | null;
+  readonly lastError: string | null;
+  readonly sslExpiresAt: string | null;
+  readonly sslDaysRemaining: number | null;
+  readonly consecutiveFailures: number;
+  readonly uptimePercent24h: number | null;
+  readonly recentChecks: readonly SyntheticCheckPointDto[];
+  readonly createdAt: string;
+  readonly modifiedAt: string;
+}
+
+export interface SyntheticMonitorDetailDto {
+  readonly monitor: SyntheticMonitorSummaryDto;
+  readonly checkHistory: readonly SyntheticCheckPointDto[];
+}
+
+export interface SaveSyntheticMonitorRequest {
+  readonly name: string;
+  readonly monitorType: number;
+  readonly targetUrlOrHost: string;
+  readonly expectedStatusCode: number;
+  readonly expectedBodySubstring?: string | null;
+  readonly intervalSeconds: number;
+  readonly timeoutSeconds: number;
+  readonly sslWarningDays?: number | null;
+  readonly applicationId?: string | null;
+  readonly isEnabled: boolean;
 }
 
 export interface NotificationChannelDto {
@@ -830,6 +1007,50 @@ export function formatAlarmRuleTypeLabel(value: number | string): string {
     case 6:
     case 'HeartbeatMissing':
       return 'Heartbeat Missing';
+    case 7:
+    case 'GpuThermalThreshold':
+      return 'GPU Thermal Threshold';
+    case 8:
+    case 'SyntheticMonitorDown':
+      return 'Synthetic Monitor Down';
+    case 9:
+    case 'SslCertificateExpiring':
+      return 'TLS Cert Expiring';
+    default:
+      return String(value);
+  }
+}
+
+export function formatSourceRoleLabel(value: number | string): string {
+  switch (value) {
+    case 0:
+    case 'DotNetApi':
+      return '.NET API';
+    case 1:
+    case 'AngularClient':
+      return 'Browser SPA';
+    case 2:
+    case 'HostAgent':
+      return 'Lenser.Agent';
+    default:
+      return String(value);
+  }
+}
+
+export function formatSyntheticStatusLabel(value: number | string | null | undefined): string {
+  switch (value) {
+    case 0:
+    case 'Up':
+      return 'Up';
+    case 1:
+    case 'Degraded':
+      return 'Degraded';
+    case 2:
+    case 'Down':
+      return 'Down';
+    case null:
+    case undefined:
+      return 'Pending';
     default:
       return String(value);
   }

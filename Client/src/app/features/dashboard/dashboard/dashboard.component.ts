@@ -16,6 +16,8 @@ import { APP_STORAGE_PREFIX } from '../../../app.branding';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ApplicationDto,
+  ApplicationReleaseDto,
+  EndpointPerformanceDto,
   ObservabilityOverviewDto,
   TelemetryTimeSeriesDto,
   formatEnvironmentLabel,
@@ -29,6 +31,7 @@ import { TelemetryService } from '../../../core/services/telemetry/telemetry.ser
 import {
   TelemetryChartComponent,
   TelemetryChartDataset,
+  TelemetryChartMarker,
 } from '../../../shared/components/telemetry-chart/telemetry-chart.component';
 import { ApplicationDialogComponent } from '../../applications/application-dialog/application-dialog.component';
 
@@ -112,6 +115,8 @@ export class DashboardComponent {
 
   protected readonly overview = signal<ObservabilityOverviewDto | null>(null);
   protected readonly timeSeries = signal<TelemetryTimeSeriesDto | null>(null);
+  protected readonly releases = signal<readonly ApplicationReleaseDto[]>([]);
+  protected readonly topEndpoints = signal<readonly EndpointPerformanceDto[]>([]);
   protected readonly isLoading = signal(true);
 
   protected readonly activeBucketLabel = computed<string>(() => {
@@ -138,12 +143,49 @@ export class DashboardComponent {
         return dt.toLocaleString(undefined, {
           month: 'short',
           day: 'numeric',
-          hour: '2-digit',
+          hour: 'numeric',
           minute: '2-digit',
         });
       }
-      return dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      return dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     });
+  });
+
+  protected readonly releaseMarkers = computed<readonly TelemetryChartMarker[]>(() => {
+    const pts = this.timeSeries()?.points ?? [];
+    const rels = this.releases();
+    if (pts.length === 0 || rels.length === 0) return [];
+
+    const bucketMs = pts.map((p) => Date.parse(p.bucketStart));
+    const minTs = bucketMs[0] ?? 0;
+    const maxTs = (bucketMs[bucketMs.length - 1] ?? 0) + 3600_000;
+    const grouped = new Map<number, string[]>();
+
+    for (const rel of rels) {
+      const seenMs = Date.parse(rel.firstSeenAt);
+      if (Number.isNaN(seenMs) || seenMs < minTs - 1800_000 || seenMs > maxTs) {
+        continue;
+      }
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < bucketMs.length; i++) {
+        const diff = Math.abs(bucketMs[i] - seenMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      const list = grouped.get(bestIdx) ?? [];
+      if (!list.includes(rel.appVersion)) {
+        list.push(rel.appVersion);
+        grouped.set(bestIdx, list);
+      }
+    }
+
+    return Array.from(grouped.entries()).map(([index, versions]) => ({
+      index,
+      label: versions.length === 1 ? `v${versions[0]}` : `${versions.length} rels`,
+    }));
   });
 
   protected readonly throughputDatasets = computed<readonly TelemetryChartDataset[]>(() => {
@@ -428,6 +470,7 @@ export class DashboardComponent {
     const windowMinutes = this.contextService.getWindowMinutes();
     const bucketMinutes = this.contextService.getBucketMinutes?.() ?? null;
     const env = this.contextService.selectedEnvironment?.() ?? null;
+    const { from, to } = this.contextService.getTimeWindow();
 
     if (!silent) {
       this.isRefreshing.set(true);
@@ -441,21 +484,47 @@ export class DashboardComponent {
       overview: this.telemetryService.getOverview({
         applicationIds: appIds,
         environment: env,
+        from,
+        to,
         windowMinutes,
       }),
       timeSeries: this.telemetryService
         .getTimeSeries({ applicationIds: appIds, windowMinutes, bucketMinutes })
         .pipe(catchError(() => of(null))),
+      releases: (
+        this.telemetryService.getReleases?.({
+          applicationIds: appIds,
+          environment: env,
+          from,
+          to,
+          windowMinutes,
+        }) ?? of([])
+      ).pipe(catchError(() => of([]))),
+      endpoints: (
+        this.telemetryService.getEndpointLeaderboard?.({
+          applicationIds: appIds,
+          environment: env,
+          from,
+          to,
+          sortBy: 'impact',
+          page: 1,
+          pageSize: 5,
+        }) ?? of(null)
+      ).pipe(catchError(() => of(null))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ overview, timeSeries }) => {
+        next: ({ overview, timeSeries, releases, endpoints }) => {
           if (seq !== this.refreshSeq) {
             return;
           }
           this.overview.set(overview);
           if (timeSeries) {
             this.timeSeries.set(timeSeries);
+          }
+          this.releases.set(releases);
+          if (endpoints) {
+            this.topEndpoints.set(endpoints.items);
           }
           this.isLoading.set(false);
           if (!silent) {

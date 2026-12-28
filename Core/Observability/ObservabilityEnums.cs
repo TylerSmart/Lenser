@@ -88,6 +88,9 @@ public enum AlarmRuleType
     HighP95Latency = 4,
     ResourceSaturation = 5,
     HeartbeatMissing = 6,
+    GpuThermalThreshold = 7,
+    SyntheticMonitorDown = 8,
+    SslCertificateExpiring = 9,
 }
 
 public enum AlarmSeverity
@@ -118,4 +121,18 @@ public enum NotificationEventType
     TestNotification = 0,
     ScheduledDigest = 1,
     AlarmIncidentTriggered = 2,
+    AlarmIncidentResolved = 3,
+}
+
+public enum SyntheticMonitorType
+{
+    Http = 0,
+    Tcp = 1,
+}
+
+public enum SyntheticCheckStatus
+{
+    Up = 0,
+    Degraded = 1,
+    Down = 2,
 }

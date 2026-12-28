@@ -30,6 +30,10 @@ public sealed class AlarmRule : IAuditable
 
     public bool IsEnabled { get; set; } = true;
 
+    public bool AutoResolve { get; set; } = true;
+
+    public int AutoResolveConsecutiveHealthyChecks { get; set; } = 2;
+
     public ICollection<AlarmIncident> Incidents { get; set; } = new List<AlarmIncident>();
 
     public DateTimeOffset CreatedAt { get; set; }

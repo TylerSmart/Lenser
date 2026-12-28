@@ -335,6 +335,9 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 .MetricRollups.Where(r => r.HostNodeId == id)
                 .ExecuteDeleteAsync(cancellationToken);
             await dbContext
+                .AlarmSilenceWindows.Where(w => w.HostNodeId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await dbContext
                 .AlarmIncidents.Where(i => i.HostNodeId == id)
                 .ExecuteDeleteAsync(cancellationToken);
             await dbContext
@@ -368,6 +371,11 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 .MetricRollups.Where(r => r.HostNodeId == id)
                 .ToListAsync(cancellationToken);
             dbContext.MetricRollups.RemoveRange(rollups);
+
+            var silences = await dbContext
+                .AlarmSilenceWindows.Where(w => w.HostNodeId == id)
+                .ToListAsync(cancellationToken);
+            dbContext.AlarmSilenceWindows.RemoveRange(silences);
 
             var incidents = await dbContext
                 .AlarmIncidents.Where(i => i.HostNodeId == id)

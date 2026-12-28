@@ -52,4 +52,18 @@ public interface ITelemetryQueryService
         int limit = 20,
         CancellationToken cancellationToken = default
     );
+
+    Task<PagedResultDto<EndpointPerformanceDto>> GetEndpointLeaderboardAsync(
+        EndpointPerformanceQuery query,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<IReadOnlyList<ApplicationReleaseDto>> GetReleasesAsync(
+        Guid? applicationId = null,
+        ApplicationEnvironment? environment = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null,
+        IReadOnlyList<Guid>? applicationIds = null,
+        CancellationToken cancellationToken = default
+    );
 }

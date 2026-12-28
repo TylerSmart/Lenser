@@ -145,6 +145,22 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'monitors',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/synthetics/monitors-page/monitors-page.component').then(
+            (m) => m.MonitorsPageComponent,
+          ),
+      },
+      {
+        path: 'monitors/:id',
+        data: { fullWidth: true },
+        loadComponent: () =>
+          import('./features/synthetics/monitor-detail-page/monitor-detail-page.component').then(
+            (m) => m.MonitorDetailPageComponent,
+          ),
+      },
+      {
         path: 'settings',
         data: { fullWidth: true },
         loadComponent: () =>

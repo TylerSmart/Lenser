@@ -154,6 +154,29 @@ public sealed class IngestionService(
         );
     }
 
+    public async Task<IngestBatchResultDto> IngestForApplicationAsync(
+        Guid applicationId,
+        IngestBatchRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var _ = LenserSuppressionScope.Begin();
+
+        var application =
+            await dbContext.Applications.FirstOrDefaultAsync(
+                a => a.Id == applicationId,
+                cancellationToken
+            ) ?? throw new NotFoundException($"Application '{applicationId}' was not found.");
+
+        return await PersistBatchAsync(
+            application,
+            null,
+            request,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
+    }
+
     private async Task<IngestBatchResultDto> PersistBatchAsync(
         Application application,
         string? fallbackClientIp,
@@ -270,6 +293,16 @@ public sealed class IngestionService(
         var appVersion = Truncate(request.AppVersion, 100);
         var batchRequestsBySpan = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         var liveEvents = new List<LiveTelemetryEventDto>();
+
+        if (!string.IsNullOrWhiteSpace(appVersion))
+        {
+            await EnsureApplicationReleaseTrackedAsync(
+                application.Id,
+                appVersion,
+                now,
+                cancellationToken
+            );
+        }
 
         if (request.Requests is { Count: > 0 })
         {
@@ -793,6 +826,7 @@ public sealed class IngestionService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        memoryCache.Remove(TelemetryQueryService.RollupRefreshGateCacheKey);
 
         if (rollupService is not null)
         {
@@ -1082,6 +1116,44 @@ public sealed class IngestionService(
         }
 
         return true;
+    }
+
+    private async Task EnsureApplicationReleaseTrackedAsync(
+        Guid applicationId,
+        string appVersion,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        var cacheKey = $"lenser:release:{applicationId:N}:{appVersion}";
+        if (memoryCache.TryGetValue(cacheKey, out _))
+        {
+            return;
+        }
+
+        var existing = await dbContext.ApplicationReleases.FirstOrDefaultAsync(
+            r => r.ApplicationId == applicationId && r.AppVersion == appVersion,
+            cancellationToken
+        );
+        if (existing is null)
+        {
+            dbContext.ApplicationReleases.Add(
+                new ApplicationRelease
+                {
+                    Id = Guid.NewGuid(),
+                    ApplicationId = applicationId,
+                    AppVersion = appVersion,
+                    FirstSeenAt = now,
+                    LastSeenAt = now,
+                }
+            );
+        }
+        else if (now > existing.LastSeenAt)
+        {
+            existing.LastSeenAt = now;
+        }
+
+        memoryCache.Set(cacheKey, true, TimeSpan.FromHours(6));
     }
 
     private sealed class RateCounter

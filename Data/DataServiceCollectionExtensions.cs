@@ -11,6 +11,7 @@ using App.Core.Retention;
 using App.Core.Rollups;
 using App.Core.Security;
 using App.Core.SourceMaps;
+using App.Core.Synthetics;
 using App.Core.Telemetry;
 using App.Data.Auditing;
 using App.Data.Services;
@@ -80,6 +81,7 @@ public static class DataServiceCollectionExtensions
         services.AddScoped<ISecurityRadarService, SecurityRadarService>();
         services.AddScoped<INotificationChannelService, NotificationChannelService>();
         services.AddScoped<IAlarmService, AlarmService>();
+        services.AddScoped<ISyntheticMonitorService, SyntheticMonitorService>();
         services.AddScoped<IPushNotificationService, PushNotificationService>();
         services.AddScoped<INotificationService, NotificationService>();
 

@@ -159,6 +159,23 @@ export class HostsPageComponent {
     this.showAgentSetup.update((v) => !v);
   }
 
+  async copySnippet(text: string, label: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.snackBar.open(`${label} copied to clipboard.`, 'Close', { duration: 2400 });
+    } catch {
+      this.snackBar.open('Copy failed — select and copy manually.', 'Close', { duration: 2500 });
+    }
+  }
+
+  get dotnetAgentSnippet(): string {
+    return `dotnet tool install --global TylerSmart.Lenser.Agent\nlenser-agent --endpoint ${this.currentOrigin} --key lns_in_YOUR_KEY --host-name ollama-gpu-01`;
+  }
+
+  get dockerAgentSnippet(): string {
+    return `docker run -d --name lenser-agent --gpus all --restart unless-stopped \\\n  -e LENSER_ENDPOINT=${this.currentOrigin} \\\n  -e LENSER_INGESTION_KEY=lns_in_YOUR_KEY \\\n  -e LENSER_HOST_NAME=truenas-scale \\\n  ghcr.io/tylersmart/lenser-agent:latest`;
+  }
+
   pruneOfflineHosts(): void {
     if (this.isPruning()) return;
 

@@ -163,10 +163,21 @@
   color: var(--mat-sys-on-secondary-container);
 }
 
-.trace-link {
+.trace-link,
+.pivot-link {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--mat-sys-primary);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.pill.tag-pill.pivot-link {
+  font-size: 0.72rem;
+  color: var(--mat-sys-on-primary-container);
 }
 
 .empty-note {

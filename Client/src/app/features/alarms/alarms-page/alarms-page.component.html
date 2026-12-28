@@ -3,8 +3,8 @@
     <div>
       <h1>Alarms, Incidents &amp; Notifications</h1>
       <p class="subtitle">
-        Pre-seeded 7-rule alarm pack with cooldowns, deduplication, and multi-channel outbound
-        alerts (ntfy, Slack, Pushover, SMTP).
+        Pre-seeded 10-rule alarm pack with sustained evaluation, auto-resolution, silence windows,
+        and multi-channel alerts.
       </p>
     </div>
 
@@ -64,6 +64,36 @@
           </div>
         </mat-card>
 
+        @if (canOperate() && selectedIncidentIds().size > 0) {
+          <mat-card class="bulk-bar" data-testid="alarms-bulk-bar">
+            <span>
+              <strong>{{ selectedIncidentIds().size }}</strong>
+              {{ selectedIncidentIds().size === 1 ? 'incident selected' : 'incidents selected' }}
+            </span>
+            <div class="bulk-actions">
+              <button
+                type="button"
+                mat-flat-button
+                data-testid="bulk-ack-incidents-btn"
+                [disabled]="isBulkWorking()"
+                (click)="bulkAcknowledge()"
+              >
+                Acknowledge Selected
+              </button>
+              <button
+                type="button"
+                mat-stroked-button
+                data-testid="bulk-resolve-incidents-btn"
+                [disabled]="isBulkWorking()"
+                (click)="bulkResolve()"
+              >
+                Resolve Selected
+              </button>
+              <button type="button" mat-button (click)="clearIncidentSelection()">Clear</button>
+            </div>
+          </mat-card>
+        }
+
         @if (isLoading()) {
           <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
         } @else if (incidents().length === 0) {
@@ -79,6 +109,24 @@
                 class="app-data-table mobile-stack-table"
                 aria-label="Alarm incidents"
               >
+                <ng-container matColumnDef="select">
+                  <th mat-header-cell *matHeaderCellDef class="select-col">
+                    <mat-checkbox
+                      aria-label="Select all visible incidents"
+                      [checked]="allVisibleIncidentsSelected()"
+                      (change)="toggleSelectAllIncidents($event.checked)"
+                    />
+                  </th>
+                  <td mat-cell *matCellDef="let inc" class="select-col">
+                    <mat-checkbox
+                      [attr.aria-label]="'Select ' + inc.title"
+                      [checked]="selectedIncidentIds().has(inc.id)"
+                      (change)="toggleSelectIncident(inc.id, $event.checked)"
+                      data-testid="incident-select-checkbox"
+                    />
+                  </td>
+                </ng-container>
+
                 <ng-container matColumnDef="severity">
                   <th mat-header-cell *matHeaderCellDef>Severity</th>
                   <td mat-cell *matCellDef="let inc" data-label="Severity">
@@ -97,6 +145,23 @@
                     <div class="incident-cell">
                       <strong class="item-title">{{ inc.title }}</strong>
                       <p class="item-summary">{{ inc.summary }}</p>
+                      @if (inc.resolutionNote) {
+                        <p class="resolution-note">{{ inc.resolutionNote }}</p>
+                      }
+                      @if (parseEvidenceLinks(inc).length > 0) {
+                        <div class="evidence-links" data-testid="incident-evidence-links">
+                          @for (link of parseEvidenceLinks(inc); track link.label) {
+                            <a
+                              class="evidence-chip"
+                              [routerLink]="link.route"
+                              [queryParams]="link.queryParams"
+                            >
+                              <mat-icon aria-hidden="true">{{ link.icon }}</mat-icon>
+                              <span>{{ link.label }}</span>
+                            </a>
+                          }
+                        </div>
+                      }
                     </div>
                   </td>
                 </ng-container>
@@ -121,12 +186,19 @@
                 <ng-container matColumnDef="status">
                   <th mat-header-cell *matHeaderCellDef>Status</th>
                   <td mat-cell *matCellDef="let inc" data-label="Status">
-                    <span
-                      class="pill status-pill"
-                      [attr.data-status]="formatStatus(inc.status).toLowerCase()"
-                    >
-                      {{ formatStatus(inc.status) }}
-                    </span>
+                    <div class="pill-group">
+                      <span
+                        class="pill status-pill"
+                        [attr.data-status]="formatStatus(inc.status).toLowerCase()"
+                      >
+                        {{ formatStatus(inc.status) }}
+                      </span>
+                      @if (inc.isAutoResolved) {
+                        <span class="pill auto-resolved-pill" data-testid="auto-resolved-pill">
+                          Auto-resolved
+                        </span>
+                      }
+                    </div>
                   </td>
                 </ng-container>
 
@@ -174,10 +246,10 @@
                   </td>
                 </ng-container>
 
-                <tr mat-header-row *matHeaderRowDef="incidentColumns"></tr>
+                <tr mat-header-row *matHeaderRowDef="incidentColumns()"></tr>
                 <tr
                   mat-row
-                  *matRowDef="let inc; columns: incidentColumns"
+                  *matRowDef="let inc; columns: incidentColumns()"
                   [class.highlighted-row]="highlightedIncidentId() === inc.id"
                   data-testid="incident-card"
                 ></tr>
@@ -320,6 +392,151 @@
       </div>
     </mat-tab>
 
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span class="tab-label-inner" data-testid="tab-silences">
+          <mat-icon aria-hidden="true">notifications_off</mat-icon>
+          <span>Silences ({{ silences().length }})</span>
+        </span>
+      </ng-template>
+
+      <div class="tab-pane">
+        @if (canOperate()) {
+          <mat-card class="item-card" data-testid="create-silence-card">
+            <h2>Create Maintenance / Silence Window</h2>
+            <p class="subtitle">
+              Suppresses new incident creation for matching applications, rules, or hosts while
+              keeping telemetry flowing.
+            </p>
+            <form
+              #silenceFormDir="ngForm"
+              [formGroup]="silenceForm"
+              (ngSubmit)="createSilence()"
+              class="silence-form"
+            >
+              <div class="silence-presets">
+                <span>Presets:</span>
+                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(15)">
+                  15m
+                </button>
+                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(60)">
+                  1h
+                </button>
+                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(240)">
+                  4h
+                </button>
+                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(1440)">
+                  24h
+                </button>
+              </div>
+
+              <div class="silence-grid">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Silence Window Name</mat-label>
+                  <input
+                    matInput
+                    formControlName="name"
+                    placeholder="e.g. Database Migration Maintenance"
+                    data-testid="silence-name-input"
+                  />
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Duration (minutes)</mat-label>
+                  <input matInput type="number" formControlName="durationMinutes" />
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Application Scope</mat-label>
+                  <mat-select formControlName="applicationId">
+                    <mat-option value="">All Applications</mat-option>
+                    @for (app of availableApps(); track app.id) {
+                      <mat-option [value]="app.id">{{ app.name }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Rule Scope (optional)</mat-label>
+                  <mat-select formControlName="alarmRuleId">
+                    <mat-option value="">All Alarm Rules</mat-option>
+                    @for (rule of rules(); track rule.id) {
+                      <mat-option [value]="rule.id">{{ rule.name }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </div>
+
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Reason (optional)</mat-label>
+                <input matInput formControlName="reason" placeholder="Deploy window or testing" />
+              </mat-form-field>
+
+              <div class="card-actions">
+                <button
+                  type="submit"
+                  mat-flat-button
+                  data-testid="create-silence-submit"
+                  [disabled]="silenceForm.invalid || isSavingSilence()"
+                >
+                  <mat-icon>notifications_paused</mat-icon>
+                  <span>{{ isSavingSilence() ? 'Saving...' : 'Mute Matching Alarms' }}</span>
+                </button>
+              </div>
+            </form>
+          </mat-card>
+        }
+
+        @if (silences().length === 0) {
+          <mat-card class="empty-card">
+            <p>No active or scheduled alarm silence windows configured.</p>
+          </mat-card>
+        } @else {
+          <div class="cards-stack">
+            @for (silence of silences(); track silence.id) {
+              <mat-card class="item-card" data-testid="silence-window-card">
+                <div class="card-top">
+                  <div class="pill-group">
+                    <strong>{{ silence.name }}</strong>
+                    <span
+                      class="pill"
+                      [class.enabled-pill]="silence.isActive"
+                      [class.disabled-pill]="!silence.isActive"
+                    >
+                      {{ silence.isActive ? 'Active Silence' : 'Inactive / Expired' }}
+                    </span>
+                    @if (silence.applicationName) {
+                      <span class="pill sub-pill">{{ silence.applicationName }}</span>
+                    }
+                    @if (silence.alarmRuleName) {
+                      <span class="pill sub-pill">{{ silence.alarmRuleName }}</span>
+                    }
+                  </div>
+                  @if (canOperate()) {
+                    <button
+                      type="button"
+                      mat-stroked-button
+                      data-testid="delete-silence-btn"
+                      (click)="deleteSilence(silence)"
+                    >
+                      <mat-icon>delete</mat-icon>
+                      <span>Remove</span>
+                    </button>
+                  }
+                </div>
+                <p class="item-summary">
+                  {{ silence.startsAt | date: 'short' }} → {{ silence.endsAt | date: 'short' }}
+                  @if (silence.reason) {
+                    · {{ silence.reason }}
+                  }
+                </p>
+              </mat-card>
+            }
+          </div>
+        }
+      </div>
+    </mat-tab>
+
     @if (isAdmin()) {
       <mat-tab>
         <ng-template mat-tab-label>
@@ -367,7 +584,10 @@
                   }}
                 </span>
               </div>
-              <span class="pill sub-pill">{{ enabledPushDeviceCount() }} enabled devices</span>
+              <span class="pill sub-pill">
+                {{ enabledPushDeviceCount() }}
+                {{ enabledPushDeviceCount() === 1 ? 'enabled device' : 'enabled devices' }}
+              </span>
             </div>
             <p class="item-summary">
               Receive instant browser &amp; mobile PWA push alerts when alarm incidents trigger or

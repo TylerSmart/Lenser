@@ -43,10 +43,13 @@ public sealed record ExceptionOccurrenceDto(
     DateTimeOffset Timestamp
 );
 
+public sealed record IssueOccurrenceBucketDto(DateTimeOffset BucketStart, int Count);
+
 public sealed record ExceptionIssueDetailDto(
     ExceptionIssueSummaryDto Issue,
     ExceptionOccurrenceDto? LatestOccurrence,
-    IReadOnlyList<ExceptionOccurrenceDto> RecentOccurrences
+    IReadOnlyList<ExceptionOccurrenceDto> RecentOccurrences,
+    IReadOnlyList<IssueOccurrenceBucketDto>? OccurrenceHistory = null
 );
 
 public sealed record IssueSearchQuery(
@@ -57,10 +60,20 @@ public sealed record IssueSearchQuery(
     string? Search = null,
     int Page = 1,
     int PageSize = 50,
-    Guid[]? ApplicationIds = null
+    Guid[]? ApplicationIds = null,
+    TelemetrySourceRole? SourceRole = null,
+    string? SortBy = null
 );
 
 public sealed record UpdateIssueStatusRequest(
     ExceptionIssueStatus Status,
     [MaxLength(100)] string? ResolvedInVersion = null
 );
+
+public sealed record BulkUpdateIssueStatusRequest(
+    [Required] IReadOnlyList<Guid> IssueIds,
+    ExceptionIssueStatus Status,
+    [MaxLength(100)] string? ResolvedInVersion = null
+);
+
+public sealed record BulkIssueStatusResultDto(int UpdatedCount);

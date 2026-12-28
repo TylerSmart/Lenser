@@ -8,6 +8,7 @@ import {
   CreateIngestionKeyRequest,
   CreatedIngestionKeyDto,
   IngestionKeyDto,
+  TestTelemetryResultDto,
   UpdateApplicationRequest,
 } from '../../models/observability.models';
 
@@ -56,6 +57,13 @@ export class ApplicationService {
   revokeIngestionKey(applicationId: string, keyId: string): Observable<IngestionKeyDto> {
     return this.http.post<IngestionKeyDto>(
       apiUrl(`/applications/${applicationId}/keys/${keyId}/revoke`),
+      {},
+    );
+  }
+
+  sendTestTelemetry(applicationId: string): Observable<TestTelemetryResultDto> {
+    return this.http.post<TestTelemetryResultDto>(
+      apiUrl(`/applications/${applicationId}/test-telemetry`),
       {},
     );
   }
