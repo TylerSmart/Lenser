@@ -44,7 +44,7 @@
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Environment</mat-label>
-      <mat-select formControlName="environment" [disabled]="isSystemSelfMonitor">
+      <mat-select formControlName="environment">
         <mat-option [value]="0">Production</mat-option>
         <mat-option [value]="1">Staging</mat-option>
         <mat-option [value]="2">Development</mat-option>
@@ -63,7 +63,7 @@
 
     <div class="retention-row">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Log &amp; Span Retention (days)</mat-label>
+        <mat-label>Logs &amp; Spans TTL (days)</mat-label>
         <input
           matInput
           type="number"
@@ -73,7 +73,7 @@
       </mat-form-field>
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Request Retention (days)</mat-label>
+        <mat-label>Requests TTL (days)</mat-label>
         <input
           matInput
           type="number"

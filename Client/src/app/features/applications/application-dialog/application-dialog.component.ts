@@ -57,7 +57,12 @@ export class ApplicationDialogComponent {
       this.data?.application?.name ?? '',
       [Validators.required, Validators.minLength(2), Validators.maxLength(120)],
     ],
-    environment: [normalizeEnvValue(this.data?.application?.environment)],
+    environment: [
+      {
+        value: normalizeEnvValue(this.data?.application?.environment),
+        disabled: this.isSystemSelfMonitor,
+      },
+    ],
     description: [this.data?.application?.description ?? '', [Validators.maxLength(500)]],
     logRetentionDays: [
       this.data?.application?.logRetentionDays?.toString() ?? '',
