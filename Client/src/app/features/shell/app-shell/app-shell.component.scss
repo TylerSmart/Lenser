@@ -1,12 +1,14 @@
 :host {
   display: block;
-  min-height: 100dvh;
+  min-height: 100vh;
+  min-height: 100svh;
 }
 
 .shell-layout {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: 100vh;
+  min-height: 100svh;
   min-width: 0;
   background: var(--mat-sys-surface-container-lowest);
   color: var(--mat-sys-on-surface);
@@ -550,6 +552,8 @@
     border-top: 1px solid var(--mat-sys-outline-variant);
     padding: 0.3rem max(0.35rem, env(safe-area-inset-right))
       calc(0.3rem + env(safe-area-inset-bottom)) max(0.35rem, env(safe-area-inset-left));
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
   }
 
   .mobile-nav-item {
