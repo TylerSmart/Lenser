@@ -529,4 +529,128 @@ public sealed class Phase5ObservabilityV2UnitTests
         );
         Assert.IsFalse(afterDelete.Any(f => f.IsResolved));
     }
+
+    [TestMethod]
+    public async Task AlarmLatencyFilters_MinSamplesMedianPathMatchingAndExcludeEndpoint_WorkCleanly()
+    {
+        // 1. AlarmPathMatcher glob, prefix, exact, and exclusion semantics
+        Assert.IsTrue(
+            AlarmPathMatcher.MatchesRuleFilters(
+                "/api/chat*, /v1/completions*",
+                "/api/chat/health",
+                null,
+                "/api/chat/stream"
+            )
+        );
+        Assert.IsFalse(
+            AlarmPathMatcher.MatchesRuleFilters(
+                "/api/chat*",
+                "/api/chat/health",
+                null,
+                "/api/chat/health"
+            )
+        );
+        Assert.IsTrue(
+            AlarmPathMatcher.MatchesRuleFilters(
+                null,
+                "/v1/llm/*",
+                "/api/orders/{id}",
+                "/api/orders/42"
+            )
+        );
+        Assert.IsFalse(
+            AlarmPathMatcher.MatchesRuleFilters(null, "/v1/llm/", null, "/v1/llm/generate")
+        );
+
+        // 2. MinSampleCount = 5 suppresses isolated cold-load spike
+        var alarmSvc = new AlarmService(_db);
+        var appSvc = new ApplicationService(_db);
+        await alarmSvc.EnsureDefaultAlarmPackSeededAsync();
+
+        var rules = await alarmSvc.GetRulesAsync();
+        var latencyRule = rules.Single(r => r.RuleType == AlarmRuleType.HighP95Latency);
+        Assert.AreEqual(5, latencyRule.MinSampleCount);
+
+        var app = await appSvc.CreateApplicationAsync(
+            new CreateApplicationRequest("Local LLM API", ApplicationEnvironment.Production)
+        );
+
+        void AddRequest(string path, double durationMs) =>
+            _db.InboundRequestEvents.Add(
+                new InboundRequestEvent
+                {
+                    Id = Guid.NewGuid(),
+                    ApplicationId = app.Id,
+                    TraceId = W3cTraceHelper.NewTraceId(),
+                    SpanId = W3cTraceHelper.NewSpanId(),
+                    Timestamp = DateTimeOffset.UtcNow,
+                    Method = "POST",
+                    RouteTemplate = path,
+                    Path = path,
+                    StatusCode = 200,
+                    DurationMs = durationMs,
+                }
+            );
+
+        // 1 cold-start request (18,000 ms) + 3 fast warmed calls (120 ms) = 4 samples (< MinSampleCount 5)
+        AddRequest("/v1/chat/completions", 18000);
+        AddRequest("/v1/chat/completions", 120);
+        AddRequest("/v1/chat/completions", 110);
+        AddRequest("/v1/chat/completions", 105);
+        await _db.SaveChangesAsync();
+
+        var suppressedEval = await alarmSvc.EvaluateRulesAsync();
+        Assert.AreEqual(0, suppressedEval.IncidentsTriggered);
+
+        // 3. Switch to Median (P50) -> 5th fast call keeps P50 = 120ms (< 2000ms), no alert!
+        AddRequest("/v1/chat/completions", 125);
+        await _db.SaveChangesAsync();
+
+        await alarmSvc.UpdateRuleAsync(
+            latencyRule.Id,
+            new UpdateAlarmRuleRequest(
+                latencyRule.Name,
+                latencyRule.RuleType,
+                latencyRule.Severity,
+                latencyRule.ThresholdValue,
+                latencyRule.WindowMinutes,
+                latencyRule.CooldownMinutes,
+                MinSampleCount: 5,
+                UseMedianLatency: true
+            )
+        );
+
+        var medianEval = await alarmSvc.EvaluateRulesAsync();
+        Assert.AreEqual(0, medianEval.IncidentsTriggered);
+
+        // 4. Switch back to P95 -> 5 samples with 18,000ms spike triggers incident
+        await alarmSvc.UpdateRuleAsync(
+            latencyRule.Id,
+            new UpdateAlarmRuleRequest(
+                latencyRule.Name,
+                latencyRule.RuleType,
+                latencyRule.Severity,
+                latencyRule.ThresholdValue,
+                latencyRule.WindowMinutes,
+                latencyRule.CooldownMinutes,
+                MinSampleCount: 5,
+                UseMedianLatency: false
+            )
+        );
+
+        var p95Eval = await alarmSvc.EvaluateRulesAsync();
+        Assert.IsGreaterThanOrEqualTo(1, p95Eval.IncidentsTriggered);
+
+        var incidents = await alarmSvc.SearchIncidentsAsync(new AlarmIncidentQuery());
+        var p95Incident = incidents.Items.First(i => i.RuleType == AlarmRuleType.HighP95Latency);
+
+        // 5. Exclude endpoint resolves incident and prevents future alerts on that route
+        var excluded = await alarmSvc.ExcludeIncidentEndpointAsync(p95Incident.Id);
+        Assert.AreEqual("/v1/chat/completions", excluded.ExcludedEndpoint);
+        Assert.AreEqual(AlarmIncidentStatus.Resolved, excluded.Incident.Status);
+        StringAssert.Contains(excluded.Rule.ExcludedPathPatterns, "/v1/chat/completions");
+
+        var afterExcludeEval = await alarmSvc.EvaluateRulesAsync();
+        Assert.AreEqual(0, afterExcludeEval.IncidentsTriggered);
+    }
 }

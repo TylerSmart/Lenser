@@ -235,6 +235,30 @@ public sealed class Phase5ObservabilityV2E2ETests : E2ETestBase
             .ToContainTextAsync("Occurrence 2 of 2");
         await Expect(Page.GetByTestId("inner-exceptions-card")).ToContainTextAsync("Inner timeout");
 
+        // 4b. Verify desktop top-nav count badge text is vertically centered inside its circular pill
+        await Page.SetViewportSizeAsync(1440, 900);
+        await Page.GotoAsync($"{ServerUrl}/dashboard");
+        var issuesBadge = Page.GetByTestId("nav-issues-count");
+        await Expect(issuesBadge).ToBeVisibleAsync();
+        var verticalDeltaPx = await issuesBadge.EvaluateAsync<double>(
+            """
+            (badge) => {
+                const text = badge.querySelector('.nav-count-text');
+                if (!text) return 999;
+                const badgeRect = badge.getBoundingClientRect();
+                const textRect = text.getBoundingClientRect();
+                const topGap = textRect.top - badgeRect.top;
+                const bottomGap = badgeRect.bottom - textRect.bottom;
+                return Math.abs(topGap - bottomGap);
+            }
+            """
+        );
+        Assert.IsLessThanOrEqualTo(
+            1.5,
+            verticalDeltaPx,
+            $"Nav badge text is not vertically centered (|topGap - bottomGap| = {verticalDeltaPx:F2}px)."
+        );
+
         // 5. 360px Mobile Zero Horizontal Overflow across new/updated routes
         await Page.SetViewportSizeAsync(360, 800);
         foreach (var route in new[] { "/monitors", "/explorer", "/alarms", "/security", "/issues" })
@@ -246,6 +270,100 @@ public sealed class Phase5ObservabilityV2E2ETests : E2ETestBase
             );
             Assert.IsFalse(overflow, $"Horizontal overflow detected on {route} at 360px.");
         }
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task LatencyAlarmFilters_EditMinSamplesAndExcludeEndpoint_WorkEndToEnd()
+    {
+        await RegisterAndLoginAsync();
+
+        // 1. Open /alarms -> Rules tab -> edit High P95 Endpoint Latency rule to Min Requests = 2
+        await Page.Locator("a[routerlink='/alarms']").First.ClickAsync();
+        await Page.GetByTestId("tab-rules").ClickAsync();
+        var latencyRow = Page.GetByTestId("alarm-rule-row")
+            .Filter(new() { HasText = "High P95 Endpoint Latency (ms)" });
+        await Expect(latencyRow).ToBeVisibleAsync();
+        await latencyRow.GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
+
+        var ruleDialog = Page.Locator("app-alarm-rule-dialog");
+        await Expect(ruleDialog).ToBeVisibleAsync();
+        await ruleDialog.GetByTestId("rule-min-samples-input").FillAsync("2");
+        await ruleDialog.GetByRole(AriaRole.Button, new() { Name = "Save Rule" }).ClickAsync();
+        await Expect(ruleDialog).ToHaveCountAsync(0);
+        await Expect(latencyRow).ToContainTextAsync("Min: 2 req");
+
+        // 2. Seed an app and ingest 1 slow request -> should NOT trigger (below Min Requests = 2)
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("LLM Runtime", ApplicationEnvironment.Production)
+        );
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("LLM Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        async Task IngestSlowLlmCallAsync()
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(
+                        Requests:
+                        [
+                            new IngestInboundRequestItem(
+                                W3cTraceHelper.NewTraceId(),
+                                W3cTraceHelper.NewSpanId(),
+                                null,
+                                DateTimeOffset.UtcNow,
+                                "POST",
+                                "/v1/chat/completions-e2e",
+                                "/v1/chat/completions-e2e",
+                                null,
+                                200,
+                                3500
+                            ),
+                        ]
+                    )
+                ),
+            };
+            req.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+            var r = await httpClient.SendAsync(req);
+            Assert.AreEqual(HttpStatusCode.Accepted, r.StatusCode);
+        }
+
+        await IngestSlowLlmCallAsync();
+        await Page.GetByTestId("tab-incidents").ClickAsync();
+        await Page.GetByTestId("evaluate-alarms-btn").ClickAsync();
+        await Expect(
+                Page.GetByTestId("incident-card")
+                    .Filter(new() { HasText = "/v1/chat/completions-e2e" })
+            )
+            .ToHaveCountAsync(0);
+
+        // 3. Ingest 2nd slow request -> triggers incident -> click Exclude Endpoint
+        await IngestSlowLlmCallAsync();
+        await Page.GetByTestId("evaluate-alarms-btn").ClickAsync();
+        var incRow = Page.GetByTestId("incident-card")
+            .Filter(new() { HasText = "/v1/chat/completions-e2e" })
+            .First;
+        await Expect(incRow).ToBeVisibleAsync();
+        await incRow.GetByTestId("exclude-endpoint-btn").ClickAsync();
+
+        await Expect(incRow).ToContainTextAsync("Resolved");
+        await Page.GetByTestId("tab-rules").ClickAsync();
+        await Expect(latencyRow.GetByTestId("rule-exclude-paths-pill"))
+            .ToContainTextAsync("/v1/chat/completions-e2e");
     }
 
     private async Task<string> GetAccessTokenAsync()

@@ -204,7 +204,9 @@ select {
     text-box-edge: cap alphabetic;
   }
 
-  span:not(:has(*)):not(.mat-mdc-chip-primary-focus-indicator):not(.chip-dot) {
+  span:not(:has(*)):not(.mat-mdc-chip-primary-focus-indicator):not(.chip-dot):not(
+      [class*='-badge']
+    ):not([class*='-pill']) {
     text-box-trim: trim-both;
     text-box-edge: cap alphabetic;
   }
@@ -457,7 +459,9 @@ mat-icon.mat-accent,
     display: inline-block;
   }
 
-  span:not(:has(*)):not(.inbox-count-badge):not(.cart-pill-badge):not(.alert-pill-badge) {
+  span:not(:has(*)):not(.inbox-count-badge):not(.cart-pill-badge):not(.alert-pill-badge):not(
+      .nav-count-badge
+    ):not([class*='-badge']):not([class*='-pill']) {
     text-box-trim: trim-both;
     text-box-edge: cap alphabetic;
   }

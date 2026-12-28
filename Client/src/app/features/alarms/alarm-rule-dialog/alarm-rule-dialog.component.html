@@ -89,6 +89,54 @@
       </mat-form-field>
     </div>
 
+    @if (isLatencyRule()) {
+      <div class="row-two">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Min Requests</mat-label>
+          <input
+            matInput
+            type="number"
+            min="1"
+            max="10000"
+            formControlName="minSampleCount"
+            data-testid="rule-min-samples-input"
+          />
+          <mat-hint>Skips isolated cold-load spikes</mat-hint>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Latency Metric</mat-label>
+          <mat-select formControlName="useMedianLatency" data-testid="rule-latency-metric-select">
+            <mat-option [value]="false">P95 (95th Percentile)</mat-option>
+            <mat-option [value]="true">Median (P50 — Cold-Start Tolerant)</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+    }
+
+    @if (supportsPathFilters()) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Include Paths (optional)</mat-label>
+        <input
+          matInput
+          formControlName="targetPathPattern"
+          placeholder="e.g. /api/chat*, /v1/completions*"
+          data-testid="rule-target-path-input"
+        />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Exclude Paths (optional)</mat-label>
+        <input
+          matInput
+          formControlName="excludedPathPatterns"
+          placeholder="e.g. /api/llm/*, /v1/chat/completions*"
+          data-testid="rule-excluded-paths-input"
+        />
+        <mat-hint>Comma-separated paths or * wildcards ignored by this rule</mat-hint>
+      </mat-form-field>
+    }
+
     <div class="checkbox-row">
       <mat-checkbox formControlName="isEnabled">Rule Enabled</mat-checkbox>
       <mat-checkbox formControlName="autoResolve">Auto-Resolve on Recovery</mat-checkbox>

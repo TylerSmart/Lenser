@@ -231,6 +231,18 @@
                           </button>
                         }
                         @if (isStatusOpenOrAck(inc.status)) {
+                          @if (extractIncidentEndpoint(inc); as ep) {
+                            <button
+                              type="button"
+                              mat-stroked-button
+                              data-testid="exclude-endpoint-btn"
+                              [matTooltip]="'Exclude ' + ep + ' from ' + inc.ruleName"
+                              (click)="excludeIncidentEndpoint(inc)"
+                            >
+                              <mat-icon>block</mat-icon>
+                              <span>Exclude Endpoint</span>
+                            </button>
+                          }
                           <button
                             type="button"
                             mat-stroked-button
@@ -313,6 +325,16 @@
                     @if (rule.applicationName) {
                       <span class="muted-cell">App: {{ rule.applicationName }}</span>
                     }
+                    @if (rule.targetPathPattern) {
+                      <span class="pill sub-pill" data-testid="rule-include-paths-pill">
+                        Include: {{ rule.targetPathPattern }}
+                      </span>
+                    }
+                    @if (rule.excludedPathPatterns) {
+                      <span class="pill sub-pill" data-testid="rule-exclude-paths-pill">
+                        Exclude: {{ rule.excludedPathPatterns }}
+                      </span>
+                    }
                   </div>
                 </td>
               </ng-container>
@@ -344,8 +366,14 @@
                   class="muted-cell nowrap-cell"
                   data-label="Thresholds"
                 >
-                  Threshold: {{ rule.thresholdValue }} · Window: {{ rule.windowMinutes }}m ·
-                  Cooldown: {{ rule.cooldownMinutes }}m
+                  @if (isLatencyRuleType(rule.ruleType)) {
+                    {{ rule.useMedianLatency ? 'Median (P50)' : 'P95' }}:
+                    {{ rule.thresholdValue }}ms · Min: {{ rule.minSampleCount ?? 1 }} req · Window:
+                    {{ rule.windowMinutes }}m · Cooldown: {{ rule.cooldownMinutes }}m
+                  } @else {
+                    Threshold: {{ rule.thresholdValue }} · Window: {{ rule.windowMinutes }}m ·
+                    Cooldown: {{ rule.cooldownMinutes }}m
+                  }
                 </td>
               </ng-container>
 

@@ -34,6 +34,14 @@ public sealed class AlarmRule : IAuditable
 
     public int AutoResolveConsecutiveHealthyChecks { get; set; } = 2;
 
+    public int MinSampleCount { get; set; } = 1;
+
+    public bool UseMedianLatency { get; set; }
+
+    public string? TargetPathPattern { get; set; }
+
+    public string? ExcludedPathPatterns { get; set; }
+
     public ICollection<AlarmIncident> Incidents { get; set; } = new List<AlarmIncident>();
 
     public DateTimeOffset CreatedAt { get; set; }

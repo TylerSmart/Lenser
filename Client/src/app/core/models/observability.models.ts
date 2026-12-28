@@ -747,6 +747,10 @@ export interface AlarmRuleDto {
   readonly modifiedAt: string;
   readonly autoResolve?: boolean;
   readonly autoResolveConsecutiveHealthyChecks?: number;
+  readonly minSampleCount?: number;
+  readonly useMedianLatency?: boolean;
+  readonly targetPathPattern?: string | null;
+  readonly excludedPathPatterns?: string | null;
 }
 
 export interface SaveAlarmRuleRequest {
@@ -761,6 +765,16 @@ export interface SaveAlarmRuleRequest {
   readonly isEnabled: boolean;
   readonly autoResolve?: boolean;
   readonly autoResolveConsecutiveHealthyChecks?: number;
+  readonly minSampleCount?: number;
+  readonly useMedianLatency?: boolean;
+  readonly targetPathPattern?: string | null;
+  readonly excludedPathPatterns?: string | null;
+}
+
+export interface ExcludeIncidentEndpointResultDto {
+  readonly incident: AlarmIncidentDto;
+  readonly rule: AlarmRuleDto;
+  readonly excludedEndpoint: string;
 }
 
 export interface AlarmIncidentDto {

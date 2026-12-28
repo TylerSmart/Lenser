@@ -43,9 +43,11 @@
         <mat-icon aria-hidden="true">bug_report</mat-icon>
         <span class="nav-label">Issues</span>
         @if (openIssueCount() > 0) {
-          <span class="nav-count-badge" data-testid="nav-issues-count">{{
-            openIssueCount() > 99 ? '99+' : openIssueCount()
-          }}</span>
+          <span class="nav-count-badge" data-testid="nav-issues-count"
+            ><span class="nav-count-text">{{
+              openIssueCount() > 99 ? '99+' : openIssueCount()
+            }}</span></span
+          >
         }
       </a>
       <a
@@ -132,9 +134,11 @@
         <mat-icon aria-hidden="true">crisis_alert</mat-icon>
         <span class="nav-label">Alarms</span>
         @if (activeIncidentCount() > 0) {
-          <span class="nav-count-badge alarm-badge" data-testid="nav-alarms-count">{{
-            activeIncidentCount() > 99 ? '99+' : activeIncidentCount()
-          }}</span>
+          <span class="nav-count-badge alarm-badge" data-testid="nav-alarms-count"
+            ><span class="nav-count-text">{{
+              activeIncidentCount() > 99 ? '99+' : activeIncidentCount()
+            }}</span></span
+          >
         }
       </a>
       <a

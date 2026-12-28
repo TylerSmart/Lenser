@@ -45,6 +45,11 @@ public interface IAlarmService
         CancellationToken cancellationToken = default
     );
 
+    Task<ExcludeIncidentEndpointResultDto> ExcludeIncidentEndpointAsync(
+        Guid incidentId,
+        CancellationToken cancellationToken = default
+    );
+
     Task<AlarmEvaluationSummaryDto> EvaluateRulesAsync(
         CancellationToken cancellationToken = default
     );

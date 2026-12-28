@@ -6,7 +6,9 @@ import { provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
 import { AccountService } from '../../../core/services/account/account.service';
+import { AlarmService } from '../../../core/services/alarm/alarm.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
+import { IssueService } from '../../../core/services/issue/issue.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { NotificationService } from '../../../core/services/notification/notification.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
@@ -79,6 +81,14 @@ describe('AppShellComponent', () => {
     markRead: vi.fn(() => of(undefined)),
   };
 
+  const mockIssueService = {
+    searchIssues: vi.fn(() => of({ items: [], totalCount: 3, page: 1, pageSize: 1 })),
+  };
+
+  const mockAlarmService = {
+    searchIncidents: vi.fn(() => of({ items: [], totalCount: 2, page: 1, pageSize: 1 })),
+  };
+
   const mockCanShowInstallOption = signal<boolean>(false);
   const mockUpdateAvailable = signal<boolean>(false);
   const mockIsApplyingUpdate = signal<boolean>(false);
@@ -126,6 +136,8 @@ describe('AppShellComponent', () => {
         { provide: NotificationService, useValue: mockNotificationService },
         { provide: ObservabilityContextService, useValue: mockContextService },
         { provide: LiveTailService, useValue: mockLiveTailService },
+        { provide: IssueService, useValue: mockIssueService },
+        { provide: AlarmService, useValue: mockAlarmService },
         { provide: ThemeService, useValue: mockThemeService },
         { provide: PwaService, useValue: mockPwaService },
         { provide: MatDialog, useValue: mockDialog },
@@ -389,5 +401,18 @@ describe('AppShellComponent', () => {
     component.openGlobalSearch();
     expect(mockDialog.open).toHaveBeenCalledTimes(1);
     expect(mockClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders open issue and active alarm counts inside vertically-centered badge inner spans', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const issuesBadge = fixture.nativeElement.querySelector('[data-testid="nav-issues-count"]');
+    const alarmsBadge = fixture.nativeElement.querySelector('[data-testid="nav-alarms-count"]');
+
+    expect(issuesBadge).toBeTruthy();
+    expect(alarmsBadge).toBeTruthy();
+    expect(issuesBadge.querySelector('.nav-count-text')?.textContent?.trim()).toBe('3');
+    expect(alarmsBadge.querySelector('.nav-count-text')?.textContent?.trim()).toBe('2');
   });
 });

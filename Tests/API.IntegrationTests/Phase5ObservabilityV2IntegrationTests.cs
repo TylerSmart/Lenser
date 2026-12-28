@@ -256,4 +256,157 @@ public sealed class Phase5ObservabilityV2IntegrationTests
             "Operator or Admin"
         );
     }
+
+    [TestMethod]
+    public async Task LatencyAlarmFiltersAndExcludeEndpoint_EnforceRolesAndPersistCleanly()
+    {
+        using var factory = _factory.WithWebHostBuilder(b =>
+            b.UseSetting("Authentication:Registration:Mode", "FirstUserOnly")
+        );
+        using var adminClient = factory.CreateClient();
+        var adminReg = await adminClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest("llmadmin@example.com", "llmadmin", "Password123!")
+        );
+        var adminAuth = await adminReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(adminAuth);
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            adminAuth.Token
+        );
+
+        var rules = await adminClient.GetFromJsonAsync<List<AlarmRuleDto>>("/api/alarms/rules");
+        Assert.IsNotNull(rules);
+        var latencyRule = rules.Single(r => r.RuleType == AlarmRuleType.HighP95Latency);
+        Assert.AreEqual(5, latencyRule.MinSampleCount);
+
+        // Update built-in latency rule with MinSampleCount = 2 and Include pattern
+        var updateResp = await adminClient.PutAsJsonAsync(
+            $"/api/alarms/rules/{latencyRule.Id}",
+            new UpdateAlarmRuleRequest(
+                latencyRule.Name,
+                latencyRule.RuleType,
+                latencyRule.Severity,
+                ThresholdValue: 1500,
+                WindowMinutes: 5,
+                CooldownMinutes: 15,
+                MinSampleCount: 2,
+                UseMedianLatency: true,
+                TargetPathPattern: "/v1/*"
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.OK, updateResp.StatusCode);
+        var updatedRule = await updateResp.Content.ReadFromJsonAsync<AlarmRuleDto>();
+        Assert.IsNotNull(updatedRule);
+        Assert.AreEqual(2, updatedRule.MinSampleCount);
+        Assert.IsTrue(updatedRule.UseMedianLatency);
+        Assert.AreEqual("/v1/*", updatedRule.TargetPathPattern);
+
+        // Create app + key + ingest 2 slow requests to /v1/chat/completions
+        var appResp = await adminClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("Ollama Proxy", ApplicationEnvironment.Production)
+        );
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+        var keyResp = await adminClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Ollama Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        using var ingestClient = factory.CreateClient();
+        var batchReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new App.Core.Ingestion.IngestBatchRequest(
+                    Requests:
+                    [
+                        new App.Core.Ingestion.IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "POST",
+                            "/v1/chat/completions",
+                            "/v1/chat/completions",
+                            null,
+                            200,
+                            3800
+                        ),
+                        new App.Core.Ingestion.IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "POST",
+                            "/v1/chat/completions",
+                            "/v1/chat/completions",
+                            null,
+                            200,
+                            4100
+                        ),
+                    ]
+                )
+            ),
+        };
+        batchReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await ingestClient.SendAsync(batchReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        var evalResp = await adminClient.PostAsync("/api/alarms/evaluate", null);
+        Assert.AreEqual(HttpStatusCode.OK, evalResp.StatusCode);
+        var incidents = await adminClient.GetFromJsonAsync<PagedResultDto<AlarmIncidentDto>>(
+            "/api/alarms/incidents"
+        );
+        Assert.IsNotNull(incidents);
+        var llmIncident = incidents.Items.First(i => i.RuleType == AlarmRuleType.HighP95Latency);
+        StringAssert.Contains(llmIncident.Title, "median (P50)");
+
+        // Viewer cannot call exclude-endpoint
+        var inviteResp = await adminClient.PostAsJsonAsync(
+            "/api/account/invites",
+            new CreateUserInviteRequest(
+                "Viewer",
+                ExpirationDays: 7,
+                Role: LenserRoleCatalog.ViewerRole
+            )
+        );
+        var invite = await inviteResp.Content.ReadFromJsonAsync<CreatedUserInviteDto>();
+        Assert.IsNotNull(invite);
+        using var viewerClient = factory.CreateClient();
+        var viewerReg = await viewerClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(
+                "llmviewer@example.com",
+                "llmviewer",
+                "Password123!",
+                invite.PlaintextToken
+            )
+        );
+        var viewerAuth = await viewerReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(viewerAuth);
+        viewerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            viewerAuth.Token
+        );
+        var viewerForbidden = await viewerClient.PostAsync(
+            $"/api/alarms/incidents/{llmIncident.Id}/exclude-endpoint",
+            null
+        );
+        Assert.AreEqual(HttpStatusCode.Forbidden, viewerForbidden.StatusCode);
+
+        // Admin excludes endpoint -> resolves incident and appends to rule.ExcludedPathPatterns
+        var exclResp = await adminClient.PostAsync(
+            $"/api/alarms/incidents/{llmIncident.Id}/exclude-endpoint",
+            null
+        );
+        Assert.AreEqual(HttpStatusCode.OK, exclResp.StatusCode);
+        var excl = await exclResp.Content.ReadFromJsonAsync<ExcludeIncidentEndpointResultDto>();
+        Assert.IsNotNull(excl);
+        Assert.AreEqual("/v1/chat/completions", excl.ExcludedEndpoint);
+        Assert.AreEqual(AlarmIncidentStatus.Resolved, excl.Incident.Status);
+        StringAssert.Contains(excl.Rule.ExcludedPathPatterns, "/v1/chat/completions");
+    }
 }

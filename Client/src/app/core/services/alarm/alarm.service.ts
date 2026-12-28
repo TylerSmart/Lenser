@@ -10,6 +10,7 @@ import {
   BulkIncidentActionRequest,
   BulkIncidentActionResultDto,
   CreateAlarmSilenceWindowRequest,
+  ExcludeIncidentEndpointResultDto,
   SaveAlarmRuleRequest,
 } from '../../models/observability.models';
 import { PagedResultDto } from '../../models/pagination.models';
@@ -78,6 +79,13 @@ export class AlarmService {
 
   resolveIncident(id: string): Observable<AlarmIncidentDto> {
     return this.http.post<AlarmIncidentDto>(apiUrl(`/alarms/incidents/${id}/resolve`), {});
+  }
+
+  excludeIncidentEndpoint(id: string): Observable<ExcludeIncidentEndpointResultDto> {
+    return this.http.post<ExcludeIncidentEndpointResultDto>(
+      apiUrl(`/alarms/incidents/${id}/exclude-endpoint`),
+      {},
+    );
   }
 
   bulkAcknowledgeIncidents(

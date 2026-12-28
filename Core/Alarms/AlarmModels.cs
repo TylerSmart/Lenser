@@ -20,7 +20,11 @@ public sealed record AlarmRuleDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset ModifiedAt,
     bool AutoResolve = true,
-    int AutoResolveConsecutiveHealthyChecks = 2
+    int AutoResolveConsecutiveHealthyChecks = 2,
+    int MinSampleCount = 1,
+    bool UseMedianLatency = false,
+    string? TargetPathPattern = null,
+    string? ExcludedPathPatterns = null
 );
 
 public sealed record CreateAlarmRuleRequest(
@@ -34,7 +38,11 @@ public sealed record CreateAlarmRuleRequest(
     Guid? HostNodeId = null,
     bool IsEnabled = true,
     bool AutoResolve = true,
-    [Range(1, 30)] int AutoResolveConsecutiveHealthyChecks = 2
+    [Range(1, 30)] int AutoResolveConsecutiveHealthyChecks = 2,
+    [Range(1, 10000)] int MinSampleCount = 1,
+    bool UseMedianLatency = false,
+    [MaxLength(500)] string? TargetPathPattern = null,
+    [MaxLength(2000)] string? ExcludedPathPatterns = null
 );
 
 public sealed record UpdateAlarmRuleRequest(
@@ -48,7 +56,17 @@ public sealed record UpdateAlarmRuleRequest(
     Guid? HostNodeId = null,
     bool IsEnabled = true,
     bool AutoResolve = true,
-    [Range(1, 30)] int AutoResolveConsecutiveHealthyChecks = 2
+    [Range(1, 30)] int AutoResolveConsecutiveHealthyChecks = 2,
+    [Range(1, 10000)] int MinSampleCount = 1,
+    bool UseMedianLatency = false,
+    [MaxLength(500)] string? TargetPathPattern = null,
+    [MaxLength(2000)] string? ExcludedPathPatterns = null
+);
+
+public sealed record ExcludeIncidentEndpointResultDto(
+    AlarmIncidentDto Incident,
+    AlarmRuleDto Rule,
+    string ExcludedEndpoint
 );
 
 public sealed record AlarmIncidentDto(

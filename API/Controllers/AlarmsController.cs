@@ -134,6 +134,24 @@ public sealed class AlarmsController(IAlarmService alarmService) : ControllerBas
         return Ok(updated);
     }
 
+    [HttpPost("incidents/{id:guid}/exclude-endpoint")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .OperatorOrAdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(typeof(ExcludeIncidentEndpointResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExcludeIncidentEndpoint(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await alarmService.ExcludeIncidentEndpointAsync(id, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost("evaluate")]
     [Authorize(
         Policy = App.API

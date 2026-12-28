@@ -62,11 +62,33 @@ export class AlarmRuleDialogComponent {
       this.data?.rule?.autoResolveConsecutiveHealthyChecks ?? 2,
       [Validators.required, Validators.min(1), Validators.max(30)],
     ],
+    minSampleCount: [
+      this.data?.rule?.minSampleCount ??
+        (this.parseRuleType(this.data?.rule?.ruleType) === 4 ? 5 : 1),
+      [Validators.required, Validators.min(1), Validators.max(10000)],
+    ],
+    useMedianLatency: [this.data?.rule?.useMedianLatency ?? false],
+    targetPathPattern: [this.data?.rule?.targetPathPattern ?? ''],
+    excludedPathPatterns: [this.data?.rule?.excludedPathPatterns ?? ''],
   });
 
   private readonly selectedRuleType = toSignal(this.form.controls.ruleType.valueChanges, {
     initialValue: this.form.controls.ruleType.value,
   });
+
+  protected readonly isLatencyRule = computed<boolean>(() => Number(this.selectedRuleType()) === 4);
+
+  protected readonly supportsPathFilters = computed<boolean>(() =>
+    [0, 1, 2, 4].includes(Number(this.selectedRuleType())),
+  );
+
+  constructor() {
+    this.form.controls.ruleType.valueChanges.subscribe((rt) => {
+      if (!this.data?.rule && !this.form.controls.minSampleCount.dirty) {
+        this.form.controls.minSampleCount.setValue(Number(rt) === 4 ? 5 : 1);
+      }
+    });
+  }
 
   protected readonly thresholdHint = computed<string>(() => {
     switch (Number(this.selectedRuleType())) {
@@ -109,6 +131,10 @@ export class AlarmRuleDialogComponent {
       isEnabled: raw.isEnabled,
       autoResolve: raw.autoResolve,
       autoResolveConsecutiveHealthyChecks: Number(raw.autoResolveConsecutiveHealthyChecks),
+      minSampleCount: Number(raw.minSampleCount),
+      useMedianLatency: Boolean(raw.useMedianLatency),
+      targetPathPattern: raw.targetPathPattern.trim() || null,
+      excludedPathPatterns: raw.excludedPathPatterns.trim() || null,
     };
 
     const obs = this.data?.rule

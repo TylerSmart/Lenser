@@ -14,8 +14,16 @@ import { AlarmsPageComponent } from './alarms-page.component';
 
 describe('AlarmsPageComponent', () => {
   let fixture: ComponentFixture<AlarmsPageComponent>;
+  let excludeSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    excludeSpy = vi.fn().mockReturnValue(
+      of({
+        incident: { id: 'inc-2', status: 2 },
+        rule: { id: 'rule-4', name: 'High P95 Endpoint Latency (ms)' },
+        excludedEndpoint: '/v1/chat/completions',
+      }),
+    );
     await TestBed.configureTestingModule({
       imports: [AlarmsPageComponent],
       providers: [
@@ -50,8 +58,28 @@ describe('AlarmsPageComponent', () => {
                     acknowledgedByUserId: null,
                     resolvedAt: null,
                   },
+                  {
+                    id: 'inc-2',
+                    alarmRuleId: 'rule-4',
+                    ruleName: 'High P95 Endpoint Latency (ms)',
+                    ruleType: 4,
+                    applicationId: 'app-2',
+                    applicationName: 'Local LLM',
+                    hostNodeId: null,
+                    hostName: null,
+                    deduplicationKey: 'p95:app-2:/v1/chat/completions',
+                    status: 0,
+                    severity: 1,
+                    title: 'High P95 latency on /v1/chat/completions',
+                    summary: 'P95 latency reached 8500 ms across 1 request(s).',
+                    evidenceJson: null,
+                    triggeredAt: '2026-12-05T10:05:00Z',
+                    acknowledgedAt: null,
+                    acknowledgedByUserId: null,
+                    resolvedAt: null,
+                  },
                 ],
-                totalCount: 1,
+                totalCount: 2,
                 page: 1,
                 pageSize: 50,
               }),
@@ -59,6 +87,7 @@ describe('AlarmsPageComponent', () => {
             getRules: vi.fn().mockReturnValue(of([])),
             acknowledgeIncident: vi.fn().mockReturnValue(of({ id: 'inc-1', status: 1 })),
             resolveIncident: vi.fn().mockReturnValue(of({ id: 'inc-1', status: 2 })),
+            excludeIncidentEndpoint: excludeSpy,
             evaluateRules: vi
               .fn()
               .mockReturnValue(of({ rulesEvaluated: 7, incidentsTriggered: 1 })),
@@ -123,5 +152,15 @@ describe('AlarmsPageComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="incidents-paginator"]'),
     ).not.toBeNull();
+  });
+
+  it('renders Exclude Endpoint button on legacy p95 latency incidents and calls excludeIncidentEndpoint', () => {
+    const excludeBtns = fixture.nativeElement.querySelectorAll(
+      '[data-testid="exclude-endpoint-btn"]',
+    ) as NodeListOf<HTMLButtonElement>;
+    expect(excludeBtns.length).toBe(1);
+
+    excludeBtns[0].click();
+    expect(excludeSpy).toHaveBeenCalledWith('inc-2');
   });
 });

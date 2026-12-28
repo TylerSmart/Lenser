@@ -138,6 +138,10 @@ namespace App.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("ExcludedPathPatterns")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<Guid?>("HostNodeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -146,6 +150,11 @@ namespace App.Data.Migrations
 
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("bit");
+
+                    b.Property<int>("MinSampleCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTimeOffset>("ModifiedAt")
                         .HasColumnType("datetimeoffset");
@@ -166,8 +175,15 @@ namespace App.Data.Migrations
                     b.Property<int>("Severity")
                         .HasColumnType("int");
 
+                    b.Property<string>("TargetPathPattern")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<double>("ThresholdValue")
                         .HasColumnType("float");
+
+                    b.Property<bool>("UseMedianLatency")
+                        .HasColumnType("bit");
 
                     b.Property<int>("WindowMinutes")
                         .HasColumnType("int");

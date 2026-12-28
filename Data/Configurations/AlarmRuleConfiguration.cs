@@ -11,6 +11,9 @@ public sealed class AlarmRuleConfiguration : IEntityTypeConfiguration<AlarmRule>
         builder.HasKey(r => r.Id);
 
         builder.Property(r => r.Name).IsRequired().HasMaxLength(200);
+        builder.Property(r => r.MinSampleCount).HasDefaultValue(1);
+        builder.Property(r => r.TargetPathPattern).HasMaxLength(500);
+        builder.Property(r => r.ExcludedPathPatterns).HasMaxLength(2000);
         builder.Property(r => r.CreatedBy).HasMaxLength(256);
         builder.Property(r => r.ModifiedBy).HasMaxLength(256);
 

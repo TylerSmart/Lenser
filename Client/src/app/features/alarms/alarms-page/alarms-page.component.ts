@@ -15,6 +15,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
@@ -63,6 +64,7 @@ export interface EvidenceDeepLink {
     MatSelectModule,
     MatTableModule,
     MatTabsModule,
+    MatTooltipModule,
   ],
   selector: 'app-alarms-page',
   templateUrl: './alarms-page.component.html',
@@ -523,6 +525,69 @@ export class AlarmsPageComponent {
         });
       },
     });
+  }
+
+  extractIncidentEndpoint(inc: AlarmIncidentDto): string | null {
+    if (inc.evidenceJson) {
+      try {
+        const parsed: unknown = JSON.parse(inc.evidenceJson);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const ep = firstString(parsed as Record<string, unknown>, ['endpoint', 'Endpoint']);
+          if (ep) {
+            return ep;
+          }
+        }
+      } catch {
+        // Fall back to deduplication key / title
+      }
+    }
+
+    if (inc.deduplicationKey?.toLowerCase().startsWith('p95:')) {
+      const firstColon = inc.deduplicationKey.indexOf(':');
+      const secondColon = firstColon >= 0 ? inc.deduplicationKey.indexOf(':', firstColon + 1) : -1;
+      if (secondColon >= 0 && secondColon + 1 < inc.deduplicationKey.length) {
+        const fromKey = inc.deduplicationKey.slice(secondColon + 1).trim();
+        if (fromKey) {
+          return fromKey;
+        }
+      }
+    }
+
+    for (const prefix of ['High P95 latency on ', 'High median (P50) latency on ']) {
+      if (inc.title?.toLowerCase().startsWith(prefix.toLowerCase())) {
+        const fromTitle = inc.title.slice(prefix.length).trim();
+        if (fromTitle) {
+          return fromTitle;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  excludeIncidentEndpoint(incident: AlarmIncidentDto): void {
+    if (!this.alarmService.excludeIncidentEndpoint) return;
+    this.alarmService.excludeIncidentEndpoint(incident.id).subscribe({
+      next: (res) => {
+        this.snackBar.open(
+          `Excluded ${res.excludedEndpoint} from "${res.rule.name}" and resolved incident.`,
+          'Close',
+          { duration: 3500 },
+        );
+        this.loadAll();
+      },
+      error: (err) => {
+        this.snackBar.open(
+          apiErrorMessage(err, 'Failed to exclude endpoint from alarm rule.'),
+          'Close',
+          { duration: 3000 },
+        );
+      },
+    });
+  }
+
+  isLatencyRuleType(ruleType: number | string): boolean {
+    return ruleType === 4 || ruleType === 'HighP95Latency';
   }
 
   openCreateRuleDialog(): void {

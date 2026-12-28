@@ -33,7 +33,8 @@ public sealed class AlarmService(
         double Threshold,
         int WindowMinutes,
         int CooldownMinutes,
-        bool AutoResolve
+        bool AutoResolve,
+        int MinSampleCount
     )[] DefaultPack =
     [
         (
@@ -43,7 +44,8 @@ public sealed class AlarmService(
             5,
             5,
             15,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.AuthBruteForce,
@@ -52,7 +54,8 @@ public sealed class AlarmService(
             8,
             5,
             15,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.Http5xxSpike,
@@ -61,7 +64,8 @@ public sealed class AlarmService(
             5,
             5,
             15,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.NewOrRegressedException,
@@ -70,7 +74,8 @@ public sealed class AlarmService(
             1,
             10,
             30,
-            false
+            false,
+            1
         ),
         (
             AlarmRuleType.HighP95Latency,
@@ -79,7 +84,8 @@ public sealed class AlarmService(
             2000,
             5,
             15,
-            true
+            true,
+            5
         ),
         (
             AlarmRuleType.ResourceSaturation,
@@ -88,7 +94,8 @@ public sealed class AlarmService(
             90,
             5,
             15,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.HeartbeatMissing,
@@ -97,7 +104,8 @@ public sealed class AlarmService(
             2,
             10,
             30,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.GpuThermalThreshold,
@@ -106,7 +114,8 @@ public sealed class AlarmService(
             85,
             5,
             15,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.SyntheticMonitorDown,
@@ -115,7 +124,8 @@ public sealed class AlarmService(
             2,
             5,
             15,
-            true
+            true,
+            1
         ),
         (
             AlarmRuleType.SslCertificateExpiring,
@@ -124,7 +134,8 @@ public sealed class AlarmService(
             14,
             60,
             1440,
-            true
+            true,
+            1
         ),
     ];
 
@@ -153,6 +164,13 @@ public sealed class AlarmService(
                 }
                 changed = true;
             }
+
+            if (existing.MinSampleCount <= 0)
+            {
+                var def = DefaultPack.FirstOrDefault(d => d.RuleType == existing.RuleType);
+                existing.MinSampleCount = def != default ? def.MinSampleCount : 1;
+                changed = true;
+            }
         }
 
         foreach (var def in DefaultPack)
@@ -176,6 +194,7 @@ public sealed class AlarmService(
                     IsEnabled = true,
                     AutoResolve = def.AutoResolve,
                     AutoResolveConsecutiveHealthyChecks = 2,
+                    MinSampleCount = def.MinSampleCount,
                 }
             );
             changed = true;
@@ -223,7 +242,11 @@ public sealed class AlarmService(
                 r.CreatedAt,
                 r.ModifiedAt,
                 r.AutoResolve,
-                r.AutoResolveConsecutiveHealthyChecks
+                r.AutoResolveConsecutiveHealthyChecks,
+                r.MinSampleCount,
+                r.UseMedianLatency,
+                r.TargetPathPattern,
+                r.ExcludedPathPatterns
             ))
             .ToListAsync(cancellationToken);
     }
@@ -257,6 +280,10 @@ public sealed class AlarmService(
             IsEnabled = request.IsEnabled,
             AutoResolve = request.AutoResolve,
             AutoResolveConsecutiveHealthyChecks = request.AutoResolveConsecutiveHealthyChecks,
+            MinSampleCount = Math.Clamp(request.MinSampleCount, 1, 10000),
+            UseMedianLatency = request.UseMedianLatency,
+            TargetPathPattern = AlarmPathMatcher.NormalizePatterns(request.TargetPathPattern),
+            ExcludedPathPatterns = AlarmPathMatcher.NormalizePatterns(request.ExcludedPathPatterns),
         };
 
         dbContext.AlarmRules.Add(entity);
@@ -294,6 +321,12 @@ public sealed class AlarmService(
         entity.IsEnabled = request.IsEnabled;
         entity.AutoResolve = request.AutoResolve;
         entity.AutoResolveConsecutiveHealthyChecks = request.AutoResolveConsecutiveHealthyChecks;
+        entity.MinSampleCount = Math.Clamp(request.MinSampleCount, 1, 10000);
+        entity.UseMedianLatency = request.UseMedianLatency;
+        entity.TargetPathPattern = AlarmPathMatcher.NormalizePatterns(request.TargetPathPattern);
+        entity.ExcludedPathPatterns = AlarmPathMatcher.NormalizePatterns(
+            request.ExcludedPathPatterns
+        );
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return (await GetRuleByIdAsync(entity.Id, cancellationToken))!;
@@ -549,6 +582,12 @@ public sealed class AlarmService(
                                 !rule.ApplicationId.HasValue
                                 || r.ApplicationId == rule.ApplicationId.Value
                             )
+                            && AlarmPathMatcher.MatchesRuleFilters(
+                                rule.TargetPathPattern,
+                                rule.ExcludedPathPatterns,
+                                r.RouteTemplate,
+                                r.Path
+                            )
                             && (r.ThreatTags & ~ThreatTagFlags.AuthFailure) != 0
                         )
                         .GroupBy(r =>
@@ -610,6 +649,12 @@ public sealed class AlarmService(
                             && (
                                 !rule.ApplicationId.HasValue
                                 || r.ApplicationId == rule.ApplicationId.Value
+                            )
+                            && AlarmPathMatcher.MatchesRuleFilters(
+                                rule.TargetPathPattern,
+                                rule.ExcludedPathPatterns,
+                                r.RouteTemplate,
+                                r.Path
                             )
                             && (
                                 (r.ThreatTags & ThreatTagFlags.AuthFailure) != 0
@@ -675,6 +720,12 @@ public sealed class AlarmService(
                             && (
                                 !rule.ApplicationId.HasValue
                                 || r.ApplicationId == rule.ApplicationId.Value
+                            )
+                            && AlarmPathMatcher.MatchesRuleFilters(
+                                rule.TargetPathPattern,
+                                rule.ExcludedPathPatterns,
+                                r.RouteTemplate,
+                                r.Path
                             )
                             && r.StatusCode >= 500
                         )
@@ -768,6 +819,10 @@ public sealed class AlarmService(
 
                 case AlarmRuleType.HighP95Latency:
                 {
+                    var minSamples = Math.Max(1, rule.MinSampleCount);
+                    var percentile = rule.UseMedianLatency ? 0.50 : 0.95;
+                    var metricLabel = rule.UseMedianLatency ? "Median (P50)" : "P95";
+                    var titleMetric = rule.UseMedianLatency ? "median (P50)" : "P95";
                     var groups = recentRequests
                         .Where(r =>
                             r.Timestamp >= since
@@ -775,14 +830,25 @@ public sealed class AlarmService(
                                 !rule.ApplicationId.HasValue
                                 || r.ApplicationId == rule.ApplicationId.Value
                             )
+                            && AlarmPathMatcher.MatchesRuleFilters(
+                                rule.TargetPathPattern,
+                                rule.ExcludedPathPatterns,
+                                r.RouteTemplate,
+                                r.Path
+                            )
                         )
                         .GroupBy(r => (r.ApplicationId, Endpoint: r.RouteTemplate ?? r.Path));
 
                     foreach (var g in groups)
                     {
                         var durations = g.Select(x => x.DurationMs).OrderBy(d => d).ToList();
-                        var p95 = ApplicationService.ComputePercentile(durations, 0.95);
-                        if (p95 < rule.ThresholdValue)
+                        if (durations.Count < minSamples)
+                        {
+                            continue;
+                        }
+
+                        var latency = ApplicationService.ComputePercentile(durations, percentile);
+                        if (latency < rule.ThresholdValue)
                         {
                             continue;
                         }
@@ -801,11 +867,18 @@ public sealed class AlarmService(
                                         $"p95:{g.Key.ApplicationId}:{g.Key.Endpoint}",
                                     Status = AlarmIncidentStatus.Triggered,
                                     Severity = rule.Severity,
-                                    Title = $"High P95 latency on {g.Key.Endpoint}",
+                                    Title = $"High {titleMetric} latency on {g.Key.Endpoint}",
                                     Summary =
-                                        $"P95 latency reached {p95:0.#} ms (threshold {rule.ThresholdValue:0.#} ms) across {durations.Count} request(s) in {appName}.",
+                                        $"{metricLabel} latency reached {latency:0.#} ms (threshold {rule.ThresholdValue:0.#} ms) across {durations.Count} request(s) in {appName}.",
                                     EvidenceJson = JsonSerializer.Serialize(
-                                        new { p95DurationMs = p95, sampleTraceId = sample.TraceId }
+                                        new
+                                        {
+                                            endpoint = g.Key.Endpoint,
+                                            p95DurationMs = latency,
+                                            metric = rule.UseMedianLatency ? "P50" : "P95",
+                                            sampleCount = durations.Count,
+                                            sampleTraceId = sample.TraceId,
+                                        }
                                     ),
                                     TriggeredAt = now,
                                 },
@@ -1260,6 +1333,129 @@ public sealed class AlarmService(
         await dbContext.SaveChangesAsync(cancellationToken);
         await PublishBulkRefreshAsync(items, now, cancellationToken);
         return new BulkIncidentActionResultDto(items.Count);
+    }
+
+    public async Task<ExcludeIncidentEndpointResultDto> ExcludeIncidentEndpointAsync(
+        Guid incidentId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var incident =
+            await dbContext
+                .AlarmIncidents.Include(i => i.AlarmRule)
+                .FirstOrDefaultAsync(i => i.Id == incidentId, cancellationToken)
+            ?? throw new NotFoundException($"Alarm incident '{incidentId}' was not found.");
+
+        var endpoint = ExtractEndpointFromIncident(incident);
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            throw new DomainValidationException(
+                "This incident is not tied to a specific endpoint path.",
+                "No endpoint to exclude"
+            );
+        }
+
+        incident.AlarmRule.ExcludedPathPatterns = AlarmPathMatcher.AppendExcludedPattern(
+            incident.AlarmRule.ExcludedPathPatterns,
+            endpoint
+        );
+
+        var now = DateTimeOffset.UtcNow;
+        var note = $"Excluded endpoint '{endpoint}' from rule '{incident.AlarmRule.Name}'.";
+
+        var toResolve = await dbContext
+            .AlarmIncidents.Where(i =>
+                i.AlarmRuleId == incident.AlarmRuleId
+                && i.DeduplicationKey == incident.DeduplicationKey
+                && i.Status != AlarmIncidentStatus.Resolved
+            )
+            .ToListAsync(cancellationToken);
+
+        if (!toResolve.Any(i => i.Id == incident.Id))
+        {
+            toResolve.Add(incident);
+        }
+
+        foreach (var item in toResolve)
+        {
+            item.Status = AlarmIncidentStatus.Resolved;
+            item.ResolvedAt ??= now;
+            item.ResolutionNote = note;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await PublishBulkRefreshAsync(toResolve, now, cancellationToken);
+
+        var updatedIncident = (await GetIncidentByIdAsync(incident.Id, cancellationToken))!;
+        var updatedRule = (await GetRuleByIdAsync(incident.AlarmRuleId, cancellationToken))!;
+        return new ExcludeIncidentEndpointResultDto(updatedIncident, updatedRule, endpoint);
+    }
+
+    private static string? ExtractEndpointFromIncident(AlarmIncident incident)
+    {
+        if (!string.IsNullOrWhiteSpace(incident.EvidenceJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(incident.EvidenceJson);
+                if (
+                    doc.RootElement.ValueKind == JsonValueKind.Object
+                    && (
+                        doc.RootElement.TryGetProperty("endpoint", out var epProp)
+                        || doc.RootElement.TryGetProperty("Endpoint", out epProp)
+                    )
+                    && epProp.ValueKind == JsonValueKind.String
+                )
+                {
+                    var val = epProp.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        return val;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to deduplication key or title parsing
+            }
+        }
+
+        if (incident.DeduplicationKey.StartsWith("p95:", StringComparison.OrdinalIgnoreCase))
+        {
+            var firstColon = incident.DeduplicationKey.IndexOf(':');
+            var secondColon =
+                firstColon >= 0 ? incident.DeduplicationKey.IndexOf(':', firstColon + 1) : -1;
+            if (secondColon >= 0 && secondColon + 1 < incident.DeduplicationKey.Length)
+            {
+                var fromKey = incident.DeduplicationKey[(secondColon + 1)..].Trim();
+                if (!string.IsNullOrWhiteSpace(fromKey))
+                {
+                    return fromKey;
+                }
+            }
+        }
+
+        const string p95Prefix = "High P95 latency on ";
+        if (incident.Title.StartsWith(p95Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var fromTitle = incident.Title[p95Prefix.Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(fromTitle))
+            {
+                return fromTitle;
+            }
+        }
+
+        const string medianPrefix = "High median (P50) latency on ";
+        if (incident.Title.StartsWith(medianPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var fromTitle = incident.Title[medianPrefix.Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(fromTitle))
+            {
+                return fromTitle;
+            }
+        }
+
+        return null;
     }
 
     public async Task<IReadOnlyList<AlarmSilenceWindowDto>> GetSilenceWindowsAsync(
@@ -1760,7 +1956,11 @@ public sealed class AlarmService(
                 r.CreatedAt,
                 r.ModifiedAt,
                 r.AutoResolve,
-                r.AutoResolveConsecutiveHealthyChecks
+                r.AutoResolveConsecutiveHealthyChecks,
+                r.MinSampleCount,
+                r.UseMedianLatency,
+                r.TargetPathPattern,
+                r.ExcludedPathPatterns
             ))
             .FirstOrDefaultAsync(cancellationToken);
     }
