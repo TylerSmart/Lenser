@@ -51,7 +51,7 @@
             </span>
             @if (data.issue.lastSeenVersion) {
               <span class="meta-dot" aria-hidden="true">·</span>
-              <span>Last seen v{{ data.issue.lastSeenVersion }}</span>
+              <span>Last seen {{ formatVersion(data.issue.lastSeenVersion) }}</span>
             }
           </div>
         </div>

@@ -185,4 +185,30 @@ describe('TelemetryChartComponent', () => {
       }
     }
   });
+
+  it('exposes marker summary on canvas attributes and appends marker tooltip lines via afterBody', () => {
+    fixture.componentRef.setInput('markers', [
+      {
+        index: 1,
+        label: 'Release v1.12.2',
+        tooltipLines: ['Release: Lenser v1.12.2 (first seen 10:01 AM)'],
+      },
+    ]);
+    fixture.detectChanges();
+
+    const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+    expect(canvas.getAttribute('data-marker-labels')).toBe('Release v1.12.2');
+    expect(canvas.getAttribute('aria-label')).toBe('CPU utilization chart — Release v1.12.2');
+
+    const probe = fixture.nativeElement.querySelector('.color-probe') as HTMLElement;
+    const config = fixture.componentInstance.buildConfigForTesting(probe);
+    const afterBody = config.options?.plugins?.tooltip?.callbacks?.afterBody as
+      ((items: TooltipItem<'line'>[]) => string[]) | undefined;
+    expect(afterBody).toBeDefined();
+    expect(afterBody?.([{ dataIndex: 1 } as TooltipItem<'line'>])).toEqual([
+      '',
+      'Release: Lenser v1.12.2 (first seen 10:01 AM)',
+    ]);
+    expect(afterBody?.([{ dataIndex: 0 } as TooltipItem<'line'>])).toEqual([]);
+  });
 });

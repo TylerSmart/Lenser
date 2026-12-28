@@ -16,6 +16,7 @@ public sealed class MetricRollupBackgroundService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var isFirstCycle = true;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -28,11 +29,13 @@ public sealed class MetricRollupBackgroundService(
                 var rollupService =
                     scope.ServiceProvider.GetRequiredService<IMetricRollupService>();
                 var now = DateTimeOffset.UtcNow;
+                var lookback = isFirstCycle ? TimeSpan.FromHours(2) : TimeSpan.FromMinutes(10);
                 var updated = await rollupService.RefreshRollupsAsync(
-                    now.AddMinutes(-10),
+                    now - lookback,
                     now.AddMinutes(1),
                     stoppingToken
                 );
+                isFirstCycle = false;
 
                 if (updated > 0)
                 {

@@ -366,6 +366,257 @@ public sealed class Phase5ObservabilityV2E2ETests : E2ETestBase
             .ToContainTextAsync("/v1/chat/completions-e2e");
     }
 
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task DashboardReleaseMarkers_NormalizePrefixedVersionAndRenderLegend_DesktopAndMobile360()
+    {
+        await RegisterAndLoginAsync();
+
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+
+        var appName = $"Release Marker App {Guid.NewGuid():N}"[..24];
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest(appName, ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Release Marker Key")
+        );
+        Assert.AreEqual(HttpStatusCode.Created, keyResp.StatusCode);
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "v1.12.2",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/release-check",
+                            "/api/release-check",
+                            null,
+                            200,
+                            32.4
+                        ),
+                    ],
+                    Exceptions:
+                    [
+                        new IngestExceptionItem(
+                            ExceptionType: "InvalidOperationException",
+                            Message: "Release marker verification error",
+                            StackTrace: "at ReleaseCheck.Run() in ReleaseCheck.cs:line 14",
+                            AppVersion: "v1.12.2",
+                            Timestamp: DateTimeOffset.UtcNow
+                        ),
+                    ]
+                )
+            ),
+        };
+        ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var ingestResp = await httpClient.SendAsync(ingestReq);
+        Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+
+        var consoleErrors = new List<string>();
+        Page.Console += (_, msg) =>
+        {
+            if (msg.Type == "error")
+            {
+                consoleErrors.Add(msg.Text);
+            }
+        };
+
+        await Page.SetViewportSizeAsync(1440, 900);
+        await Page.GotoAsync($"{ServerUrl}/dashboard");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = appName }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        var overviewCard = Page.GetByTestId("overview-timeseries-card");
+        var canvases = overviewCard.GetByTestId("telemetry-chart-canvas");
+        await Expect(canvases).ToHaveCountAsync(4, new() { Timeout = 15000 });
+
+        var legends = overviewCard.GetByTestId("chart-release-legend");
+        await Expect(legends).ToHaveCountAsync(2);
+        await Expect(legends.First).ToContainTextAsync("Release marker");
+
+        await Expect(canvases.Nth(0)).ToHaveAttributeAsync("data-marker-labels", "Release v1.12.2");
+        await Expect(canvases.Nth(1)).ToHaveAttributeAsync("data-marker-labels", "Release v1.12.2");
+        Assert.IsNull(await canvases.Nth(2).GetAttributeAsync("data-marker-labels"));
+        Assert.IsNull(await canvases.Nth(3).GetAttributeAsync("data-marker-labels"));
+
+        var desktopLabels = await canvases.Nth(0).GetAttributeAsync("data-marker-labels");
+        Assert.AreNotEqual(
+            true,
+            desktopLabels?.Contains("vv1.12.2", StringComparison.Ordinal),
+            "Unexpected double-v prefix in release marker label."
+        );
+
+        var desktopOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(desktopOverflow, "Horizontal overflow detected on /dashboard at 1440px.");
+
+        // Check 360px mobile layout has zero horizontal overflow and keeps marker labels clean
+        await Page.SetViewportSizeAsync(360, 800);
+        await Expect(legends.First).ToBeVisibleAsync();
+        var mobileOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(mobileOverflow, "Horizontal overflow detected on /dashboard at 360px.");
+
+        // Verify /issues and issue detail also normalize v1.12.2 without double-v
+        await Page.SetViewportSizeAsync(1440, 900);
+        await Page.Locator("a[routerlink='/issues']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Exception Issues");
+
+        var issueRow = Page.GetByTestId("issue-card-link")
+            .Filter(new() { HasText = "Release marker verification error" })
+            .First;
+        await Expect(issueRow).ToBeVisibleAsync();
+        await Expect(issueRow).ToContainTextAsync("v1.12.2");
+        var issueRowText = await issueRow.InnerTextAsync();
+        Assert.IsFalse(
+            issueRowText.Contains("vv1.12.2", StringComparison.Ordinal),
+            "Unexpected double-v prefix on /issues row."
+        );
+
+        await issueRow.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Issue Detail");
+        await Expect(Page.Locator("h2").First)
+            .ToContainTextAsync("Release marker verification error");
+        await Expect(Page.Locator(".badge-row")).ToContainTextAsync("Last seen v1.12.2");
+        var detailBadgeText = await Page.Locator(".badge-row").InnerTextAsync();
+        Assert.IsFalse(
+            detailBadgeText.Contains("vv1.12.2", StringComparison.Ordinal),
+            "Unexpected double-v prefix on issue detail page."
+        );
+
+        Assert.IsEmpty(
+            consoleErrors,
+            $"Unexpected browser console errors: {string.Join("; ", consoleErrors)}"
+        );
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task DashboardTimeSeriesErrorBanner_ShowsRetryAndRecoversWhenApiSucceeds()
+    {
+        var failTimeSeries = false;
+        await Page.AddInitScriptAsync(
+            "if ('serviceWorker' in navigator) { navigator.serviceWorker.register = () => new Promise(() => {}); }"
+        );
+        await Context.RouteAsync(
+            "**/api/**",
+            async route =>
+            {
+                if (
+                    failTimeSeries
+                    && route.Request.Url.Contains(
+                        "/api/hubs/telemetry",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    await route.AbortAsync();
+                    return;
+                }
+
+                if (
+                    failTimeSeries
+                    && route.Request.Url.Contains(
+                        "/api/telemetry/timeseries",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    await route.FulfillAsync(
+                        new RouteFulfillOptions
+                        {
+                            Status = 500,
+                            ContentType = "application/problem+json",
+                            Body =
+                                "{\"title\":\"Time-Series Query Error\",\"detail\":\"Simulated rollup aggregation error\"}",
+                        }
+                    );
+                    return;
+                }
+
+                await route.ContinueAsync();
+            }
+        );
+
+        await RegisterAndLoginAsync();
+
+        // Ensure at least one test telemetry batch exists so charts render once Retry succeeds
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Applications");
+        await Page.GetByTestId("send-test-telemetry-btn").First.ClickAsync();
+        await Expect(Page.Locator("button", new() { HasText = "Inspect Trace" }))
+            .ToBeVisibleAsync();
+
+        failTimeSeries = true;
+        await Page.SetViewportSizeAsync(1440, 900);
+        await Page.GotoAsync($"{ServerUrl}/dashboard");
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+
+        var errorBanner = Page.GetByTestId("timeseries-error-banner");
+        await Expect(errorBanner).ToBeVisibleAsync(new() { Timeout = 15000 });
+        await Expect(errorBanner).ToContainTextAsync("Simulated rollup aggregation error");
+        await Expect(errorBanner).ToContainTextAsync("Retry");
+
+        var cardText = await Page.GetByTestId("overview-timeseries-card").InnerTextAsync();
+        Assert.AreNotEqual(
+            true,
+            cardText.Contains(
+                "No metric rollup buckets recorded yet",
+                StringComparison.OrdinalIgnoreCase
+            ),
+            "Should display error banner instead of empty-state note when time-series API fails."
+        );
+
+        var desktopOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(desktopOverflow, "Horizontal overflow on desktop with time-series error.");
+
+        await Page.SetViewportSizeAsync(360, 800);
+        await Expect(errorBanner).ToBeVisibleAsync();
+        var mobileOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(mobileOverflow, "Horizontal overflow at 360px with time-series error.");
+
+        await Page.SetViewportSizeAsync(1440, 900);
+        failTimeSeries = false;
+        await errorBanner.GetByRole(AriaRole.Button, new() { Name = "Retry" }).ClickAsync();
+
+        await Expect(errorBanner).ToHaveCountAsync(0, new() { Timeout = 15000 });
+        await Expect(
+                Page.GetByTestId("overview-timeseries-card").GetByTestId("telemetry-chart-canvas")
+            )
+            .ToHaveCountAsync(4, new() { Timeout = 15000 });
+    }
+
     private async Task<string> GetAccessTokenAsync()
     {
         var token = await Page.EvaluateAsync<string?>(

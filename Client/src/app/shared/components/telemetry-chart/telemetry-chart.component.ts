@@ -1,4 +1,13 @@
-import { Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  viewChild,
+} from '@angular/core';
 import {
   BarController,
   BarElement,
@@ -45,6 +54,7 @@ export interface TelemetryChartDataset {
 export interface TelemetryChartMarker {
   readonly index: number;
   readonly label: string;
+  readonly tooltipLines?: readonly string[];
 }
 
 const COLOR_ROLE_VAR: Record<TelemetryChartColorRole, string> = {
@@ -103,6 +113,12 @@ export class TelemetryChartComponent {
   readonly suggestedMax = input<number | undefined>(undefined);
   readonly heightPx = input<number>(175);
 
+  protected readonly markerSummary = computed(() =>
+    this.markers()
+      .map((m) => m.label)
+      .join(', '),
+  );
+
   private chartInstance: Chart<'line' | 'bar', (number | null)[], string> | null = null;
   private renderedType: 'line' | 'bar' | null = null;
   private activeMarkers: readonly TelemetryChartMarker[] = [];
@@ -127,6 +143,8 @@ export class TelemetryChartComponent {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
+      const placedBoxes: { left: number; right: number; row: number }[] = [];
+
       for (const marker of this.activeMarkers) {
         const x = xScale.getPixelForValue(marker.index);
         if (!Number.isFinite(x) || x < area.left || x > area.right) {
@@ -143,12 +161,23 @@ export class TelemetryChartComponent {
         ctx.stroke();
         ctx.restore();
 
-        const paddingX = 5;
-        const textWidth = ctx.measureText(marker.label).width;
-        const boxW = Math.min(86, textWidth + paddingX * 2);
-        const boxH = 15;
+        const paddingX = 6;
+        const boxH = 16;
+        const maxBoxW = Math.min(136, Math.max(44, area.width - 8));
+        const displayLabel = this.truncateCanvasText(ctx, marker.label, maxBoxW - paddingX * 2);
+        const textWidth = ctx.measureText(displayLabel).width;
+        const boxW = Math.min(maxBoxW, textWidth + paddingX * 2);
         const boxX = Math.max(area.left, Math.min(area.right - boxW, x - boxW / 2));
-        const boxY = area.top + 3;
+
+        let row = 0;
+        while (
+          row < 2 &&
+          placedBoxes.some((b) => b.row === row && boxX < b.right + 4 && boxX + boxW > b.left - 4)
+        ) {
+          row++;
+        }
+        placedBoxes.push({ left: boxX, right: boxX + boxW, row });
+        const boxY = area.top + 3 + row * (boxH + 3);
 
         ctx.fillStyle = this.markerColors.badgeBg;
         ctx.strokeStyle = this.markerColors.stroke;
@@ -159,7 +188,7 @@ export class TelemetryChartComponent {
         ctx.stroke();
 
         ctx.fillStyle = this.markerColors.badgeText;
-        ctx.fillText(marker.label, boxX + boxW / 2, boxY + boxH / 2, boxW - 4);
+        ctx.fillText(displayLabel, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
       }
 
       ctx.restore();
@@ -238,6 +267,22 @@ export class TelemetryChartComponent {
       this.yAxisUnit(),
       this.suggestedMax(),
     );
+  }
+
+  private truncateCanvasText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidth: number,
+  ): string {
+    if (ctx.measureText(text).width <= maxWidth) {
+      return text;
+    }
+    const ellipsis = '…';
+    let trimmed = text;
+    while (trimmed.length > 1 && ctx.measureText(`${trimmed}${ellipsis}`).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return `${trimmed}${ellipsis}`;
   }
 
   private resolveColor(probe: HTMLElement, cssExpr: string, fallback: string): string {
@@ -428,6 +473,25 @@ export class TelemetryChartComponent {
                       : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
                 const unit = datasetUnits[context.datasetIndex] ?? '';
                 return `${context.dataset.label}: ${formatted}${unit}`;
+              },
+              afterBody: (items) => {
+                const dataIndex = items[0]?.dataIndex;
+                if (dataIndex === undefined) {
+                  return [];
+                }
+                const matching = this.activeMarkers.filter((m) => m.index === dataIndex);
+                if (matching.length === 0) {
+                  return [];
+                }
+                const lines: string[] = [];
+                for (const marker of matching) {
+                  if (marker.tooltipLines && marker.tooltipLines.length > 0) {
+                    lines.push(...marker.tooltipLines);
+                  } else {
+                    lines.push(marker.label);
+                  }
+                }
+                return lines.length > 0 ? ['', ...lines] : [];
               },
             },
           },

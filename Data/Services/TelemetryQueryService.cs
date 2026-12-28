@@ -3,8 +3,10 @@ using App.Core.Common;
 using App.Core.Observability;
 using App.Core.Rollups;
 using App.Core.Telemetry;
+using App.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 
 namespace App.Data.Services;
 
@@ -12,7 +14,8 @@ public sealed class TelemetryQueryService(
     AppDbContext dbContext,
     IApplicationService applicationService,
     IMetricRollupService? rollupService = null,
-    IMemoryCache? memoryCache = null
+    IMemoryCache? memoryCache = null,
+    ILogger<TelemetryQueryService>? logger = null
 ) : ITelemetryQueryService
 {
     internal const string RollupRefreshGateCacheKey = "lenser:timeseries:rollup-gate";
@@ -1151,10 +1154,19 @@ public sealed class TelemetryQueryService(
         int windowMinutes = 60,
         IReadOnlyList<Guid>? applicationIds = null,
         int? bucketMinutes = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        ApplicationEnvironment? environment = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null
     )
     {
-        var clampedWindow = Math.Clamp(windowMinutes, 5, 60 * 24 * 90);
+        var now = DateTimeOffset.UtcNow;
+        var anchorEnd = to ?? now;
+        var effectiveWindowMinutes =
+            from.HasValue && anchorEnd > from.Value
+                ? (int)Math.Ceiling((anchorEnd - from.Value).TotalMinutes)
+                : windowMinutes;
+        var clampedWindow = Math.Clamp(effectiveWindowMinutes, 5, 60 * 24 * 90);
         var effectiveBucketMinutes = TimeSeriesBucketHelper.ResolveBucketMinutes(
             clampedWindow,
             bucketMinutes
@@ -1167,45 +1179,151 @@ public sealed class TelemetryQueryService(
             1,
             (int)Math.Ceiling((double)clampedWindow / effectiveBucketMinutes)
         );
-        var now = DateTimeOffset.UtcNow;
-        var endBucket = TimeSeriesBucketHelper.FloorToBucketMinutes(now, effectiveBucketMinutes);
+        var endBucket = TimeSeriesBucketHelper.FloorToBucketMinutes(
+            anchorEnd,
+            effectiveBucketMinutes
+        );
         var startBucket = endBucket.AddMinutes(-(long)(bucketCount - 1) * effectiveBucketMinutes);
+        var bucketQueryEnd = endBucket.AddMinutes(effectiveBucketMinutes);
         var filterIds = ApplicationFilterHelper.Normalize(applicationId, applicationIds);
 
+        var refreshedRecent = false;
         if (
             rollupService is not null
+            && anchorEnd >= now.AddMinutes(-90)
             && (memoryCache is null || !memoryCache.TryGetValue(RollupRefreshGateCacheKey, out _))
         )
         {
-            await rollupService.RefreshRollupsAsync(
-                now.AddMinutes(-Math.Min(clampedWindow, 60)),
-                now.AddMinutes(1),
-                cancellationToken
-            );
-            memoryCache?.Set(RollupRefreshGateCacheKey, true, TimeSpan.FromSeconds(15));
+            try
+            {
+                await rollupService.RefreshRollupsAsync(
+                    now.AddMinutes(-Math.Min(clampedWindow, 60)),
+                    now.AddMinutes(1),
+                    cancellationToken
+                );
+                refreshedRecent = true;
+                memoryCache?.Set(RollupRefreshGateCacheKey, true, TimeSpan.FromSeconds(15));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(
+                    ex,
+                    "On-demand metric rollup refresh failed; serving existing rollups."
+                );
+            }
         }
 
-        var query = dbContext
-            .MetricRollups.AsNoTracking()
-            .Where(r =>
-                r.Granularity == gran && r.BucketStart >= startBucket && r.HostNodeId == null
-            );
-
-        if (filterIds is { Count: > 0 })
+        async Task<List<MetricRollup>> LoadRollupBucketsAsync()
         {
-            query = query.Where(r =>
-                r.ApplicationId.HasValue && filterIds.Contains(r.ApplicationId.Value)
-            );
+            var query = dbContext
+                .MetricRollups.AsNoTracking()
+                .Where(r =>
+                    r.Granularity == gran
+                    && r.BucketStart >= startBucket
+                    && r.BucketStart < bucketQueryEnd
+                    && r.HostNodeId == null
+                );
+
+            if (filterIds is { Count: > 0 })
+            {
+                query = query.Where(r =>
+                    r.ApplicationId.HasValue && filterIds.Contains(r.ApplicationId.Value)
+                );
+            }
+            else if (environment.HasValue)
+            {
+                query = query.Where(r =>
+                    r.Application != null && r.Application.Environment == environment.Value
+                );
+            }
+
+            return await query.OrderBy(r => r.BucketStart).ToListAsync(cancellationToken);
         }
 
-        var rawBuckets = await query.OrderBy(r => r.BucketStart).ToListAsync(cancellationToken);
+        var rawBuckets = await LoadRollupBucketsAsync();
+
+        if (rawBuckets.Count == 0 && rollupService is not null)
+        {
+            var catchUpFloor = now.AddDays(-7);
+            var catchUpStart = startBucket > catchUpFloor ? startBucket : catchUpFloor;
+            var catchUpMax = now.AddMinutes(1);
+            var catchUpEnd = bucketQueryEnd < catchUpMax ? bucketQueryEnd : catchUpMax;
+
+            if (catchUpEnd > catchUpStart)
+            {
+                var rawReqCheck = dbContext
+                    .InboundRequestEvents.AsNoTracking()
+                    .Where(r => r.Timestamp >= catchUpStart && r.Timestamp <= catchUpEnd);
+                var rawSampleCheck = dbContext
+                    .MetricSamples.AsNoTracking()
+                    .Where(m =>
+                        m.ApplicationId.HasValue
+                        && m.Timestamp >= catchUpStart
+                        && m.Timestamp <= catchUpEnd
+                    );
+
+                if (filterIds is { Count: > 0 })
+                {
+                    rawReqCheck = rawReqCheck.Where(r => filterIds.Contains(r.ApplicationId));
+                    rawSampleCheck = rawSampleCheck.Where(m =>
+                        filterIds.Contains(m.ApplicationId!.Value)
+                    );
+                }
+                else if (environment.HasValue)
+                {
+                    rawReqCheck = rawReqCheck.Where(r =>
+                        r.Application.Environment == environment.Value
+                    );
+                    rawSampleCheck = rawSampleCheck.Where(m =>
+                        m.Application != null && m.Application.Environment == environment.Value
+                    );
+                }
+
+                var hasRawData =
+                    await rawReqCheck.AnyAsync(cancellationToken)
+                    || await rawSampleCheck.AnyAsync(cancellationToken);
+
+                if (
+                    hasRawData
+                    && (
+                        !refreshedRecent
+                        || catchUpStart < now.AddMinutes(-Math.Min(clampedWindow, 60))
+                    )
+                )
+                {
+                    try
+                    {
+                        await rollupService.RefreshRollupsAsync(
+                            catchUpStart,
+                            catchUpEnd,
+                            cancellationToken
+                        );
+                        rawBuckets = await LoadRollupBucketsAsync();
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger?.LogWarning(
+                            ex,
+                            "Empty-window metric rollup catch-up failed for {Start}..{End}.",
+                            catchUpStart,
+                            catchUpEnd
+                        );
+                    }
+                }
+            }
+        }
 
         if (rawBuckets.Count == 0)
         {
             return new TelemetryTimeSeriesDto(gran, clampedWindow, [], effectiveBucketMinutes);
         }
 
-        var aggregatedByBucket = rawBuckets
+        var dedupedBuckets = rawBuckets
+            .GroupBy(r => (r.ApplicationId, r.Granularity, r.BucketStart))
+            .Select(g => g.OrderByDescending(r => r.UpdatedAt).First())
+            .ToList();
+
+        var aggregatedByBucket = dedupedBuckets
             .GroupBy(r =>
                 TimeSeriesBucketHelper.FloorToBucketMinutes(r.BucketStart, effectiveBucketMinutes)
             )

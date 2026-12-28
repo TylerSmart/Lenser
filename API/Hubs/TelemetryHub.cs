@@ -38,7 +38,8 @@ public sealed class TelemetryHub(ITelemetryQueryService telemetryQueryService) :
             windowMinutes: clampedWindow,
             applicationIds: applicationIds,
             bucketMinutes: bucketMinutes,
-            cancellationToken: Context.ConnectionAborted
+            cancellationToken: Context.ConnectionAborted,
+            environment: environment
         );
 
         return new DashboardLiveSnapshotDto(overview, timeSeries);

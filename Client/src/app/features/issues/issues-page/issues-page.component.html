@@ -223,7 +223,7 @@
                 <span class="muted-cell">
                   {{ formatRole(issue.sourceRole) }}
                   @if (issue.lastSeenVersion) {
-                    · v{{ issue.lastSeenVersion }}
+                    · {{ formatVersion(issue.lastSeenVersion) }}
                   }
                 </span>
               </div>

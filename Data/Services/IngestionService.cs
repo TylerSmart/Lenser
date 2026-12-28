@@ -806,16 +806,6 @@ public sealed class IngestionService(
             }
         }
 
-        if (request.WebVitals is { Count: > 0 })
-        {
-            await RecordWebVitalsRollupsAsync(
-                application.Id,
-                request.WebVitals,
-                now,
-                cancellationToken
-            );
-        }
-
         if (hasCriticalOrServerError)
         {
             application.HealthStatus = ApplicationHealthStatus.Warning;
@@ -826,6 +816,17 @@ public sealed class IngestionService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (request.WebVitals is { Count: > 0 })
+        {
+            await RecordWebVitalsRollupsAsync(
+                application.Id,
+                request.WebVitals,
+                now,
+                cancellationToken
+            );
+        }
+
         memoryCache.Remove(TelemetryQueryService.RollupRefreshGateCacheKey);
 
         if (rollupService is not null)
@@ -959,49 +960,76 @@ public sealed class IngestionService(
         CancellationToken cancellationToken
     )
     {
-        foreach (
-            var gran in new[] { MetricRollupGranularity.OneMinute, MetricRollupGranularity.OneHour }
-        )
+        await MetricRollupService.RollupWriteLock.WaitAsync(cancellationToken);
+        try
         {
-            var groups = vitals.GroupBy(v =>
-                MetricRollupService.FloorToBucket(v.Timestamp ?? now, gran)
-            );
-            foreach (var g in groups)
+            foreach (
+                var gran in new[]
+                {
+                    MetricRollupGranularity.OneMinute,
+                    MetricRollupGranularity.OneHour,
+                }
+            )
             {
-                var rollup = await dbContext.MetricRollups.FirstOrDefaultAsync(
-                    r =>
-                        r.ApplicationId == applicationId
-                        && r.HostNodeId == null
-                        && r.Granularity == gran
-                        && r.BucketStart == g.Key,
-                    cancellationToken
+                var groups = vitals.GroupBy(v =>
+                    MetricRollupService.FloorToBucket(v.Timestamp ?? now, gran)
                 );
-
-                if (rollup is null)
+                foreach (var g in groups)
                 {
-                    rollup = new MetricRollup
+                    var matches = await dbContext
+                        .MetricRollups.Where(r =>
+                            r.ApplicationId == applicationId
+                            && r.HostNodeId == null
+                            && r.Granularity == gran
+                            && r.BucketStart == g.Key
+                        )
+                        .OrderByDescending(r => r.UpdatedAt)
+                        .ToListAsync(cancellationToken);
+
+                    var rollup = matches.FirstOrDefault();
+                    if (rollup is null)
                     {
-                        Id = Guid.NewGuid(),
-                        ApplicationId = applicationId,
-                        HostNodeId = null,
-                        Granularity = gran,
-                        BucketStart = g.Key,
-                    };
-                    dbContext.MetricRollups.Add(rollup);
-                }
+                        rollup = new MetricRollup
+                        {
+                            Id = Guid.NewGuid(),
+                            ApplicationId = applicationId,
+                            HostNodeId = null,
+                            Granularity = gran,
+                            BucketStart = g.Key,
+                        };
+                        dbContext.MetricRollups.Add(rollup);
+                    }
+                    else if (matches.Count > 1)
+                    {
+                        foreach (var extra in matches.Skip(1))
+                        {
+                            dbContext.MetricRollups.Remove(extra);
+                        }
+                    }
 
-                foreach (var item in g)
-                {
-                    var prev = rollup.WebVitalSampleCount;
-                    var next = prev + 1;
-                    rollup.AvgLcpMs = UpdateRollingAvg(rollup.AvgLcpMs, item.LcpMs, prev);
-                    rollup.AvgInpMs = UpdateRollingAvg(rollup.AvgInpMs, item.InpMs, prev);
-                    rollup.AvgClsScore = UpdateRollingAvg(rollup.AvgClsScore, item.ClsScore, prev);
-                    rollup.WebVitalSampleCount = next;
-                }
+                    foreach (var item in g)
+                    {
+                        var prev = rollup.WebVitalSampleCount;
+                        var next = prev + 1;
+                        rollup.AvgLcpMs = UpdateRollingAvg(rollup.AvgLcpMs, item.LcpMs, prev);
+                        rollup.AvgInpMs = UpdateRollingAvg(rollup.AvgInpMs, item.InpMs, prev);
+                        rollup.AvgClsScore = UpdateRollingAvg(
+                            rollup.AvgClsScore,
+                            item.ClsScore,
+                            prev
+                        );
+                        rollup.WebVitalSampleCount = next;
+                    }
 
-                rollup.UpdatedAt = now;
+                    rollup.UpdatedAt = now;
+                }
             }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        finally
+        {
+            MetricRollupService.RollupWriteLock.Release();
         }
     }
 

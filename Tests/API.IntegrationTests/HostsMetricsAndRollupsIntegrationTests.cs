@@ -857,4 +857,186 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
         Assert.IsNotNull(hostDetail);
         Assert.IsGreaterThanOrEqualTo(4, hostDetail.RecentMetrics.Count);
     }
+
+    [TestMethod]
+    public async Task TimeSeriesEndpoint_SelfHealsDuplicateRollups_AndFiltersByEnvironmentAndCustomRange()
+    {
+        await RegisterAndAuthorizeAsync("rollupheal@lenser.local", "healuser", "LenserTest123!");
+
+        var prodResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("ProdRollupApp", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, prodResp.StatusCode);
+        var prodApp = await prodResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(prodApp);
+
+        var stagingResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("StagingRollupApp", ApplicationEnvironment.Staging)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, stagingResp.StatusCode);
+        var stagingApp = await stagingResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(stagingApp);
+
+        var prodKeyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{prodApp.Id}/keys",
+            new CreateIngestionKeyRequest("Prod Key")
+        );
+        var prodKey = await prodKeyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(prodKey);
+
+        var stagingKeyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{stagingApp.Id}/keys",
+            new CreateIngestionKeyRequest("Staging Key")
+        );
+        var stagingKey = await stagingKeyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(stagingKey);
+
+        var now = DateTimeOffset.UtcNow;
+        var historicalTs = now.AddHours(-4);
+        var recentTs = now.AddMinutes(-2);
+
+        // Ingest historical + recent requests for Prod, and 1 recent request for Staging
+        var prodIngest = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            historicalTs,
+                            "GET",
+                            "/api/historical",
+                            "/api/historical",
+                            null,
+                            200,
+                            18.0
+                        ),
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            recentTs,
+                            "GET",
+                            "/api/recent",
+                            "/api/recent",
+                            null,
+                            200,
+                            22.0
+                        ),
+                    ]
+                )
+            ),
+        };
+        prodIngest.Headers.Add("X-Lenser-Key", prodKey.PlaintextKey);
+        Assert.AreEqual(HttpStatusCode.Accepted, (await _client.SendAsync(prodIngest)).StatusCode);
+
+        var stagingIngest = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            recentTs,
+                            "GET",
+                            "/api/staging",
+                            "/api/staging",
+                            null,
+                            200,
+                            12.0
+                        ),
+                    ]
+                )
+            ),
+        };
+        stagingIngest.Headers.Add("X-Lenser-Key", stagingKey.PlaintextKey);
+        Assert.AreEqual(
+            HttpStatusCode.Accepted,
+            (await _client.SendAsync(stagingIngest)).StatusCode
+        );
+
+        // Inject duplicate OneMinute rollup rows into the recent bucket to simulate legacy race condition
+        var recentMinuteBucket = new DateTimeOffset(
+            recentTs.UtcDateTime.Year,
+            recentTs.UtcDateTime.Month,
+            recentTs.UtcDateTime.Day,
+            recentTs.UtcDateTime.Hour,
+            recentTs.UtcDateTime.Minute,
+            0,
+            TimeSpan.Zero
+        );
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.MetricRollups.AddRange(
+                new MetricRollup
+                {
+                    Id = Guid.NewGuid(),
+                    ApplicationId = prodApp.Id,
+                    HostNodeId = null,
+                    Granularity = MetricRollupGranularity.OneMinute,
+                    BucketStart = recentMinuteBucket,
+                    RequestCount = 1,
+                    UpdatedAt = now.AddSeconds(-10),
+                },
+                new MetricRollup
+                {
+                    Id = Guid.NewGuid(),
+                    ApplicationId = prodApp.Id,
+                    HostNodeId = null,
+                    Granularity = MetricRollupGranularity.OneMinute,
+                    BucketStart = recentMinuteBucket,
+                    RequestCount = 1,
+                    UpdatedAt = now.AddSeconds(-5),
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 1. Trigger 15m/1m query (forces RefreshRollupsAsync on the bucket with injected duplicates) -> must return 200 OK & deduplicate
+        var recentResp = await _client.GetAsync(
+            $"/api/telemetry/timeseries?applicationId={prodApp.Id}&windowMinutes=15&bucketMinutes=1"
+        );
+        Assert.AreEqual(HttpStatusCode.OK, recentResp.StatusCode);
+        var recentSeries = await recentResp.Content.ReadFromJsonAsync<TelemetryTimeSeriesDto>();
+        Assert.IsNotNull(recentSeries);
+        Assert.AreEqual(1, recentSeries.Points.Sum(p => p.RequestCount));
+
+        using (var verifyScope = _factory.Services.CreateScope())
+        {
+            var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var remaining = db.MetricRollups.Count(r =>
+                r.ApplicationId == prodApp.Id
+                && r.HostNodeId == null
+                && r.Granularity == MetricRollupGranularity.OneMinute
+                && r.BucketStart == recentMinuteBucket
+            );
+            Assert.AreEqual(1, remaining);
+        }
+
+        // 2. Environment filter: Staging should only include Staging requests
+        var stagingSeries = await _client.GetFromJsonAsync<TelemetryTimeSeriesDto>(
+            "/api/telemetry/timeseries?environment=Staging&windowMinutes=1440"
+        );
+        Assert.IsNotNull(stagingSeries);
+        Assert.AreEqual(1, stagingSeries.Points.Sum(p => p.RequestCount));
+
+        // 3. Custom from/to filter: isolate historical Prod request 4h ago (exclude recent 2m request)
+        var customFrom = Uri.EscapeDataString(historicalTs.AddMinutes(-30).ToString("O"));
+        var customTo = Uri.EscapeDataString(historicalTs.AddMinutes(30).ToString("O"));
+        var customSeries = await _client.GetFromJsonAsync<TelemetryTimeSeriesDto>(
+            $"/api/telemetry/timeseries?applicationId={prodApp.Id}&bucketMinutes=60&from={customFrom}&to={customTo}"
+        );
+        Assert.IsNotNull(customSeries);
+        Assert.AreEqual(1, customSeries.Points.Sum(p => p.RequestCount));
+    }
 }

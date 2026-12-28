@@ -104,7 +104,7 @@
               <strong>{{ item.minifiedFilePath }}</strong>
               <div class="artifact-meta">
                 <span>{{ item.applicationName }}</span>
-                <span>v{{ item.appVersion }}</span>
+                <span>{{ formatVersion(item.appVersion) }}</span>
                 <span>{{ item.uploadedAt | date: 'short' }}</span>
               </div>
             </div>

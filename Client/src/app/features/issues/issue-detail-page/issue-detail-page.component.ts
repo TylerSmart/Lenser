@@ -13,6 +13,7 @@ import {
   ExceptionIssueDetailDto,
   ExceptionOccurrenceDto,
   ResolvedStackFrameDto,
+  formatAppVersion,
   formatIssueStatusLabel,
   formatSourceRoleLabel,
 } from '../../../core/models/observability.models';
@@ -65,6 +66,7 @@ export class IssueDetailPageComponent {
 
   protected readonly formatStatus = formatIssueStatusLabel;
   protected readonly formatRole = formatSourceRoleLabel;
+  protected readonly formatVersion = formatAppVersion;
 
   protected readonly detail = signal<ExceptionIssueDetailDto | null>(null);
   protected readonly selectedOccurrenceIndex = signal(0);

@@ -1,9 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import {
   DashboardLiveSnapshotDto,
   LiveDashboardRefreshSignalDto,
@@ -21,6 +22,7 @@ describe('DashboardComponent', () => {
   let mockTelemetryService: {
     getOverview: ReturnType<typeof vi.fn>;
     getTimeSeries: ReturnType<typeof vi.fn>;
+    getReleases: ReturnType<typeof vi.fn>;
   };
   let mockLiveTailService: {
     connectionState: WritableSignal<LiveTailConnectionState>;
@@ -33,6 +35,7 @@ describe('DashboardComponent', () => {
   beforeEach(async () => {
     localStorage.clear();
     mockTelemetryService = {
+      getReleases: vi.fn().mockReturnValue(of([])),
       getTimeSeries: vi
         .fn()
         .mockReturnValue(of({ granularity: 0, windowMinutes: 1440, points: [] })),
@@ -99,6 +102,8 @@ describe('DashboardComponent', () => {
             selectedEnvironment: signal<number | null>(null),
             selectedTimeRange: signal('24h'),
             selectedGranularity: signal('auto'),
+            customFrom: signal('2026-12-04T00:00'),
+            customTo: signal('2026-12-05T00:00'),
             loadApplications: vi.fn(),
             getWindowMinutes: () => 1440,
             getBucketMinutes: () => null,
@@ -394,5 +399,247 @@ describe('DashboardComponent', () => {
       '[data-testid="timeseries-granularity-badge"]',
     );
     expect(badge?.textContent).toContain('5m buckets');
+  });
+
+  it('normalizes version prefixes, compacts SHAs, aggregates multi-releases, and renders chart release legend cues', () => {
+    mockTelemetryService.getTimeSeries.mockReturnValue(
+      of({
+        granularity: 0,
+        windowMinutes: 60,
+        points: [
+          {
+            bucketStart: '2026-12-05T10:00:00Z',
+            requestCount: 10,
+            http4xxCount: 0,
+            http5xxCount: 0,
+            avgDurationMs: 12,
+            p50DurationMs: 10,
+            p95DurationMs: 25,
+            p99DurationMs: 30,
+            avgCpuPercent: 20,
+            avgRamPercent: 40,
+            avgGcHeapMb: 50,
+            avgLcpMs: null,
+            avgInpMs: null,
+            avgClsScore: null,
+          },
+          {
+            bucketStart: '2026-12-05T10:15:00Z',
+            requestCount: 12,
+            http4xxCount: 0,
+            http5xxCount: 0,
+            avgDurationMs: 14,
+            p50DurationMs: 11,
+            p95DurationMs: 28,
+            p99DurationMs: 32,
+            avgCpuPercent: 22,
+            avgRamPercent: 41,
+            avgGcHeapMb: 52,
+            avgLcpMs: null,
+            avgInpMs: null,
+            avgClsScore: null,
+          },
+          {
+            bucketStart: '2026-12-05T10:30:00Z',
+            requestCount: 8,
+            http4xxCount: 0,
+            http5xxCount: 0,
+            avgDurationMs: 10,
+            p50DurationMs: 8,
+            p95DurationMs: 20,
+            p99DurationMs: 24,
+            avgCpuPercent: 18,
+            avgRamPercent: 39,
+            avgGcHeapMb: 48,
+            avgLcpMs: null,
+            avgInpMs: null,
+            avgClsScore: null,
+          },
+        ],
+      }),
+    );
+
+    mockTelemetryService.getReleases.mockReturnValue(
+      of([
+        {
+          id: 'rel-1',
+          applicationId: 'app-1',
+          applicationName: 'Lenser',
+          appVersion: 'v1.12.2',
+          firstSeenAt: '2026-12-05T10:01:00Z',
+          lastSeenAt: '2026-12-05T10:05:00Z',
+          notes: null,
+        },
+      ]),
+    );
+
+    fixture.componentInstance.loadOverview();
+    fixture.detectChanges();
+
+    const singleMarkers = (
+      fixture.componentInstance as unknown as {
+        releaseMarkers: () => readonly { label: string; tooltipLines?: readonly string[] }[];
+      }
+    ).releaseMarkers();
+    expect(singleMarkers).toHaveLength(1);
+    expect(singleMarkers[0].label).toBe('Release v1.12.2');
+    expect(singleMarkers[0].label).not.toContain('vv');
+    expect(singleMarkers[0].tooltipLines?.[0]).toContain('Lenser v1.12.2');
+
+    const legends = fixture.nativeElement.querySelectorAll('[data-testid="chart-release-legend"]');
+    expect(legends.length).toBe(2);
+
+    const canvases = fixture.nativeElement.querySelectorAll(
+      '[data-testid="telemetry-chart-canvas"]',
+    );
+    expect(canvases.length).toBe(4);
+    expect(canvases[0].getAttribute('data-marker-labels')).toBe('Release v1.12.2');
+    expect(canvases[1].getAttribute('data-marker-labels')).toBe('Release v1.12.2');
+    expect(canvases[2].getAttribute('data-marker-labels')).toBeNull();
+    expect(canvases[3].getAttribute('data-marker-labels')).toBeNull();
+
+    // Test bare semver, build metadata, SHA, and grouped multi-release labels
+    mockTelemetryService.getReleases.mockReturnValue(
+      of([
+        {
+          id: 'rel-bare',
+          applicationId: 'app-1',
+          applicationName: 'Lenser',
+          appVersion: '1.12.2+86d0f37317d4',
+          firstSeenAt: '2026-12-05T10:01:00Z',
+          lastSeenAt: '2026-12-05T10:01:00Z',
+          notes: 'Hotfix',
+        },
+        {
+          id: 'rel-sha',
+          applicationId: 'app-2',
+          applicationName: 'Worker',
+          appVersion: '86d0f37317d4',
+          firstSeenAt: '2026-12-05T10:15:00Z',
+          lastSeenAt: '2026-12-05T10:15:00Z',
+          notes: null,
+        },
+        {
+          id: 'rel-multi-1',
+          applicationId: 'app-1',
+          applicationName: 'Lenser',
+          appVersion: '1.12.2',
+          firstSeenAt: '2026-12-05T10:30:00Z',
+          lastSeenAt: '2026-12-05T10:30:00Z',
+          notes: null,
+        },
+        {
+          id: 'rel-multi-2',
+          applicationId: 'app-2',
+          applicationName: 'Worker',
+          appVersion: 'v2.0.0',
+          firstSeenAt: '2026-12-05T10:31:00Z',
+          lastSeenAt: '2026-12-05T10:31:00Z',
+          notes: null,
+        },
+      ]),
+    );
+
+    fixture.componentInstance.loadOverview();
+    fixture.detectChanges();
+
+    const multiMarkers = (
+      fixture.componentInstance as unknown as {
+        releaseMarkers: () => readonly { label: string; tooltipLines?: readonly string[] }[];
+      }
+    ).releaseMarkers();
+    expect(multiMarkers.map((m) => m.label)).toEqual([
+      'Release v1.12.2',
+      'Release 86d0f37',
+      '2 releases',
+    ]);
+    expect(multiMarkers[0].tooltipLines?.[0]).toContain('Lenser v1.12.2+86d0f37317d4');
+    expect(multiMarkers[0].tooltipLines?.[0]).toContain('Hotfix');
+    expect(multiMarkers[2].tooltipLines).toHaveLength(2);
+  });
+
+  it('displays an actionable Retry error banner instead of empty-state text when getTimeSeries fails', () => {
+    mockTelemetryService.getTimeSeries.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 500,
+            error: { title: 'Internal Server Error', detail: 'Rollup query failed' },
+          }),
+      ),
+    );
+
+    fixture.componentInstance.loadOverview();
+    fixture.detectChanges();
+
+    const banner = fixture.nativeElement.querySelector(
+      '[data-testid="timeseries-error-banner"]',
+    ) as HTMLElement | null;
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('Rollup query failed');
+    expect(banner?.textContent).toContain('Retry');
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'No metric rollup buckets recorded yet in the selected window.',
+    );
+
+    mockTelemetryService.getTimeSeries.mockReturnValueOnce(
+      of({
+        granularity: 0,
+        windowMinutes: 60,
+        points: [
+          {
+            bucketStart: '2026-12-05T10:00:00Z',
+            requestCount: 5,
+            http4xxCount: 0,
+            http5xxCount: 0,
+            avgDurationMs: 12,
+            p50DurationMs: 10,
+            p95DurationMs: 25,
+            p99DurationMs: 30,
+            avgCpuPercent: 20,
+            avgRamPercent: 40,
+            avgGcHeapMb: 50,
+            avgLcpMs: null,
+            avgInpMs: null,
+            avgClsScore: null,
+          },
+        ],
+      }),
+    );
+
+    const retryBtn = banner?.querySelector('button') as HTMLButtonElement | null;
+    retryBtn?.click();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="timeseries-error-banner"]'),
+    ).toBeNull();
+    expect(
+      fixture.nativeElement.querySelectorAll('[data-testid="telemetry-chart-canvas"]').length,
+    ).toBe(4);
+  });
+
+  it('forwards environment and custom from/to parameters to getTimeSeries when active', () => {
+    const context = TestBed.inject(ObservabilityContextService) as unknown as {
+      selectedEnvironment: WritableSignal<number | null>;
+      selectedTimeRange: WritableSignal<string>;
+      customFrom: WritableSignal<string>;
+      customTo: WritableSignal<string>;
+    };
+
+    context.selectedEnvironment.set(1);
+    context.selectedTimeRange.set('custom');
+    context.customFrom.set('2026-12-01T08:00');
+    context.customTo.set('2026-12-01T12:00');
+    fixture.detectChanges();
+
+    expect(mockTelemetryService.getTimeSeries).toHaveBeenLastCalledWith({
+      applicationIds: [],
+      windowMinutes: 1440,
+      bucketMinutes: null,
+      environment: 1,
+      from: '2026-12-04T00:00:00Z',
+      to: '2026-12-05T00:00:00Z',
+    });
   });
 });

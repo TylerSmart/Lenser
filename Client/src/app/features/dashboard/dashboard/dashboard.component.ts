@@ -20,6 +20,8 @@ import {
   EndpointPerformanceDto,
   ObservabilityOverviewDto,
   TelemetryTimeSeriesDto,
+  formatAppVersion,
+  formatCompactAppVersion,
   formatEnvironmentLabel,
   formatHealthLabel,
   formatLogLevelLabel,
@@ -115,6 +117,7 @@ export class DashboardComponent {
 
   protected readonly overview = signal<ObservabilityOverviewDto | null>(null);
   protected readonly timeSeries = signal<TelemetryTimeSeriesDto | null>(null);
+  protected readonly timeSeriesError = signal<string | null>(null);
   protected readonly releases = signal<readonly ApplicationReleaseDto[]>([]);
   protected readonly topEndpoints = signal<readonly EndpointPerformanceDto[]>([]);
   protected readonly isLoading = signal(true);
@@ -159,11 +162,16 @@ export class DashboardComponent {
     const bucketMs = pts.map((p) => Date.parse(p.bucketStart));
     const minTs = bucketMs[0] ?? 0;
     const maxTs = (bucketMs[bucketMs.length - 1] ?? 0) + 3600_000;
-    const grouped = new Map<number, string[]>();
+    const showDate = (this.timeSeries()?.windowMinutes ?? 60) > 1440;
+    const grouped = new Map<number, ApplicationReleaseDto[]>();
 
     for (const rel of rels) {
       const seenMs = Date.parse(rel.firstSeenAt);
       if (Number.isNaN(seenMs) || seenMs < minTs - 1800_000 || seenMs > maxTs) {
+        continue;
+      }
+      const formattedVersion = formatAppVersion(rel.appVersion);
+      if (!formattedVersion) {
         continue;
       }
       let bestIdx = 0;
@@ -176,16 +184,43 @@ export class DashboardComponent {
         }
       }
       const list = grouped.get(bestIdx) ?? [];
-      if (!list.includes(rel.appVersion)) {
-        list.push(rel.appVersion);
+      if (
+        !list.some(
+          (item) =>
+            item.applicationId === rel.applicationId &&
+            formatAppVersion(item.appVersion) === formattedVersion,
+        )
+      ) {
+        list.push(rel);
         grouped.set(bestIdx, list);
       }
     }
 
-    return Array.from(grouped.entries()).map(([index, versions]) => ({
-      index,
-      label: versions.length === 1 ? `v${versions[0]}` : `${versions.length} rels`,
-    }));
+    return Array.from(grouped.entries()).map(([index, bucketReleases]) => {
+      const label =
+        bucketReleases.length === 1
+          ? `Release ${formatCompactAppVersion(bucketReleases[0].appVersion)}`
+          : `${bucketReleases.length} releases`;
+
+      const tooltipLines = bucketReleases.map((rel) => {
+        const dt = new Date(rel.firstSeenAt);
+        const seenLabel = showDate
+          ? dt.toLocaleString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })
+          : dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        const versionLabel = formatAppVersion(rel.appVersion);
+        const notes = rel.notes?.trim();
+        return notes
+          ? `Release: ${rel.applicationName} ${versionLabel} (first seen ${seenLabel}) — ${notes}`
+          : `Release: ${rel.applicationName} ${versionLabel} (first seen ${seenLabel})`;
+      });
+
+      return { index, label, tooltipLines };
+    });
   });
 
   protected readonly throughputDatasets = computed<readonly TelemetryChartDataset[]>(() => {
@@ -304,6 +339,8 @@ export class DashboardComponent {
       void range;
       void granularity;
       void env;
+      void this.contextService.customFrom?.();
+      void this.contextService.customTo?.();
       untracked(() => {
         this.loadOverview(appIds);
       });
@@ -430,7 +467,7 @@ export class DashboardComponent {
   }
 
   private async executeLiveSnapshotRefresh(): Promise<void> {
-    if (!this.isAutoRefreshEnabled()) {
+    if (!this.isAutoRefreshEnabled() || this.contextService.selectedTimeRange() === 'custom') {
       return;
     }
 
@@ -453,6 +490,7 @@ export class DashboardComponent {
     if (snapshot) {
       this.overview.set(snapshot.overview);
       this.timeSeries.set(snapshot.timeSeries);
+      this.timeSeriesError.set(null);
       this.isLoading.set(false);
       return;
     }
@@ -479,6 +517,28 @@ export class DashboardComponent {
       this.isLoading.set(true);
     }
 
+    const timeSeriesParams: {
+      applicationIds: readonly string[];
+      windowMinutes: number;
+      bucketMinutes: number | null;
+      environment?: number | null;
+      from?: string | null;
+      to?: string | null;
+    } = {
+      applicationIds: appIds,
+      windowMinutes,
+      bucketMinutes,
+    };
+    if (env !== null) {
+      timeSeriesParams.environment = env;
+    }
+    if (this.contextService.selectedTimeRange() === 'custom') {
+      timeSeriesParams.from = from;
+      timeSeriesParams.to = to;
+    }
+
+    let timeSeriesFailedMessage: string | null = null;
+
     this.httpRefreshSub?.unsubscribe();
     this.httpRefreshSub = forkJoin({
       overview: this.telemetryService.getOverview({
@@ -488,9 +548,12 @@ export class DashboardComponent {
         to,
         windowMinutes,
       }),
-      timeSeries: this.telemetryService
-        .getTimeSeries({ applicationIds: appIds, windowMinutes, bucketMinutes })
-        .pipe(catchError(() => of(null))),
+      timeSeries: this.telemetryService.getTimeSeries(timeSeriesParams).pipe(
+        catchError((err) => {
+          timeSeriesFailedMessage = apiErrorMessage(err, 'Failed to load time-series charts.');
+          return of(null);
+        }),
+      ),
       releases: (
         this.telemetryService.getReleases?.({
           applicationIds: appIds,
@@ -519,8 +582,13 @@ export class DashboardComponent {
             return;
           }
           this.overview.set(overview);
-          if (timeSeries) {
-            this.timeSeries.set(timeSeries);
+          if (timeSeriesFailedMessage) {
+            this.timeSeriesError.set(timeSeriesFailedMessage);
+          } else {
+            this.timeSeriesError.set(null);
+            if (timeSeries) {
+              this.timeSeries.set(timeSeries);
+            }
           }
           this.releases.set(releases);
           if (endpoints) {

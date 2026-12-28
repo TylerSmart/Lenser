@@ -214,12 +214,30 @@
         </div>
       </div>
 
-      @if (!timeSeries() || timeSeries()!.points.length === 0) {
+      @if (timeSeriesError() && (!timeSeries() || timeSeries()!.points.length === 0)) {
+        <div class="timeseries-error-note" role="alert" data-testid="timeseries-error-banner">
+          <mat-icon aria-hidden="true">error_outline</mat-icon>
+          <span>{{ timeSeriesError() }}</span>
+          <button type="button" mat-stroked-button (click)="manualRefresh()">Retry</button>
+        </div>
+      } @else if (!timeSeries() || timeSeries()!.points.length === 0) {
         <p class="empty-note">No metric rollup buckets recorded yet in the selected window.</p>
       } @else {
         <div class="charts-grid">
           <div class="chart-box">
-            <span class="chart-title">HTTP Throughput &amp; Errors</span>
+            <div class="chart-header">
+              <span class="chart-title">HTTP Throughput &amp; Errors</span>
+              @if (releaseMarkers().length > 0) {
+                <span
+                  class="release-legend-cue"
+                  data-testid="chart-release-legend"
+                  matTooltip="Vertical dotted lines mark when a new application version was first seen in telemetry"
+                >
+                  <span class="release-legend-line" aria-hidden="true"></span>
+                  <span>Release marker</span>
+                </span>
+              }
+            </div>
             <app-telemetry-chart
               type="bar"
               [labels]="chartLabels()"
@@ -231,7 +249,19 @@
           </div>
 
           <div class="chart-box">
-            <span class="chart-title">Latency Percentiles (P95 / P50)</span>
+            <div class="chart-header">
+              <span class="chart-title">Latency Percentiles (P95 / P50)</span>
+              @if (releaseMarkers().length > 0) {
+                <span
+                  class="release-legend-cue"
+                  data-testid="chart-release-legend"
+                  matTooltip="Vertical dotted lines mark when a new application version was first seen in telemetry"
+                >
+                  <span class="release-legend-line" aria-hidden="true"></span>
+                  <span>Release marker</span>
+                </span>
+              }
+            </div>
             <app-telemetry-chart
               type="line"
               [labels]="chartLabels()"

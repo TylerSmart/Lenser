@@ -1209,6 +1209,9 @@ namespace App.Data.Migrations
 
                     b.HasIndex("HostNodeId", "Granularity", "BucketStart");
 
+                    b.HasIndex("ApplicationId", "HostNodeId", "Granularity", "BucketStart")
+                        .IsUnique();
+
                     b.ToTable("MetricRollups");
                 });
 

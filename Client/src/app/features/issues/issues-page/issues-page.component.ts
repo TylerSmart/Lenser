@@ -18,6 +18,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
 import {
   ExceptionIssueSummaryDto,
+  formatAppVersion,
   formatIssueStatusLabel,
   formatSourceRoleLabel,
 } from '../../../core/models/observability.models';
@@ -57,6 +58,7 @@ export class IssuesPageComponent {
 
   protected readonly formatStatus = formatIssueStatusLabel;
   protected readonly formatRole = formatSourceRoleLabel;
+  protected readonly formatVersion = formatAppVersion;
   protected readonly baseColumns = [
     'issue',
     'status',

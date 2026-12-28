@@ -109,4 +109,67 @@ describe('IssueDetailPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain("throw new Error('boom');");
     expect(fixture.nativeElement.textContent).toContain('Clicked Pay Now');
   });
+
+  it('normalizes already-prefixed lastSeenVersion without rendering vv', async () => {
+    const mockIssues = {
+      getIssueDetail: vi.fn().mockReturnValue(
+        of({
+          issue: {
+            id: 'i-2',
+            applicationId: 'a-1',
+            applicationName: 'Storefront',
+            fingerprintHash: 'fp2',
+            exceptionType: 'Error',
+            title: 'Error: version check',
+            culprit: 'checkout.component.ts:4',
+            sourceRole: 1,
+            status: 0,
+            isRegressed: false,
+            regressionCount: 0,
+            occurrenceCount: 1,
+            resolvedInVersion: null,
+            lastSeenVersion: 'v1.12.2',
+            firstSeenAt: '2026-12-05T00:00:00Z',
+            lastSeenAt: '2026-12-05T00:00:00Z',
+          },
+          latestOccurrence: null,
+          recentOccurrences: [],
+        }),
+      ),
+      updateIssueStatus: vi.fn(),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [IssueDetailPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: IssueService, useValue: mockIssues },
+        {
+          provide: AuthService,
+          useValue: {
+            currentUser: signal({
+              id: 'u1',
+              email: 'u1@example.com',
+              username: 'u1',
+              isAdmin: true,
+              role: 'Admin',
+            }),
+            hasRole: () => true,
+          },
+        },
+        { provide: MatSnackBar, useValue: { open: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ id: 'i-2' })) },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture: ComponentFixture<IssueDetailPageComponent> =
+      TestBed.createComponent(IssueDetailPageComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Last seen v1.12.2');
+    expect(fixture.nativeElement.textContent).not.toContain('vv1.12.2');
+  });
 });

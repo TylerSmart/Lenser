@@ -44,7 +44,10 @@ public interface ITelemetryQueryService
         int windowMinutes = 60,
         IReadOnlyList<Guid>? applicationIds = null,
         int? bucketMinutes = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        ApplicationEnvironment? environment = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null
     );
 
     Task<GlobalSearchResultDto> GlobalSearchAsync(

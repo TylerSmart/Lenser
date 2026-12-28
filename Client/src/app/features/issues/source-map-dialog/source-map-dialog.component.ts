@@ -16,7 +16,11 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../../core/api/api-error';
-import { ApplicationDto, SourceMapArtifactDto } from '../../../core/models/observability.models';
+import {
+  ApplicationDto,
+  SourceMapArtifactDto,
+  formatAppVersion,
+} from '../../../core/models/observability.models';
 import { ApplicationService } from '../../../core/services/application/application.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
@@ -51,6 +55,8 @@ export class SourceMapDialogComponent {
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialogRef = inject(MatDialogRef<SourceMapDialogComponent>);
   private readonly data = inject<SourceMapDialogData | null>(MAT_DIALOG_DATA, { optional: true });
+
+  protected readonly formatVersion = formatAppVersion;
 
   protected readonly applications = signal<ApplicationDto[]>([]);
   protected readonly artifacts = signal<SourceMapArtifactDto[]>([]);

@@ -26,6 +26,16 @@ public sealed class MetricRollupConfiguration : IEntityTypeConfiguration<MetricR
             r.Granularity,
             r.BucketStart,
         });
+        builder
+            .HasIndex(r => new
+            {
+                r.ApplicationId,
+                r.HostNodeId,
+                r.Granularity,
+                r.BucketStart,
+            })
+            .IsUnique()
+            .HasFilter(null);
 
         builder
             .HasOne(r => r.Application)

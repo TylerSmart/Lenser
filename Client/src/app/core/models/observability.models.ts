@@ -391,6 +391,34 @@ export function formatLogLevelLabel(value: number | string): string {
   }
 }
 
+export function formatAppVersion(version: string | null | undefined): string {
+  const trimmed = version?.trim() ?? '';
+  if (!trimmed) {
+    return '';
+  }
+  if (/^[vV]+\d/.test(trimmed)) {
+    return `v${trimmed.replace(/^[vV]+/, '')}`;
+  }
+  if (/^\d+\.\d/.test(trimmed)) {
+    return `v${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function formatCompactAppVersion(version: string | null | undefined): string {
+  const formatted = formatAppVersion(version);
+  if (!formatted) {
+    return '';
+  }
+  const withoutBuild = formatted.includes('+')
+    ? formatted.slice(0, formatted.indexOf('+'))
+    : formatted;
+  if (/^[0-9a-f]{8,40}$/i.test(withoutBuild)) {
+    return withoutBuild.slice(0, 7);
+  }
+  return withoutBuild;
+}
+
 export type ExceptionIssueStatus = 'Open' | 'Resolved' | 'Ignored' | 0 | 1 | 2;
 
 export interface ResolvedStackFrameDto {
