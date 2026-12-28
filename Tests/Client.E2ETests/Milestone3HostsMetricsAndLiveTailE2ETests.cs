@@ -622,6 +622,399 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         Assert.IsFalse(overflow, "/dashboard with granularity selector overflowed at 360px width.");
     }
 
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task DashboardCharts_PreserveDistinctSeriesColorsAndReadableTooltips_UnderReducedMotionAndThemes()
+    {
+        await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+        await RegisterAndLoginAsync();
+
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var appResp = await httpClient.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest($"ChartRead {suffix}", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await httpClient.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("Chart Readability E2E Key")
+        );
+        Assert.AreEqual(HttpStatusCode.Created, keyResp.StatusCode);
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var now = DateTimeOffset.UtcNow;
+        var initialIngest = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            now.AddHours(-4),
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            120.0
+                        ),
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            now.AddHours(-4),
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            20.0
+                        ),
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            now.AddHours(-2),
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            140.0
+                        ),
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            now.AddHours(-2),
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            30.0
+                        ),
+                    ],
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(now.AddHours(-4), 78.0, 22.0, 4096, 16384, 25.0),
+                        new IngestMetricSampleItem(now.AddHours(-2), 72.0, 19.0, 4915, 16384, 30.0),
+                    ]
+                )
+            ),
+        };
+        initialIngest.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var initialResp = await httpClient.SendAsync(initialIngest);
+        Assert.AreEqual(HttpStatusCode.Accepted, initialResp.StatusCode);
+
+        await Page.ReloadAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+
+        // Force explicit Light mode regardless of OS theme preference
+        await Page.Locator("button[aria-label*='Theme:']").First.ClickAsync();
+        await Page.Locator("button[role='menuitem']", new() { HasText = "Light" }).ClickAsync();
+        await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-theme", "light");
+
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = app.Name }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        await Expect(Page.GetByTestId("dashboard-live-sync-badge"))
+            .ToContainTextAsync("Live Sync", new() { Timeout = 15000 });
+        var overviewCard = Page.GetByTestId("overview-timeseries-card");
+        var overviewCharts = overviewCard.GetByTestId("telemetry-chart-canvas");
+        await Expect(overviewCharts).ToHaveCountAsync(4, new() { Timeout = 15000 });
+
+        var requestsKpi = Page.Locator("mat-card.kpi-card", new() { HasText = "Requests" });
+        await Expect(requestsKpi).ToContainTextAsync("4", new() { Timeout = 15000 });
+
+        // Trigger a live chart update (Pass 2+) while staying on /dashboard under reduced motion
+        var liveIngest = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = JsonContent.Create(
+                new IngestBatchRequest(
+                    AppVersion: "1.0.0",
+                    Requests:
+                    [
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            150.0
+                        ),
+                        new IngestInboundRequestItem(
+                            W3cTraceHelper.NewTraceId(),
+                            W3cTraceHelper.NewSpanId(),
+                            null,
+                            DateTimeOffset.UtcNow,
+                            "GET",
+                            "/api/orders",
+                            "/api/orders",
+                            null,
+                            200,
+                            25.0
+                        ),
+                    ],
+                    Metrics:
+                    [
+                        new IngestMetricSampleItem(
+                            DateTimeOffset.UtcNow,
+                            82.0,
+                            24.0,
+                            4587,
+                            16384,
+                            28.0
+                        ),
+                    ]
+                )
+            ),
+        };
+        liveIngest.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+        var liveResp = await httpClient.SendAsync(liveIngest);
+        Assert.AreEqual(HttpStatusCode.Accepted, liveResp.StatusCode);
+
+        await Expect(requestsKpi).ToContainTextAsync("6", new() { Timeout = 15000 });
+
+        var cpuChart = overviewCharts.Nth(2);
+        await cpuChart.ScrollIntoViewIfNeededAsync();
+        await Page.Mouse.MoveAsync(0, 0);
+        await Page.WaitForTimeoutAsync(150);
+
+        // 1. Light mode: verify both primary Blue and tertiary Teal series remain distinct after Pass 2+
+        var lightSeries = await cpuChart.EvaluateAsync<JsonElement>(
+            """
+            canvas => {
+                const ctx = canvas.getContext('2d');
+                const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                window.__preHoverCanvasData = new Uint8ClampedArray(img.data);
+                const d = img.data;
+                let blue = 0;
+                let teal = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i + 3] < 128) continue;
+                    const r = d[i], g = d[i + 1], b = d[i + 2];
+                    if (b > 170 && (b - r) > 100 && g < 150) blue++;
+                    if (r < 50 && g > 90 && b > 85 && Math.abs(g - b) < 35) teal++;
+                }
+                return { blue, teal };
+            }
+            """
+        );
+        Assert.IsGreaterThan(
+            20,
+            lightSeries.GetProperty("blue").GetInt32(),
+            $"Expected primary Blue series pixels in Light mode after live update, got {lightSeries}"
+        );
+        Assert.IsGreaterThan(
+            20,
+            lightSeries.GetProperty("teal").GetInt32(),
+            $"Expected tertiary Teal series pixels in Light mode after live update, got {lightSeries}"
+        );
+
+        // Hover to display Light tooltip and verify high-contrast surface + dark ink text
+        await cpuChart.ScrollIntoViewIfNeededAsync();
+        var cpuBox = await cpuChart.BoundingBoxAsync();
+        Assert.IsNotNull(cpuBox);
+        await Page.Mouse.MoveAsync(
+            cpuBox.X + cpuBox.Width * 0.55f,
+            cpuBox.Y + cpuBox.Height * 0.55f,
+            new() { Steps = 2 }
+        );
+
+        await Page.WaitForFunctionAsync(
+            """
+            () => {
+                const canvas = document.querySelectorAll(
+                    '[data-testid="overview-timeseries-card"] [data-testid="telemetry-chart-canvas"]'
+                )[2];
+                if (!canvas || !window.__preHoverCanvasData) return false;
+                const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                const prev = window.__preHoverCanvasData;
+                if (d.length !== prev.length) return false;
+                let changed = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]) > 25) {
+                        changed++;
+                    }
+                }
+                return changed > 200;
+            }
+            """
+        );
+
+        var lightTooltip = await cpuChart.EvaluateAsync<JsonElement>(
+            """
+            canvas => {
+                const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                const prev = window.__preHoverCanvasData;
+                let changed = 0;
+                let lightBg = 0;
+                let darkInk = 0;
+                let monochromeTeal = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    const diff = Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]);
+                    if (diff <= 25) continue;
+                    changed++;
+                    const r = d[i], g = d[i + 1], b = d[i + 2];
+                    if (r >= 248 && g >= 248 && b >= 248) lightBg++;
+                    if (Math.max(r, g, b) < 100) darkInk++;
+                    if (r < 35 && g > 95 && g < 135 && b > 90 && b < 130) monochromeTeal++;
+                }
+                return { changed, lightBg, darkInk, monochromeTeal };
+            }
+            """
+        );
+        Assert.IsGreaterThan(
+            200,
+            lightTooltip.GetProperty("lightBg").GetInt32(),
+            $"Expected bright Light tooltip surface pixels, got {lightTooltip}"
+        );
+        Assert.IsGreaterThan(
+            20,
+            lightTooltip.GetProperty("darkInk").GetInt32(),
+            $"Expected high-contrast dark tooltip text pixels in Light mode, got {lightTooltip}"
+        );
+        Assert.IsLessThan(
+            lightTooltip.GetProperty("lightBg").GetInt32() / 4,
+            lightTooltip.GetProperty("monochromeTeal").GetInt32(),
+            $"Tooltip unexpectedly collapsed to monochrome teal in Light mode: {lightTooltip}"
+        );
+
+        // 2. Dark mode: switch theme, verify distinct sky-blue/mint-teal series & readable tooltip
+        await Page.Mouse.MoveAsync(0, 0);
+        await Page.Locator("button[aria-label*='Theme:']").First.ClickAsync();
+        await Page.Locator("button[role='menuitem']", new() { HasText = "Dark" }).ClickAsync();
+        await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-theme", "dark");
+
+        await Page.WaitForFunctionAsync(
+            """
+            () => {
+                const canvas = document.querySelectorAll(
+                    '[data-testid="overview-timeseries-card"] [data-testid="telemetry-chart-canvas"]'
+                )[2];
+                if (!canvas) return false;
+                const img = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+                const d = img.data;
+                let skyBlue = 0;
+                let mintTeal = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i + 3] < 128) continue;
+                    const r = d[i], g = d[i + 1], b = d[i + 2];
+                    if (b > 200 && g > 130 && r < 140) skyBlue++;
+                    if (g > 180 && b > 160 && r < 90) mintTeal++;
+                }
+                if (skyBlue > 20 && mintTeal > 20) {
+                    window.__preHoverCanvasData = new Uint8ClampedArray(d);
+                    return true;
+                }
+                return false;
+            }
+            """
+        );
+
+        await cpuChart.ScrollIntoViewIfNeededAsync();
+        cpuBox = await cpuChart.BoundingBoxAsync();
+        Assert.IsNotNull(cpuBox);
+        await Page.Mouse.MoveAsync(
+            cpuBox.X + cpuBox.Width * 0.55f,
+            cpuBox.Y + cpuBox.Height * 0.55f,
+            new() { Steps = 2 }
+        );
+
+        await Page.WaitForFunctionAsync(
+            """
+            () => {
+                const canvas = document.querySelectorAll(
+                    '[data-testid="overview-timeseries-card"] [data-testid="telemetry-chart-canvas"]'
+                )[2];
+                if (!canvas || !window.__preHoverCanvasData) return false;
+                const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                const prev = window.__preHoverCanvasData;
+                if (d.length !== prev.length) return false;
+                let changed = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]) > 25) {
+                        changed++;
+                    }
+                }
+                return changed > 200;
+            }
+            """
+        );
+
+        var darkTooltip = await cpuChart.EvaluateAsync<JsonElement>(
+            """
+            canvas => {
+                const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                const prev = window.__preHoverCanvasData;
+                let changed = 0;
+                let darkBg = 0;
+                let brightInk = 0;
+                let monochromeTeal = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    const diff = Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]);
+                    if (diff <= 25) continue;
+                    changed++;
+                    const r = d[i], g = d[i + 1], b = d[i + 2];
+                    if (r >= 40 && r <= 75 && g >= 40 && g <= 75 && b >= 40 && b <= 75) darkBg++;
+                    if (r > 190 && g > 190 && b > 190 && Math.abs(r - g) < 20 && Math.abs(g - b) < 20) brightInk++;
+                    if (r < 65 && g > 180 && b > 160) monochromeTeal++;
+                }
+                return { changed, darkBg, brightInk, monochromeTeal };
+            }
+            """
+        );
+        Assert.IsGreaterThan(
+            200,
+            darkTooltip.GetProperty("darkBg").GetInt32(),
+            $"Expected elevated Dark tooltip surface pixels, got {darkTooltip}"
+        );
+        Assert.IsGreaterThan(
+            20,
+            darkTooltip.GetProperty("brightInk").GetInt32(),
+            $"Expected high-contrast light tooltip text pixels in Dark mode, got {darkTooltip}"
+        );
+        Assert.IsLessThan(
+            darkTooltip.GetProperty("darkBg").GetInt32() / 4,
+            darkTooltip.GetProperty("monochromeTeal").GetInt32(),
+            $"Tooltip unexpectedly collapsed to monochrome teal in Dark mode: {darkTooltip}"
+        );
+
+        // 3. Verify 360px mobile viewport renders charts with zero horizontal overflow
+        await Page.Mouse.MoveAsync(0, 0);
+        await Page.SetViewportSizeAsync(360, 640);
+        await Expect(overviewCharts).ToHaveCountAsync(4);
+        var mobileOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(
+            mobileOverflow,
+            "/dashboard charts overflowed horizontally at 360px mobile width."
+        );
+    }
+
     private async Task<string> GetAccessTokenAsync()
     {
         var token = await Page.EvaluateAsync<string?>(

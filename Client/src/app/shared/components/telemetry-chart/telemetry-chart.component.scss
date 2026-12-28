@@ -27,4 +27,6 @@ canvas {
   height: 0;
   opacity: 0;
   pointer-events: none;
+  transition: none !important;
+  animation: none !important;
 }

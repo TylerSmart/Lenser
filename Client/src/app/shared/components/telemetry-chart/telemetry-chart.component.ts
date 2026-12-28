@@ -50,12 +50,30 @@ const COLOR_ROLE_VAR: Record<TelemetryChartColorRole, string> = {
   warning: 'var(--app-warning)',
 };
 
-function toRgba(cssColor: string, alpha: number): string {
-  const match = cssColor.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
-  if (!match) {
-    return cssColor;
+export function toRgba(cssColor: string, alpha: number): string {
+  const trimmed = cssColor.trim();
+  const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${alpha})`;
   }
-  return `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${alpha})`;
+
+  const srgbMatch = trimmed.match(/^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+  if (srgbMatch) {
+    const toByte = (v: string): number =>
+      Math.round(Math.max(0, Math.min(1, Number.parseFloat(v))) * 255);
+    return `rgba(${toByte(srgbMatch[1])}, ${toByte(srgbMatch[2])}, ${toByte(srgbMatch[3])}, ${alpha})`;
+  }
+
+  const hexMatch = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
+  if (hexMatch) {
+    const raw = hexMatch[1];
+    const full =
+      raw.length === 3 ? `${raw[0]}${raw[0]}${raw[1]}${raw[1]}${raw[2]}${raw[2]}` : raw.slice(0, 6);
+    const num = Number.parseInt(full, 16);
+    return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
+  }
+
+  return cssColor;
 }
 
 @Component({
@@ -91,10 +109,11 @@ export class TelemetryChartComponent {
       const unit = this.yAxisUnit();
       const maxY = this.suggestedMax();
 
-      // Track theme changes so Light/Dark mode (including OS switches) repaints Canvas colors immediately.
+      // Track theme & font changes so Light/Dark mode (including OS switches) repaints Canvas immediately.
       void this.themeService?.effectiveTheme();
       void this.themeService?.mode();
       void this.themeService?.themeColor();
+      void this.themeService?.fontFamily();
 
       if (!canvas || !probe) {
         return;
@@ -136,13 +155,45 @@ export class TelemetryChartComponent {
     });
   }
 
+  /** @internal */
+  buildConfigForTesting(
+    probe: HTMLElement,
+  ): ChartConfiguration<'line' | 'bar', (number | null)[], string> {
+    return this.buildConfig(
+      probe,
+      this.type(),
+      this.labels(),
+      this.datasets(),
+      this.yAxisUnit(),
+      this.suggestedMax(),
+    );
+  }
+
   private resolveColor(probe: HTMLElement, cssExpr: string, fallback: string): string {
     if (typeof getComputedStyle === 'undefined') {
       return fallback;
     }
-    probe.style.color = cssExpr;
+    // Inline !important transition/animation disable prevents global reduced-motion
+    // 0.01ms transitions from returning the pre-transition color synchronously.
+    probe.style.setProperty('transition', 'none', 'important');
+    probe.style.setProperty('animation', 'none', 'important');
+    probe.style.removeProperty('color');
+    probe.style.setProperty('color', cssExpr, 'important');
     const resolved = getComputedStyle(probe).color;
-    return resolved || fallback;
+    probe.style.removeProperty('color');
+    if (!resolved || /^var\(/i.test(resolved)) {
+      const varMatch = cssExpr.match(/^var\(\s*(--[^,\s)]+)/);
+      if (varMatch && typeof document !== 'undefined') {
+        const propVal = getComputedStyle(document.documentElement)
+          .getPropertyValue(varMatch[1])
+          .trim();
+        if (propVal && !/^var\(/i.test(propVal)) {
+          return propVal;
+        }
+      }
+      return fallback;
+    }
+    return resolved;
   }
 
   private buildConfig(
@@ -153,22 +204,39 @@ export class TelemetryChartComponent {
     yAxisUnit: string,
     suggestedMax: number | undefined,
   ): ChartConfiguration<'line' | 'bar', (number | null)[], string> {
+    const isDark =
+      this.themeService?.isDark() ??
+      (typeof getComputedStyle !== 'undefined' && getComputedStyle(probe).colorScheme === 'dark');
+    const fontFamily =
+      (typeof getComputedStyle !== 'undefined' ? getComputedStyle(probe).fontFamily : '') ||
+      "'Roboto', sans-serif";
+
     const textMuted = this.resolveColor(probe, 'var(--mat-sys-on-surface-variant)', '#6b7280');
     const textPrimary = this.resolveColor(probe, 'var(--mat-sys-on-surface)', '#1f2937');
-    const surfaceTooltip = this.resolveColor(
+    const tooltipSurfaceOpaque = this.resolveColor(
       probe,
-      'var(--mat-sys-surface-container-highest)',
-      '#1e293b',
+      isDark
+        ? 'var(--mat-sys-surface-container-highest)'
+        : 'var(--mat-sys-surface-container-lowest)',
+      isDark ? '#343537' : '#ffffff',
+    );
+    const tooltipBackground = toRgba(tooltipSurfaceOpaque, 0.97);
+    const tooltipBorder = toRgba(
+      this.resolveColor(probe, 'var(--mat-sys-outline)', '#64748b'),
+      0.55,
     );
     const outline = this.resolveColor(probe, 'var(--mat-sys-outline-variant)', '#cbd5e1');
-    const gridColor = toRgba(outline, 0.35);
+    const gridColor = toRgba(outline, 0.45);
 
     const datasetUnits = rawDatasets.map((d) => d.unit ?? yAxisUnit);
+    const datasetColors: string[] = [];
     const isDense = xLabels.length > 72;
 
     const chartDatasets: ChartDataset<'line' | 'bar', (number | null)[]>[] = rawDatasets.map(
       (ds) => {
         const strokeColor = this.resolveColor(probe, COLOR_ROLE_VAR[ds.colorRole], '#2563eb');
+        datasetColors.push(strokeColor);
+
         if (chartType === 'bar') {
           const barDataset: ChartDataset<'bar', (number | null)[]> = {
             type: 'bar',
@@ -190,8 +258,16 @@ export class TelemetryChartComponent {
           label: ds.label,
           data: [...ds.data],
           borderColor: strokeColor,
-          backgroundColor: ds.fill ? toRgba(strokeColor, 0.16) : strokeColor,
-          fill: ds.fill ?? false,
+          backgroundColor: strokeColor,
+          pointBackgroundColor: strokeColor,
+          pointBorderColor: strokeColor,
+          fill: ds.fill
+            ? {
+                target: 'origin',
+                above: toRgba(strokeColor, 0.16),
+                below: toRgba(strokeColor, 0.16),
+              }
+            : false,
           borderWidth: 2,
           borderDash: ds.dashed ? [5, 4] : [],
           tension: 0.25,
@@ -228,18 +304,37 @@ export class TelemetryChartComponent {
               boxWidth: 10,
               boxHeight: 10,
               usePointStyle: true,
-              font: { size: 11 },
+              font: { family: fontFamily, size: 11, weight: 500 },
             },
           },
           tooltip: {
             enabled: true,
-            backgroundColor: surfaceTooltip,
+            backgroundColor: tooltipBackground,
+            multiKeyBackground: tooltipSurfaceOpaque,
             titleColor: textPrimary,
             bodyColor: textPrimary,
-            borderColor: outline,
+            borderColor: tooltipBorder,
             borderWidth: 1,
-            padding: 8,
+            cornerRadius: 8,
+            padding: 10,
+            caretSize: 5,
+            boxWidth: 10,
+            boxHeight: 10,
+            boxPadding: 5,
+            bodySpacing: 5,
+            titleMarginBottom: 6,
+            titleFont: { family: fontFamily, size: 12, weight: 'bold' },
+            bodyFont: { family: fontFamily, size: 12 },
             callbacks: {
+              labelColor: (context) => {
+                const c = datasetColors[context.datasetIndex] ?? textPrimary;
+                return {
+                  borderColor: c,
+                  backgroundColor: c,
+                  borderWidth: 1,
+                  borderRadius: 2,
+                };
+              },
               label: (context) => {
                 const value = context.parsed.y;
                 const formatted =
@@ -249,7 +344,7 @@ export class TelemetryChartComponent {
                       ? value.toLocaleString()
                       : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
                 const unit = datasetUnits[context.datasetIndex] ?? '';
-                return ` ${context.dataset.label}: ${formatted}${unit}`;
+                return `${context.dataset.label}: ${formatted}${unit}`;
               },
             },
           },
@@ -260,7 +355,9 @@ export class TelemetryChartComponent {
               color: textMuted,
               maxTicksLimit: 6,
               maxRotation: 0,
-              font: { size: 10 },
+              autoSkipPadding: 14,
+              padding: 4,
+              font: { family: fontFamily, size: 11 },
             },
             grid: {
               color: gridColor,
@@ -276,8 +373,17 @@ export class TelemetryChartComponent {
             ticks: {
               color: textMuted,
               maxTicksLimit: 4,
-              font: { size: 10 },
-              callback: (val) => `${val}${yAxisUnit}`,
+              padding: 4,
+              font: { family: fontFamily, size: 11 },
+              callback: (val) => {
+                if (typeof val !== 'number') {
+                  return `${val}${yAxisUnit}`;
+                }
+                const formatted = Number.isInteger(val)
+                  ? val.toLocaleString()
+                  : val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+                return `${formatted}${yAxisUnit}`;
+              },
             },
             grid: {
               color: gridColor,
