@@ -74,8 +74,8 @@
     @if (testResult(); as smoke) {
       <div class="smoke-result-banner" data-testid="dialog-test-telemetry-result">
         <span>
-          Ingested {{ smoke.acceptedRequests }} request, {{ smoke.acceptedSpans }} spans,
-          {{ smoke.acceptedLogs }} log.
+          Ingested {{ smoke.acceptedRequests | number }} request,
+          {{ smoke.acceptedSpans | number }} spans, {{ smoke.acceptedLogs | number }} log.
         </span>
         <button type="button" mat-stroked-button (click)="openTestTrace()">
           Open Sample Trace

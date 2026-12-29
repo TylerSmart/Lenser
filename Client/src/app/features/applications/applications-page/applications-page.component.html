@@ -113,14 +113,14 @@
                 >Slug: <code>{{ app.slug }}</code></span
               >
               <span>
-                {{ app.activeKeyCount }}
+                {{ app.activeKeyCount | number }}
                 {{ app.activeKeyCount === 1 ? 'active key' : 'active keys' }}
               </span>
-              <span>{{ app.requestCount24h }} req / 24h</span>
-              <span>{{ app.errorCount24h }} 5xx</span>
+              <span>{{ app.requestCount24h | number }} req / 24h</span>
+              <span>{{ app.errorCount24h | number }} 5xx</span>
               @if ((app.openIssueCount ?? 0) > 0) {
                 <span>
-                  {{ app.openIssueCount }}
+                  {{ app.openIssueCount | number }}
                   {{ app.openIssueCount === 1 ? 'open issue' : 'open issues' }}
                 </span>
               }
@@ -250,7 +250,7 @@
                           Rate Limit
                         </th>
                         <td mat-cell *matCellDef="let key" class="num-col" data-label="Rate Limit">
-                          {{ key.rateLimitRps }} req/s
+                          {{ key.rateLimitRps | number }} req/s
                         </td>
                       </ng-container>
 

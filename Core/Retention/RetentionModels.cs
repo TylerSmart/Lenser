@@ -50,5 +50,6 @@ public sealed record RetentionPurgeResultDto(
     long DeletedSpans,
     long DeletedRequests,
     long TotalDeleted,
-    DateTimeOffset PurgedAt
+    DateTimeOffset PurgedAt,
+    bool HasMoreExpired = false
 );

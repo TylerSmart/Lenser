@@ -21,8 +21,8 @@ export function formatIssueAiDebugBrief(
     `## Exception Issue: ${issue.exceptionType}`,
     `- **Title:** ${issue.title}`,
     `- **Application:** ${issue.applicationName} (${formatSourceRoleLabel(issue.sourceRole)})`,
-    `- **Status:** ${formatIssueStatusLabel(issue.status)}${issue.isRegressed ? ` (Regressed ×${issue.regressionCount})` : ''}`,
-    `- **Occurrences:** ${issue.occurrenceCount} (Last seen: ${issue.lastSeenAt})`,
+    `- **Status:** ${formatIssueStatusLabel(issue.status)}${issue.isRegressed ? ` (Regressed ×${issue.regressionCount.toLocaleString('en-US')})` : ''}`,
+    `- **Occurrences:** ${issue.occurrenceCount.toLocaleString('en-US')} (Last seen: ${issue.lastSeenAt})`,
   ];
 
   if (issue.culprit) {
@@ -85,8 +85,8 @@ export function formatTraceAiDebugBrief(waterfall: TraceWaterfallDto): string {
     `## Distributed Trace Debug Brief`,
     `- **TraceId:** \`${waterfall.traceId}\``,
     `- **Started:** ${waterfall.startedAt}`,
-    `- **Total Duration:** ${waterfall.totalDurationMs.toFixed(2)} ms`,
-    `- **Spans:** ${waterfall.spanCount} (${waterfall.errorCount} errors)`,
+    `- **Total Duration:** ${waterfall.totalDurationMs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ms`,
+    `- **Spans:** ${waterfall.spanCount.toLocaleString('en-US')} (${waterfall.errorCount.toLocaleString('en-US')} errors)`,
   ];
 
   const suspects = waterfall.nPlusOneSuspects ?? [];
@@ -95,7 +95,7 @@ export function formatTraceAiDebugBrief(waterfall: TraceWaterfallDto): string {
     lines.push('### N+1 SQL Suspects');
     for (const s of suspects) {
       lines.push(
-        `- **${s.executionCount}× (${s.totalDurationMs.toFixed(1)} ms):** \`${s.normalizedSql}\``,
+        `- **${s.executionCount.toLocaleString('en-US')}× (${s.totalDurationMs.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ms):** \`${s.normalizedSql}\``,
       );
     }
   }
@@ -128,7 +128,7 @@ export function formatTraceAiDebugBrief(waterfall: TraceWaterfallDto): string {
           ? ' [FAILED]'
           : '';
       lines.push(
-        `- \`[${node.kind}]\` **${node.operationName}**${node.target ? ` (${node.target})` : ''}${status} — ${node.durationMs.toFixed(1)} ms`,
+        `- \`[${node.kind}]\` **${node.operationName}**${node.target ? ` (${node.target})` : ''}${status} — ${node.durationMs.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ms`,
       );
     }
   }

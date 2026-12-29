@@ -1,4 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
+import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -34,6 +35,7 @@ type SnippetTab = 'dotnet' | 'angular' | 'sourcemaps' | 'agent';
 @Component({
   imports: [
     A11yModule,
+    DecimalPipe,
     ReactiveFormsModule,
     MatDialogTitle,
     MatDialogContent,

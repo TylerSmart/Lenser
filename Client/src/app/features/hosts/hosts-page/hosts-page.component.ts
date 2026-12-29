@@ -381,8 +381,8 @@ export class HostsPageComponent {
     ref.afterClosed().subscribe((result) => {
       if (result) {
         const msg = result.physicalHostName
-          ? `Grouped ${result.updatedCount} host(s) under "${result.physicalHostName}".`
-          : `Ungrouped ${result.updatedCount} host(s).`;
+          ? `Grouped ${result.updatedCount.toLocaleString('en-US')} host(s) under "${result.physicalHostName}".`
+          : `Ungrouped ${result.updatedCount.toLocaleString('en-US')} host(s).`;
         this.snackBar.open(msg, 'Close', { duration: 3000 });
         this.loadHosts();
       }
@@ -448,9 +448,13 @@ export class HostsPageComponent {
         .subscribe({
           next: (res) => {
             this.isPruning.set(false);
-            this.snackBar.open(`Pruned ${res.deletedCount} offline host(s).`, 'Close', {
-              duration: 2800,
-            });
+            this.snackBar.open(
+              `Pruned ${res.deletedCount.toLocaleString('en-US')} offline host(s).`,
+              'Close',
+              {
+                duration: 2800,
+              },
+            );
             this.loadHosts();
           },
           error: (err) => {

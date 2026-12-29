@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -72,6 +72,7 @@ const DEFAULT_NOTIFICATION_META: NotificationCardMeta = {
   selector: 'app-notification-bell',
   imports: [
     DatePipe,
+    DecimalPipe,
     MatBadgeModule,
     MatButtonModule,
     MatCardModule,

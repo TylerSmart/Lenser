@@ -181,7 +181,7 @@
     <div class="inventory-header">
       <h3 class="section-title">Your OAuth Clients</h3>
       @if (clients().length > 0) {
-        <span class="client-count-pill">{{ clients().length }}</span>
+        <span class="client-count-pill">{{ clients().length | number }}</span>
       }
       @if (isLoading()) {
         <mat-spinner diameter="18"></mat-spinner>
@@ -239,7 +239,7 @@
                 @if (client.activeSessionCount > 0) {
                   <span class="meta-item">
                     <span class="meta-label">Active sessions:</span>
-                    <span>{{ client.activeSessionCount }}</span>
+                    <span>{{ client.activeSessionCount | number }}</span>
                   </span>
                 }
                 <span class="meta-item">
@@ -248,7 +248,7 @@
                     @if (client.redirectUris.length === 0) {
                       Any HTTPS / localhost
                     } @else {
-                      {{ client.redirectUris.length }} registered
+                      {{ client.redirectUris.length | number }} registered
                     }
                   </span>
                 </span>

@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { CDK_DRAG_CONFIG, DragDropConfig } from '@angular/cdk/drag-drop';
 import { MatIconRegistry } from '@angular/material/icon';
+import { MatPaginatorIntl } from '@angular/material/paginator';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipDefaultOptions } from '@angular/material/tooltip';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
@@ -18,6 +19,7 @@ import { AuthService } from './core/services/auth/auth.service';
 import { PushNotificationService } from './core/services/push-notification/push-notification.service';
 import { PwaService } from './core/services/pwa/pwa.service';
 import { ThemeService } from './core/services/theme/theme.service';
+import { createCommaPaginatorIntl } from './core/utils/paginator-intl';
 
 export const appDragDropConfig: DragDropConfig = {
   dragStartDelay: {
@@ -48,6 +50,7 @@ export const appConfig: ApplicationConfig = {
     }),
     { provide: CDK_DRAG_CONFIG, useValue: appDragDropConfig },
     { provide: MAT_TOOLTIP_DEFAULT_OPTIONS, useValue: appTooltipConfig },
+    { provide: MatPaginatorIntl, useFactory: createCommaPaginatorIntl },
     provideAppInitializer(() => {
       inject(MatIconRegistry).setDefaultFontSetClass(
         'material-symbols-outlined',

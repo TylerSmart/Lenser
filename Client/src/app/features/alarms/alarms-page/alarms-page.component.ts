@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -54,6 +54,7 @@ export interface EvidenceDeepLink {
 @Component({
   imports: [
     DatePipe,
+    DecimalPipe,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -391,7 +392,7 @@ export class AlarmsPageComponent {
         this.isBulkWorking.set(false);
         this.clearIncidentSelection();
         this.snackBar.open(
-          `Acknowledged ${res.updatedCount} ${res.updatedCount === 1 ? 'incident' : 'incidents'}.`,
+          `Acknowledged ${res.updatedCount.toLocaleString('en-US')} ${res.updatedCount === 1 ? 'incident' : 'incidents'}.`,
           'Close',
           { duration: 2500 },
         );
@@ -415,7 +416,7 @@ export class AlarmsPageComponent {
         this.isBulkWorking.set(false);
         this.clearIncidentSelection();
         this.snackBar.open(
-          `Resolved ${res.updatedCount} ${res.updatedCount === 1 ? 'incident' : 'incidents'}.`,
+          `Resolved ${res.updatedCount.toLocaleString('en-US')} ${res.updatedCount === 1 ? 'incident' : 'incidents'}.`,
           'Close',
           { duration: 2500 },
         );
@@ -596,7 +597,7 @@ export class AlarmsPageComponent {
       next: (res) => {
         this.isEvaluating.set(false);
         this.snackBar.open(
-          `Evaluated ${res.rulesEvaluated} rules: ${res.incidentsTriggered} triggered, ${res.incidentsAutoResolved ?? 0} auto-resolved.`,
+          `Evaluated ${res.rulesEvaluated.toLocaleString('en-US')} rules: ${res.incidentsTriggered.toLocaleString('en-US')} triggered, ${(res.incidentsAutoResolved ?? 0).toLocaleString('en-US')} auto-resolved.`,
           'Close',
           { duration: 3500 },
         );

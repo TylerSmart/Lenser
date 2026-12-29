@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -24,6 +24,7 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 @Component({
   imports: [
     DatePipe,
+    DecimalPipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatCardModule,
@@ -134,10 +135,14 @@ export class SettingsPageComponent {
 
   formatBytes(bytes: number | null | undefined): string {
     if (bytes === null || bytes === undefined) return '—';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (bytes < 1024) return `${bytes.toLocaleString('en-US', { maximumFractionDigits: 0 })} B`;
+    if (bytes < 1024 * 1024) {
+      return `${(bytes / 1024).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`;
+    }
+    return `${(bytes / (1024 * 1024 * 1024)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} GB`;
   }
 
   loadInspection(): void {
@@ -213,7 +218,10 @@ export class SettingsPageComponent {
         .subscribe({
           next: (result) => {
             this.lastPurgeResult.set(result);
-            this.snackBar.open(`Purged ${result.totalDeleted} expired rows.`, 'Close', {
+            const msg = result.hasMoreExpired
+              ? `Purged ${result.totalDeleted.toLocaleString('en-US')} expired rows so far — continuing in background.`
+              : `Purged ${result.totalDeleted.toLocaleString('en-US')} expired rows.`;
+            this.snackBar.open(msg, 'Close', {
               duration: 3500,
             });
             this.loadInspection();

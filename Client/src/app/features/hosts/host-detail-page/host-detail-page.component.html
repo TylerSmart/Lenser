@@ -98,7 +98,12 @@
         <div>
           <span class="meta-label">Cores / Memory</span>
           <strong>
-            {{ d.summary.logicalCores ?? '—' }} cores ·
+            {{
+              d.summary.logicalCores !== null && d.summary.logicalCores !== undefined
+                ? (d.summary.logicalCores | number)
+                : '—'
+            }}
+            cores ·
             {{
               d.summary.totalMemoryMb ? (d.summary.totalMemoryMb | number: '1.0-0') + ' MB' : '—'
             }}
@@ -124,20 +129,22 @@
             >
           }
           @if (d.containerCpuLimitCores) {
-            <span class="pill">cgroup CPU Limit: {{ d.containerCpuLimitCores }} cores</span>
+            <span class="pill"
+              >cgroup CPU Limit: {{ d.containerCpuLimitCores | number }} cores</span
+            >
           }
           @if (d.gcHeapMb !== null) {
             <span class="pill">.NET GC Heap: {{ d.gcHeapMb | number: '1.0-1' }} MB</span>
           }
           @if (d.gen0Collections !== null) {
             <span class="pill"
-              >GC Gen0/1/2: {{ d.gen0Collections }}/{{ d.gen1Collections }}/{{
-                d.gen2Collections
+              >GC Gen0/1/2: {{ d.gen0Collections | number }}/{{ d.gen1Collections | number }}/{{
+                d.gen2Collections | number
               }}</span
             >
           }
           @if (d.threadPoolQueueLength !== null) {
-            <span class="pill">ThreadPool Queue: {{ d.threadPoolQueueLength }}</span>
+            <span class="pill">ThreadPool Queue: {{ d.threadPoolQueueLength | number }}</span>
           }
         </div>
       }
@@ -191,7 +198,7 @@
 
     @if (d.gpus.length > 0) {
       <section class="gpu-section" aria-label="Detected GPUs">
-        <h2>GPU Accelerators ({{ d.gpus.length }})</h2>
+        <h2>GPU Accelerators ({{ d.gpus.length | number }})</h2>
         <div class="gpu-grid">
           @for (gpu of d.gpus; track gpu.index) {
             <mat-card class="gpu-card" data-testid="gpu-device-card">

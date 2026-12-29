@@ -6,7 +6,7 @@
         <div class="section-heading-group">
           <h3 class="section-title">Registered Users</h3>
           @if (users().length > 0) {
-            <span class="count-pill">{{ users().length }}</span>
+            <span class="count-pill">{{ users().length | number }}</span>
           }
           @if (isLoading()) {
             <mat-spinner diameter="18"></mat-spinner>
@@ -87,7 +87,7 @@
                   <span>Joined {{ user.createdAt | date: 'mediumDate' }}</span>
                   @if (user.activeTokenCount > 0) {
                     <span>
-                      {{ user.activeTokenCount }} active
+                      {{ user.activeTokenCount | number }} active
                       {{ user.activeTokenCount === 1 ? 'token' : 'tokens' }}
                     </span>
                   }

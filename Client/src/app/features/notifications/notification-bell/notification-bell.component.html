@@ -24,7 +24,7 @@
       <div class="notif-header-title">
         <span class="notif-heading">Notifications</span>
         @if (unreadCount() > 0) {
-          <span class="notif-unread-pill">{{ unreadCount() }} new</span>
+          <span class="notif-unread-pill">{{ unreadCount() | number }} new</span>
         }
       </div>
       <div class="notif-header-actions">

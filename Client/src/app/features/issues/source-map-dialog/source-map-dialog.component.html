@@ -95,7 +95,7 @@
   <mat-divider></mat-divider>
 
   <div class="artifacts-section">
-    <h3>Uploaded Source Maps ({{ artifacts().length }})</h3>
+    <h3>Uploaded Source Maps ({{ artifacts().length | number }})</h3>
     @if (artifacts().length === 0) {
       <p class="empty-note">No source maps uploaded yet.</p>
     } @else {

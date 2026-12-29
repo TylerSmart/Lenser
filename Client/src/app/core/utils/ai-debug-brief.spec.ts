@@ -137,4 +137,75 @@ describe('ai-debug-brief', () => {
     expect(md).toContain('502 Bad Gateway');
     expect(md).toContain('Payment gateway rejected charge');
   });
+
+  it('formats large counts and durations with commas', () => {
+    const issueDetail: ExceptionIssueDetailDto = {
+      issue: {
+        id: 'i-big',
+        applicationId: 'a-1',
+        applicationName: 'Orders API',
+        fingerprintHash: 'fp',
+        exceptionType: 'InvalidOperationException',
+        title: 'InvalidOperationException: Timeout',
+        culprit: null,
+        sourceRole: 0,
+        status: 0,
+        isRegressed: true,
+        regressionCount: 1234,
+        occurrenceCount: 15234,
+        resolvedInVersion: null,
+        lastSeenVersion: null,
+        firstSeenAt: '2026-12-27T00:00:00Z',
+        lastSeenAt: '2026-12-28T01:00:00Z',
+      },
+      latestOccurrence: null,
+      recentOccurrences: [],
+    };
+    const issueMd = formatIssueAiDebugBrief(issueDetail, 0);
+    expect(issueMd).toContain('Regressed ×1,234');
+    expect(issueMd).toContain('**Occurrences:** 15,234');
+
+    const wf: TraceWaterfallDto = {
+      traceId: '0123456789abcdef0123456789abcdef',
+      startedAt: '2026-12-28T01:00:00Z',
+      totalDurationMs: 1420.5,
+      spanCount: 1050,
+      errorCount: 1002,
+      nodes: [
+        {
+          spanId: 's-1',
+          parentSpanId: null,
+          depth: 0,
+          kind: 'InboundRequest',
+          applicationId: 'a-1',
+          applicationName: 'Orders API',
+          operationName: 'POST /api/orders',
+          target: '/api/orders',
+          method: 'POST',
+          statusCode: 500,
+          success: false,
+          timestamp: '2026-12-28T01:00:00Z',
+          startOffsetMs: 0,
+          durationMs: 1420.5,
+          metadataJson: null,
+          inboundRequestId: 'r-1',
+        },
+      ],
+      logs: [],
+      nPlusOneSuspects: [
+        {
+          normalizedSql: 'SELECT * FROM OrderItems WHERE OrderId = ?',
+          executionCount: 1200,
+          totalDurationMs: 2450.2,
+          spanIds: ['s-2'],
+        },
+      ],
+      exceptions: [],
+    };
+    const traceMd = formatTraceAiDebugBrief(wf);
+    expect(traceMd).toContain('1,420.50 ms');
+    expect(traceMd).toContain('1,050 (1,002 errors)');
+    expect(traceMd).toContain('1,200× (2,450.2 ms)');
+    expect(traceMd).toContain('— 1,420.5 ms');
+  });
 });

@@ -52,7 +52,7 @@
           (click)="pruneOfflineHosts()"
         >
           <mat-icon>cleaning_services</mat-icon>
-          <span>Prune Offline ({{ stats().offlineInstances }})</span>
+          <span>Prune Offline ({{ stats().offlineInstances | number }})</span>
         </button>
       }
       <button type="button" mat-stroked-button (click)="loadHosts()">
@@ -114,14 +114,14 @@
         <mat-icon aria-hidden="true">dns</mat-icon>
         <div>
           <strong>
-            {{ suggestion.groupCount }} host entries share identical hardware ({{
+            {{ suggestion.groupCount | number }} host entries share identical hardware ({{
               suggestion.cpuModel
-            }}, {{ suggestion.logicalCores }} cores,
+            }}, {{ suggestion.logicalCores | number }} cores,
             {{ suggestion.totalMemoryMb | number: '1.0-0' }} MB)
           </strong>
           <p class="colocated-subtitle">
-            Group these {{ suggestion.containerCount }} containers into a single physical host card
-            to deduplicate machine-level RAM, CPU, Disk, and GPU alarms.
+            Group these {{ suggestion.containerCount | number }} containers into a single physical
+            host card to deduplicate machine-level RAM, CPU, Disk, and GPU alarms.
           </p>
         </div>
       </div>
@@ -140,22 +140,24 @@
   <section class="fleet-kpis" aria-label="Fleet Summary">
     <mat-card class="kpi-card">
       <span class="kpi-label">Physical Hosts</span>
-      <strong class="kpi-value" data-testid="kpi-physical-hosts">{{ stats().total }}</strong>
+      <strong class="kpi-value" data-testid="kpi-physical-hosts">{{
+        stats().total | number
+      }}</strong>
       @if (stats().totalInstances > stats().total) {
-        <span class="kpi-sub">{{ stats().totalInstances }} containers</span>
+        <span class="kpi-sub">{{ stats().totalInstances | number }} containers</span>
       }
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">Online (2m Heartbeat)</span>
-      <strong class="kpi-value">{{ stats().online }}</strong>
+      <strong class="kpi-value">{{ stats().online | number }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">GPU-Equipped Hosts</span>
-      <strong class="kpi-value">{{ stats().withGpus }}</strong>
+      <strong class="kpi-value">{{ stats().withGpus | number }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">Detected GPUs</span>
-      <strong class="kpi-value">{{ stats().totalGpus }}</strong>
+      <strong class="kpi-value">{{ stats().totalGpus | number }}</strong>
     </mat-card>
   </section>
 
@@ -206,7 +208,7 @@
                 <strong class="host-name">{{ group.displayName }}</strong>
                 @if (group.instances.length > 1) {
                   <span class="pill group-count-pill" data-testid="host-group-count-badge">
-                    {{ group.instances.length }} containers
+                    {{ group.instances.length | number }} containers
                   </span>
                 } @else {
                   <span class="pill role-pill">{{ formatRole(group.primary.role) }}</span>
@@ -216,7 +218,7 @@
                 }
                 @if (group.gpuCount > 0) {
                   <span class="pill gpu-pill" data-testid="host-gpu-badge">
-                    {{ group.gpuCount }} GPU
+                    {{ group.gpuCount | number }} GPU
                   </span>
                 }
               </div>
@@ -232,7 +234,7 @@
             <div class="host-meta">
               <span>{{ group.cpuModel || group.primary.architecture || 'x64' }}</span>
               @if (group.logicalCores) {
-                <span>{{ group.logicalCores }} cores</span>
+                <span>{{ group.logicalCores | number }} cores</span>
               }
               @if (group.totalMemoryMb) {
                 <span>{{ group.totalMemoryMb | number: '1.0-0' }} MB</span>
@@ -314,7 +316,7 @@
               <div class="host-instances-header">
                 <span class="host-instances-label">
                   @if (group.instances.length > 1 || group.primary.physicalHostName) {
-                    Containers ({{ group.instances.length }})
+                    Containers ({{ group.instances.length | number }})
                   } @else {
                     Container node
                   }

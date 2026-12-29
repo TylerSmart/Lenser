@@ -41,11 +41,11 @@
         </div>
         <div>
           <span class="meta-label">Spans</span>
-          <strong>{{ trace.spanCount }}</strong>
+          <strong>{{ trace.spanCount | number }}</strong>
         </div>
         <div>
           <span class="meta-label">Errors</span>
-          <strong [class.err-count]="trace.errorCount > 0">{{ trace.errorCount }}</strong>
+          <strong [class.err-count]="trace.errorCount > 0">{{ trace.errorCount | number }}</strong>
         </div>
         <div>
           <span class="meta-label">Started</span>
@@ -58,13 +58,13 @@
       <mat-card class="nplusone-card" data-testid="nplusone-suspects-card">
         <div class="alert-header">
           <mat-icon aria-hidden="true">warning</mat-icon>
-          <h2>N+1 SQL Suspects ({{ trace.nPlusOneSuspects!.length }})</h2>
+          <h2>N+1 SQL Suspects ({{ trace.nPlusOneSuspects!.length | number }})</h2>
         </div>
         <div class="suspects-list">
           @for (suspect of trace.nPlusOneSuspects!; track suspect.normalizedSql) {
             <div class="suspect-row">
               <div class="suspect-meta">
-                <span class="nplusone-pill">{{ suspect.executionCount }}× executions</span>
+                <span class="nplusone-pill">{{ suspect.executionCount | number }}× executions</span>
                 <span class="suspect-ms"
                   >{{ suspect.totalDurationMs | number: '1.0-1' }} ms total</span
                 >
@@ -90,7 +90,7 @@
       <mat-card class="exceptions-card" data-testid="waterfall-exceptions-card">
         <div class="alert-header err-header">
           <mat-icon aria-hidden="true">bug_report</mat-icon>
-          <h2>Correlated Exceptions ({{ trace.exceptions!.length }})</h2>
+          <h2>Correlated Exceptions ({{ trace.exceptions!.length | number }})</h2>
         </div>
         <div class="exceptions-list">
           @for (ex of trace.exceptions!; track ex.occurrenceId) {
@@ -234,7 +234,7 @@
 
     <mat-card class="logs-card">
       <div class="logs-card-header">
-        <h2>Correlated Logs ({{ displayedLogs().length }})</h2>
+        <h2>Correlated Logs ({{ displayedLogs().length | number }})</h2>
         @if (trace.logs.length > 0 && selectedNode()) {
           <mat-button-toggle-group
             [value]="logScope()"

@@ -36,7 +36,7 @@
       <ng-template mat-tab-label>
         <span class="tab-label-inner" data-testid="tab-incidents">
           <mat-icon aria-hidden="true">warning</mat-icon>
-          <span>Incidents ({{ incidentsTotal() }})</span>
+          <span>Incidents ({{ incidentsTotal() | number }})</span>
         </span>
       </ng-template>
 
@@ -67,7 +67,7 @@
         @if (canOperate() && selectedIncidentIds().size > 0) {
           <mat-card class="bulk-bar" data-testid="alarms-bulk-bar">
             <span>
-              <strong>{{ selectedIncidentIds().size }}</strong>
+              <strong>{{ selectedIncidentIds().size | number }}</strong>
               {{ selectedIncidentIds().size === 1 ? 'incident selected' : 'incidents selected' }}
             </span>
             <div class="bulk-actions">
@@ -296,7 +296,7 @@
       <ng-template mat-tab-label>
         <span class="tab-label-inner" data-testid="tab-rules">
           <mat-icon aria-hidden="true">tune</mat-icon>
-          <span>Rules ({{ rules().length }})</span>
+          <span>Rules ({{ rules().length | number }})</span>
         </span>
       </ng-template>
 
@@ -379,11 +379,14 @@
                 >
                   @if (isLatencyRuleType(rule.ruleType)) {
                     {{ rule.useMedianLatency ? 'Median (P50)' : 'P95' }}:
-                    {{ rule.thresholdValue }}ms · Min: {{ rule.minSampleCount ?? 1 }} req · Window:
-                    {{ rule.windowMinutes }}m · Cooldown: {{ rule.cooldownMinutes }}m
+                    {{ rule.thresholdValue | number: '1.0-2' }}ms · Min:
+                    {{ rule.minSampleCount ?? 1 | number }} req · Window:
+                    {{ rule.windowMinutes | number }}m · Cooldown:
+                    {{ rule.cooldownMinutes | number }}m
                   } @else {
-                    Threshold: {{ rule.thresholdValue }} · Window: {{ rule.windowMinutes }}m ·
-                    Cooldown: {{ rule.cooldownMinutes }}m
+                    Threshold: {{ rule.thresholdValue | number: '1.0-2' }} · Window:
+                    {{ rule.windowMinutes | number }}m · Cooldown:
+                    {{ rule.cooldownMinutes | number }}m
                   }
                 </td>
               </ng-container>
@@ -435,7 +438,7 @@
       <ng-template mat-tab-label>
         <span class="tab-label-inner" data-testid="tab-silences">
           <mat-icon aria-hidden="true">notifications_off</mat-icon>
-          <span>Silences ({{ silences().length }})</span>
+          <span>Silences ({{ silences().length | number }})</span>
         </span>
       </ng-template>
 
@@ -589,7 +592,7 @@
         <ng-template mat-tab-label>
           <span class="tab-label-inner" data-testid="tab-channels">
             <mat-icon aria-hidden="true">send</mat-icon>
-            <span>Channels ({{ channels().length }})</span>
+            <span>Channels ({{ channels().length | number }})</span>
           </span>
         </ng-template>
 
@@ -632,7 +635,7 @@
                 </span>
               </div>
               <span class="pill sub-pill">
-                {{ enabledPushDeviceCount() }}
+                {{ enabledPushDeviceCount() | number }}
                 {{ enabledPushDeviceCount() === 1 ? 'enabled device' : 'enabled devices' }}
               </span>
             </div>

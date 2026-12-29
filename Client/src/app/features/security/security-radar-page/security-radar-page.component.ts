@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -20,6 +20,7 @@ import { BlocklistExportDialogComponent } from '../blocklist-export-dialog/block
 @Component({
   imports: [
     DatePipe,
+    DecimalPipe,
     RouterLink,
     MatButtonModule,
     MatCardModule,

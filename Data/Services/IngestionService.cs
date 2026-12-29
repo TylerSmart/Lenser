@@ -1,3 +1,4 @@
+using System.Globalization;
 using App.Core.Alarms;
 using App.Core.Applications;
 using App.Core.Exceptions;
@@ -432,7 +433,7 @@ public sealed class IngestionService(
                             : reqEntity.StatusCode >= 400 ? "warning"
                             : "info",
                         Title: $"{reqEntity.Method} {reqEntity.Path} ({reqEntity.StatusCode})",
-                        Summary: $"{reqEntity.DurationMs:0.##} ms"
+                        Summary: $"{reqEntity.DurationMs.ToString("#,0.##", CultureInfo.InvariantCulture)} ms"
                             + (
                                 reqEntity.ThreatTags != ThreatTagFlags.None
                                     ? $" · Threats: {string.Join(", ", ThreatTagClassifier.ToTagNames(reqEntity.ThreatTags))}"

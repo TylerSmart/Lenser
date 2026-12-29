@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -30,6 +30,7 @@ import { IngestionKeyDialogComponent } from '../ingestion-key-dialog/ingestion-k
 @Component({
   imports: [
     DatePipe,
+    DecimalPipe,
     RouterLink,
     MatButtonModule,
     MatCardModule,
@@ -171,7 +172,7 @@ export class ApplicationsPageComponent {
         this.testingAppId.set(null);
         this.loadApplications(app.id);
         const snack = this.snackBar.open(
-          `Sent sample trace for ${app.name} (${res.acceptedSpans} spans).`,
+          `Sent sample trace for ${app.name} (${res.acceptedSpans.toLocaleString('en-US')} spans).`,
           'Inspect Trace',
           { duration: 5000 },
         );

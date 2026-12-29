@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using App.Core.Ingestion;
 using App.Core.Observability;
 using Microsoft.Playwright;
@@ -829,5 +830,153 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
                     .Filter(new() { HasText = "/api/gamma-check" })
             )
             .ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task LargeCounts_FormatWithCommasAcrossDashboardExplorerAndRetentionPurge()
+    {
+        await RegisterAndLoginAsync();
+
+        var appName = $"Comma App {Guid.NewGuid():N}"[..18];
+        await Page.Locator("a[routerlink='/applications']").First.ClickAsync();
+        await Page.GetByTestId("apps-register-btn").ClickAsync();
+        var appDialog = Page.Locator("app-application-dialog");
+        await appDialog.Locator("input[formcontrolname='name']").FillAsync(appName);
+        await appDialog.Locator("button[type='submit']").ClickAsync();
+        await Expect(appDialog).Not.ToBeVisibleAsync();
+
+        await Page.GetByTestId("create-key-btn").ClickAsync();
+        var keyDialog = Page.Locator("app-ingestion-key-dialog");
+        await keyDialog.Locator("input[formcontrolname='name']").FillAsync("Comma Key");
+        await keyDialog.GetByTestId("create-key-submit").ClickAsync();
+        var plaintextKey = (
+            await keyDialog.GetByTestId("created-ingestion-key").InnerTextAsync()
+        ).Trim();
+        await keyDialog.Locator("button", new() { HasText = "Done" }).ClickAsync();
+        await Expect(keyDialog).Not.ToBeVisibleAsync();
+
+        var oldTs = DateTimeOffset.UtcNow.AddDays(-45);
+        var freshTs = DateTimeOffset.UtcNow.AddMinutes(-2);
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+
+        // Seed 1,200 expired requests + 1,200 expired logs across 3 batches of 800 items (< 1,000 limit)
+        for (var batch = 0; batch < 3; batch++)
+        {
+            var expiredRequests = Enumerable
+                .Range(0, 400)
+                .Select(i => new IngestInboundRequestItem(
+                    W3cTraceHelper.NewTraceId(),
+                    W3cTraceHelper.NewSpanId(),
+                    null,
+                    oldTs,
+                    "GET",
+                    $"/old-comma/{batch}/{i}",
+                    $"/old-comma/{batch}/{i}",
+                    null,
+                    200,
+                    4.0
+                ))
+                .ToList();
+            var expiredLogs = Enumerable
+                .Range(0, 400)
+                .Select(i => new IngestLogEntryItem(
+                    TelemetrySourceRole.DotNetApi,
+                    TelemetryLogLevel.Information,
+                    "CommaRetention",
+                    $"Expired log {batch}-{i}",
+                    Timestamp: oldTs
+                ))
+                .ToList();
+
+            var expReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(Requests: expiredRequests, Logs: expiredLogs)
+                ),
+            };
+            expReq.Headers.Add("X-Lenser-Key", plaintextKey);
+            var expResp = await httpClient.SendAsync(expReq);
+            Assert.AreEqual(HttpStatusCode.Accepted, expResp.StatusCode);
+        }
+
+        // Seed 1,200 fresh requests across 2 batches of 600 items for 24h overview & explorer checks
+        for (var batch = 0; batch < 2; batch++)
+        {
+            var freshRequests = Enumerable
+                .Range(0, 600)
+                .Select(i => new IngestInboundRequestItem(
+                    W3cTraceHelper.NewTraceId(),
+                    W3cTraceHelper.NewSpanId(),
+                    null,
+                    freshTs,
+                    "GET",
+                    $"/fresh-comma/{batch}/{i}",
+                    $"/fresh-comma/{batch}/{i}",
+                    null,
+                    200,
+                    3.5
+                ))
+                .ToList();
+
+            var freshReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(new IngestBatchRequest(Requests: freshRequests)),
+            };
+            freshReq.Headers.Add("X-Lenser-Key", plaintextKey);
+            var freshResp = await httpClient.SendAsync(freshReq);
+            Assert.AreEqual(HttpStatusCode.Accepted, freshResp.StatusCode);
+        }
+
+        // Navigate to Overview and isolate to the new app
+        await Page.Locator("a[routerlink='/dashboard']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Observability Overview");
+
+        await Page.Locator("#shell-app-select").ClickAsync();
+        await Page.GetByTestId("shell-app-option-all").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = appName }).ClickAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        var requestsKpiCard = Page.Locator("mat-card.kpi-card", new() { HasText = "Requests" });
+        await Expect(requestsKpiCard.Locator(".kpi-value")).ToHaveTextAsync("1,200");
+
+        var appCard = Page.Locator("mat-card.app-card", new() { HasText = appName });
+        await Expect(appCard).ToContainTextAsync("1,200 reqs");
+
+        // Navigate to Explorer and switch to Last 90d so both fresh and expired rows appear (2,400 reqs, 1,200 logs)
+        await Page.Locator("a[routerlink='/explorer']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Logs, Requests & Endpoints Explorer");
+
+        await Page.Locator("#shell-range-select").ClickAsync();
+        await Page.Locator("mat-option", new() { HasText = "Last 90d" }).ClickAsync();
+
+        await Expect(Page.Locator(".mat-mdc-tab", new() { HasText = "Inbound Requests (2,400)" }))
+            .ToBeVisibleAsync();
+        await Expect(Page.Locator(".mat-mdc-tab", new() { HasText = "Structured Logs (1,200)" }))
+            .ToBeVisibleAsync();
+        await Expect(Page.GetByTestId("explorer-requests-paginator"))
+            .ToContainTextAsync("1 – 25 of 2,400");
+
+        // Navigate to Settings and verify comma formatting before & after purge
+        await Page.Locator("a[routerlink='/settings']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Retention & Storage Inspector");
+
+        var expiredBadge = Page.GetByTestId("total-expired-rows");
+        await Expect(expiredBadge).ToContainTextAsync(new Regex(@"Expired rows:\s*2,\d{3}"));
+        await Expect(Page.Locator("table[aria-label='Storage inspector tables']"))
+            .ToContainTextAsync("1,200 expired");
+
+        await Page.GetByTestId("purge-expired-btn").ClickAsync();
+        await Page.Locator("app-confirm-dialog button", new() { HasText = "Purge" }).ClickAsync();
+
+        var purgeBanner = Page.GetByTestId("purge-result-banner");
+        await Expect(purgeBanner).ToBeVisibleAsync();
+        await Expect(purgeBanner)
+            .ToContainTextAsync(
+                new Regex(
+                    @"Purged 2,\d{3} expired rows \(1,\d{3} requests, \d[\d,]* spans, 1,\d{3} logs\)"
+                )
+            );
+        await Expect(expiredBadge).ToContainTextAsync("Expired rows: 0");
     }
 }

@@ -23,6 +23,7 @@ describe('DashboardComponent', () => {
     getOverview: ReturnType<typeof vi.fn>;
     getTimeSeries: ReturnType<typeof vi.fn>;
     getReleases: ReturnType<typeof vi.fn>;
+    getEndpointLeaderboard: ReturnType<typeof vi.fn>;
   };
   let mockLiveTailService: {
     connectionState: WritableSignal<LiveTailConnectionState>;
@@ -36,6 +37,17 @@ describe('DashboardComponent', () => {
     localStorage.clear();
     mockTelemetryService = {
       getReleases: vi.fn().mockReturnValue(of([])),
+      getEndpointLeaderboard: vi.fn().mockReturnValue(
+        of({
+          items: [],
+          totalCount: 0,
+          pageNumber: 1,
+          pageSize: 5,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        }),
+      ),
       getTimeSeries: vi
         .fn()
         .mockReturnValue(of({ granularity: 0, windowMinutes: 1440, points: [] })),
@@ -641,5 +653,89 @@ describe('DashboardComponent', () => {
       from: '2026-12-04T00:00:00Z',
       to: '2026-12-05T00:00:00Z',
     });
+  });
+
+  it('formats large request, threat, log, and endpoint counts with commas', () => {
+    mockTelemetryService.getOverview.mockReturnValue(
+      of({
+        totalApplications: 1,
+        healthyApplications: 1,
+        onlineHostNodes: 1,
+        totalRequests: 66046,
+        clientErrorRequests: 12,
+        serverErrorRequests: 25,
+        errorRatePercent: 0.04,
+        avgLatencyMs: 7.7,
+        p95LatencyMs: 90315.3,
+        threatTaggedRequests: 1234,
+        warningAndErrorLogs: 5678,
+        applications: [
+          {
+            id: 'app-1',
+            name: 'Lenser',
+            slug: 'lenser',
+            environment: 0,
+            description: null,
+            isSystemSelfMonitor: true,
+            logRetentionDays: null,
+            requestRetentionDays: null,
+            issueRetentionDays: null,
+            lastSeenAt: null,
+            healthStatus: 0,
+            activeKeyCount: 0,
+            requestCount24h: 66046,
+            errorCount24h: 1234,
+            avgLatencyMs24h: 7.7,
+            p95LatencyMs24h: 90315.3,
+            createdAt: '2026-12-05T00:00:00Z',
+            modifiedAt: '2026-12-05T00:00:00Z',
+            openIssueCount: 1050,
+            errorLogCount24h: 2345,
+          },
+        ],
+        recentRequests: [],
+        recentLogs: [],
+      }),
+    );
+    mockTelemetryService.getEndpointLeaderboard.mockReturnValue(
+      of({
+        items: [
+          {
+            applicationId: 'app-1',
+            applicationName: 'Lenser',
+            method: 'GET',
+            endpoint: '/api/telemetry/overview',
+            requestCount: 12345,
+            error4xxCount: 0,
+            error5xxCount: 0,
+            errorRatePercent: 0,
+            avgDurationMs: 12.3,
+            p50DurationMs: 10.1,
+            p95DurationMs: 1500.4,
+            totalDurationMs: 151843.5,
+            avgSqlSpansPerReq: 2.1,
+          },
+        ],
+        totalCount: 1,
+        pageNumber: 1,
+        pageSize: 5,
+        totalPages: 1,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      }),
+    );
+
+    fixture.componentInstance.loadOverview();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('66,046');
+    expect(text).toContain('90,315.3 ms');
+    expect(text).toContain('1,234');
+    expect(text).toContain('5,678 warn/err logs');
+    expect(text).toContain('1,050');
+    expect(text).toContain('2,345');
+    expect(text).toContain('12,345 req');
+    expect(text).toContain('1,500.4 ms');
   });
 });

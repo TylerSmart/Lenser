@@ -329,6 +329,7 @@ export interface RetentionPurgeResultDto {
   readonly deletedRequests: number;
   readonly totalDeleted: number;
   readonly purgedAt: string;
+  readonly hasMoreExpired?: boolean;
 }
 
 export function formatEnvironmentLabel(value: number | string): string {

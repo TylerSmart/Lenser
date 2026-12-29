@@ -142,7 +142,7 @@
     <div class="inventory-header">
       <h3 class="section-title">Registered Devices</h3>
       @if (pushService.subscriptions().length > 0) {
-        <span class="device-count-pill">{{ pushService.subscriptions().length }}</span>
+        <span class="device-count-pill">{{ pushService.subscriptions().length | number }}</span>
       }
       @if (pushService.isLoading()) {
         <mat-spinner diameter="18"></mat-spinner>

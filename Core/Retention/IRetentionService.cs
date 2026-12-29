@@ -11,5 +11,8 @@ public interface IRetentionService
         CancellationToken cancellationToken = default
     );
 
-    Task<RetentionPurgeResultDto> PurgeExpiredAsync(CancellationToken cancellationToken = default);
+    Task<RetentionPurgeResultDto> PurgeExpiredAsync(
+        CancellationToken cancellationToken = default,
+        TimeSpan? maxDuration = null
+    );
 }

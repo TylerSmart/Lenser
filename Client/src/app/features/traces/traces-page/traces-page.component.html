@@ -104,7 +104,7 @@
                     class="nplusone-pill"
                     data-testid="trace-nplusone-badge"
                     [matTooltip]="
-                      (trace.duplicateSqlSpanCount ?? 0) + ' repeated SQL spans detected'
+                      (trace.duplicateSqlSpanCount ?? 0 | number) + ' repeated SQL spans detected'
                     "
                   >
                     N+1
@@ -126,11 +126,12 @@
             <td mat-cell *matCellDef="let trace" data-label="Telemetry">
               <div class="spans-cell">
                 <strong
-                  >{{ trace.spanCount }} {{ trace.spanCount === 1 ? 'span' : 'spans' }}</strong
+                  >{{ trace.spanCount | number }}
+                  {{ trace.spanCount === 1 ? 'span' : 'spans' }}</strong
                 >
                 <span class="muted-cell">
-                  {{ trace.sqlSpanCount }} SQL · {{ trace.httpSpanCount }} HTTP ·
-                  {{ trace.logCount }} {{ trace.logCount === 1 ? 'log' : 'logs' }}
+                  {{ trace.sqlSpanCount | number }} SQL · {{ trace.httpSpanCount | number }} HTTP ·
+                  {{ trace.logCount | number }} {{ trace.logCount === 1 ? 'log' : 'logs' }}
                 </span>
               </div>
             </td>

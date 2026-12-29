@@ -138,7 +138,7 @@
     <div class="inventory-header">
       <h3 class="section-title">Issued Invitations</h3>
       @if (invites().length > 0) {
-        <span class="invite-count-pill">{{ invites().length }}</span>
+        <span class="invite-count-pill">{{ invites().length | number }}</span>
       }
       @if (isLoading()) {
         <mat-spinner diameter="18"></mat-spinner>

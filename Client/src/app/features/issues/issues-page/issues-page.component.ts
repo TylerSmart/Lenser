@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -31,6 +31,7 @@ import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog
 @Component({
   imports: [
     DatePipe,
+    DecimalPipe,
     FormsModule,
     RouterLink,
     MatButtonModule,
@@ -244,7 +245,7 @@ export class IssuesPageComponent {
         this.isBulkSaving.set(false);
         this.selectedIds.set(new Set());
         this.snackBar.open(
-          `Updated ${res.updatedCount} ${res.updatedCount === 1 ? 'issue' : 'issues'} to ${formatIssueStatusLabel(status)}.`,
+          `Updated ${res.updatedCount.toLocaleString('en-US')} ${res.updatedCount === 1 ? 'issue' : 'issues'} to ${formatIssueStatusLabel(status)}.`,
           'Close',
           { duration: 2800 },
         );

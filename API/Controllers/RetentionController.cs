@@ -9,7 +9,10 @@ namespace App.API.Controllers;
 [ApiController]
 [Route("retention")]
 [Authorize]
-public sealed class RetentionController(IRetentionService retentionService) : ControllerBase
+public sealed class RetentionController(
+    IRetentionService retentionService,
+    IHostApplicationLifetime appLifetime
+) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(StorageInspectionDto), StatusCodes.Status200OK)]
@@ -49,7 +52,11 @@ public sealed class RetentionController(IRetentionService retentionService) : Co
     [ProducesResponseType(typeof(RetentionPurgeResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> PurgeExpired(CancellationToken cancellationToken)
     {
-        var result = await retentionService.PurgeExpiredAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await retentionService.PurgeExpiredAsync(
+            appLifetime.ApplicationStopping,
+            TimeSpan.FromSeconds(45)
+        );
         return Ok(result);
     }
 }

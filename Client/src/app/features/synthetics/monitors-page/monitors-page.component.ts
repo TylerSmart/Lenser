@@ -125,7 +125,7 @@ export class MonitorsPageComponent {
           return next;
         });
         this.snackBar.open(
-          `${monitor.name}: ${this.formatStatus(pt.status)} (${pt.latencyMs.toFixed(0)} ms)`,
+          `${monitor.name}: ${this.formatStatus(pt.status)} (${Math.round(pt.latencyMs).toLocaleString('en-US')} ms)`,
           'Close',
           { duration: 2800 },
         );

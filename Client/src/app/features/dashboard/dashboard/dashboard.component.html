@@ -159,12 +159,12 @@
     <section class="kpi-grid" aria-label="Telemetry Key Metrics">
       <mat-card class="kpi-card">
         <span class="kpi-label">Applications</span>
-        <strong class="kpi-value">{{ data.totalApplications }}</strong>
-        <span class="kpi-sub">{{ data.healthyApplications }} healthy</span>
+        <strong class="kpi-value">{{ data.totalApplications | number }}</strong>
+        <span class="kpi-sub">{{ data.healthyApplications | number }} healthy</span>
       </mat-card>
       <mat-card class="kpi-card">
         <span class="kpi-label">Requests</span>
-        <strong class="kpi-value">{{ data.totalRequests }}</strong>
+        <strong class="kpi-value">{{ data.totalRequests | number }}</strong>
         <span class="kpi-sub">{{ data.errorRatePercent | number: '1.0-2' }}% 5xx rate</span>
       </mat-card>
       <mat-card class="kpi-card">
@@ -174,8 +174,8 @@
       </mat-card>
       <mat-card class="kpi-card">
         <span class="kpi-label">Passive Threat Probes</span>
-        <strong class="kpi-value">{{ data.threatTaggedRequests }}</strong>
-        <span class="kpi-sub">{{ data.warningAndErrorLogs }} warn/err logs</span>
+        <strong class="kpi-value">{{ data.threatTaggedRequests | number }}</strong>
+        <span class="kpi-sub">{{ data.warningAndErrorLogs | number }} warn/err logs</span>
       </mat-card>
     </section>
 
@@ -384,24 +384,24 @@
 
             <div class="app-stats-row">
               <span>
-                {{ app.requestCount24h }} {{ app.requestCount24h === 1 ? 'req' : 'reqs' }}
+                {{ app.requestCount24h | number }} {{ app.requestCount24h === 1 ? 'req' : 'reqs' }}
               </span>
-              <span>{{ app.errorCount24h }} 5xx</span>
+              <span>{{ app.errorCount24h | number }} 5xx</span>
               @if ((app.openIssueCount ?? 0) > 0) {
                 <span>
-                  {{ app.openIssueCount }}
+                  {{ app.openIssueCount | number }}
                   {{ app.openIssueCount === 1 ? 'open issue' : 'open issues' }}
                 </span>
               }
               @if ((app.errorLogCount24h ?? 0) > 0) {
                 <span>
-                  {{ app.errorLogCount24h }}
+                  {{ app.errorLogCount24h | number }}
                   {{ app.errorLogCount24h === 1 ? 'err log' : 'err logs' }}
                 </span>
               }
               <span>P95 {{ app.p95LatencyMs24h | number: '1.0-1' }} ms</span>
               <span>
-                {{ app.activeKeyCount }} {{ app.activeKeyCount === 1 ? 'key' : 'keys' }}
+                {{ app.activeKeyCount | number }} {{ app.activeKeyCount === 1 ? 'key' : 'keys' }}
               </span>
             </div>
 
@@ -441,7 +441,8 @@
                 <span class="method-badge">{{ ep.method }}</span>
                 <span class="path-text">{{ ep.endpoint }}</span>
                 <span class="status-badge" [class.err-status]="ep.error5xxCount > 0">
-                  {{ ep.requestCount }} req · P95 {{ ep.p95DurationMs | number: '1.0-1' }} ms
+                  {{ ep.requestCount | number }} req · P95
+                  {{ ep.p95DurationMs | number: '1.0-1' }} ms
                 </span>
               </span>
             </a>

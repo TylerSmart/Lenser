@@ -152,7 +152,7 @@
     [selectedIndex]="activeTabIndex()"
     (selectedIndexChange)="activeTabIndex.set($event)"
   >
-    <mat-tab [label]="'Inbound Requests (' + requestsTotal() + ')'">
+    <mat-tab [label]="'Inbound Requests (' + (requestsTotal() | number) + ')'">
       <div class="tab-table-wrap">
         @if (isLoading()) {
           <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
@@ -279,7 +279,7 @@
       </div>
     </mat-tab>
 
-    <mat-tab [label]="'Structured Logs (' + logsTotal() + ')'">
+    <mat-tab [label]="'Structured Logs (' + (logsTotal() | number) + ')'">
       <div class="tab-table-wrap">
         @if (isLoadingLogs()) {
           <div class="loading-box"><mat-spinner diameter="32"></mat-spinner></div>
@@ -401,7 +401,9 @@
 
     <mat-tab>
       <ng-template mat-tab-label>
-        <span data-testid="explorer-tab-endpoints">Endpoints ({{ endpointsTotal() }})</span>
+        <span data-testid="explorer-tab-endpoints"
+          >Endpoints ({{ endpointsTotal() | number }})</span
+        >
       </ng-template>
       <div class="tab-table-wrap">
         @if (isLoadingEndpoints()) {
@@ -441,7 +443,7 @@
                     Requests
                   </th>
                   <td mat-cell *matCellDef="let ep" class="num-col" data-label="Requests">
-                    <strong>{{ ep.requestCount }}</strong>
+                    <strong>{{ ep.requestCount | number }}</strong>
                   </td>
                 </ng-container>
 
@@ -451,7 +453,8 @@
                   </th>
                   <td mat-cell *matCellDef="let ep" class="num-col" data-label="Errors">
                     <span class="status-pill" [class.err]="ep.error5xxCount > 0">
-                      {{ ep.errorRatePercent | number: '1.0-1' }}% ({{ ep.error5xxCount }} 5xx)
+                      {{ ep.errorRatePercent | number: '1.0-1' }}% ({{ ep.error5xxCount | number }}
+                      5xx)
                     </span>
                   </td>
                 </ng-container>

@@ -3,6 +3,7 @@ using App.Core.Exceptions;
 using App.Core.Ingestion;
 using App.Core.LiveTail;
 using App.Core.Observability;
+using App.Core.Retention;
 using App.Core.Telemetry;
 using App.Data;
 using App.Data.Entities;
@@ -204,6 +205,96 @@ public sealed class IngestionAndRetentionServiceTests
             .OrderBy(m => m)
             .ToListAsync();
         CollectionAssert.AreEqual(new[] { "fresh-default", "fresh-short" }, remainingLogs);
+    }
+
+    [TestMethod]
+    public async Task PurgeExpiredAsync_HonorsMaxDurationBudget_AndSignalsContinuation()
+    {
+        var signal = new RetentionPurgeSignal();
+        var retention = new RetentionService(_dbContext, null, signal);
+        var app = await _appService.CreateApplicationAsync(
+            new CreateApplicationRequest("Budget App", ApplicationEnvironment.Production)
+        );
+
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 3; i++)
+        {
+            _dbContext.LogEntries.Add(
+                new LogEntry
+                {
+                    ApplicationId = app.Id,
+                    SourceRole = TelemetrySourceRole.DotNetApi,
+                    Level = TelemetryLogLevel.Information,
+                    Category = "BudgetTest",
+                    Message = $"expired-log-{i}",
+                    Timestamp = now.AddDays(-20),
+                }
+            );
+            _dbContext.InboundRequestEvents.Add(
+                new InboundRequestEvent
+                {
+                    ApplicationId = app.Id,
+                    TraceId = W3cTraceHelper.NewTraceId(),
+                    SpanId = W3cTraceHelper.NewSpanId(),
+                    Method = "GET",
+                    Path = $"/expired-{i}",
+                    StatusCode = 200,
+                    DurationMs = 5,
+                    Timestamp = now.AddDays(-40),
+                }
+            );
+        }
+
+        _dbContext.LogEntries.Add(
+            new LogEntry
+            {
+                ApplicationId = app.Id,
+                SourceRole = TelemetrySourceRole.DotNetApi,
+                Level = TelemetryLogLevel.Information,
+                Category = "BudgetTest",
+                Message = "fresh-log",
+                Timestamp = now,
+            }
+        );
+        await _dbContext.SaveChangesAsync();
+
+        var firstPass = await retention.PurgeExpiredAsync(maxDuration: TimeSpan.Zero);
+        Assert.IsTrue(firstPass.HasMoreExpired);
+        Assert.AreEqual(3, firstPass.DeletedLogs);
+        Assert.AreEqual(0, firstPass.DeletedRequests);
+        Assert.AreEqual(3, firstPass.TotalDeleted);
+
+        var settings = await _dbContext.SystemRetentionSettings.FirstAsync();
+        Assert.IsNotNull(settings.LastPurgeAt);
+        Assert.AreEqual(3, settings.LastPurgeDeletedRows);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await signal.WaitForTriggerOrDelayAsync(TimeSpan.FromSeconds(30), cts.Token);
+
+        var secondPass = await retention.PurgeExpiredAsync();
+        Assert.IsFalse(secondPass.HasMoreExpired);
+        Assert.AreEqual(0, secondPass.DeletedLogs);
+        Assert.AreEqual(3, secondPass.DeletedRequests);
+        Assert.AreEqual(3, secondPass.TotalDeleted);
+
+        Assert.AreEqual(1, await _dbContext.LogEntries.CountAsync());
+        Assert.AreEqual(0, await _dbContext.InboundRequestEvents.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task RetentionPurgeSignal_WakesImmediatelyWhenSignaled()
+    {
+        var signal = new RetentionPurgeSignal();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+
+        var waitTask = signal
+            .WaitForTriggerOrDelayAsync(TimeSpan.FromMinutes(10), cts.Token)
+            .AsTask();
+        await Task.Delay(50, cts.Token);
+        signal.RequestImmediateContinuation();
+
+        await waitTask;
+        Assert.IsFalse(cts.IsCancellationRequested);
     }
 
     [TestMethod]

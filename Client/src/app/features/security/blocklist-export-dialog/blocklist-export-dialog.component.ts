@@ -1,4 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
+import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -21,6 +22,7 @@ type ExportFormat = 'plain' | 'nginx' | 'caddy' | 'cloudflare';
 @Component({
   imports: [
     A11yModule,
+    DecimalPipe,
     MatButtonModule,
     MatButtonToggleModule,
     MatDialogActions,

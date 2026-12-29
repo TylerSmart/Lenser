@@ -1,3 +1,4 @@
+using System.Globalization;
 using App.Core.Applications;
 using App.Core.Common;
 using App.Core.Hosts;
@@ -1491,7 +1492,7 @@ public sealed class TelemetryQueryService(
                     Kind: "Trace",
                     Id: t.TraceId,
                     Title: $"{t.Method} {t.Path} ({t.StatusCode})",
-                    Subtitle: $"Trace {t.TraceId[..Math.Min(12, t.TraceId.Length)]} · {t.ClientIp ?? "-"} · {t.DurationMs:0.#}ms",
+                    Subtitle: $"Trace {t.TraceId[..Math.Min(12, t.TraceId.Length)]} · {t.ClientIp ?? "-"} · {t.DurationMs.ToString("#,0.#", CultureInfo.InvariantCulture)}ms",
                     Route: $"/traces/{t.TraceId}"
                 )
             );
@@ -1522,7 +1523,7 @@ public sealed class TelemetryQueryService(
                     Kind: "Issue",
                     Id: i.Id.ToString(),
                     Title: i.Title,
-                    Subtitle: $"{i.Status} · {i.OccurrenceCount} occurrences",
+                    Subtitle: $"{i.Status} · {i.OccurrenceCount.ToString("N0", CultureInfo.InvariantCulture)} occurrences",
                     Route: $"/issues/{i.Id}"
                 )
             );

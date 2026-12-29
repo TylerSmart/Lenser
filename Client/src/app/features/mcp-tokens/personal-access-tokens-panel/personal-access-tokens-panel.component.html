@@ -196,7 +196,7 @@
       <div class="inventory-header">
         <h3 class="section-title">Your Tokens</h3>
         @if (tokens().length > 0) {
-          <span class="token-count-pill">{{ tokens().length }}</span>
+          <span class="token-count-pill">{{ tokens().length | number }}</span>
         }
         @if (isLoading()) {
           <mat-spinner diameter="18"></mat-spinner>

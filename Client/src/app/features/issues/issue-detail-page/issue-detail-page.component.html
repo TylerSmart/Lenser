@@ -38,7 +38,7 @@
             </span>
             @if (data.issue.isRegressed) {
               <span class="regressed-pill" data-testid="detail-regressed-badge">
-                Regressed ({{ data.issue.regressionCount }})
+                Regressed ({{ data.issue.regressionCount | number }})
               </span>
             }
             <span>{{ data.issue.applicationName }}</span>
@@ -46,7 +46,7 @@
             <span>{{ formatRole(data.issue.sourceRole) }}</span>
             <span class="meta-dot" aria-hidden="true">·</span>
             <span>
-              {{ data.issue.occurrenceCount }}
+              {{ data.issue.occurrenceCount | number }}
               {{ data.issue.occurrenceCount === 1 ? 'occurrence' : 'occurrences' }}
             </span>
             @if (data.issue.lastSeenVersion) {
@@ -108,7 +108,8 @@
             <span>Newer</span>
           </button>
           <span class="occ-counter" data-testid="occurrence-counter">
-            Occurrence {{ selectedOccurrenceIndex() + 1 }} of {{ occurrences().length }}
+            Occurrence {{ selectedOccurrenceIndex() + 1 | number }} of
+            {{ occurrences().length | number }}
           </span>
           <button
             type="button"
@@ -253,7 +254,7 @@
 
         <mat-expansion-panel [expanded]="true" class="breadcrumbs-card">
           <mat-expansion-panel-header>
-            <mat-panel-title>Breadcrumbs ({{ breadcrumbs().length }})</mat-panel-title>
+            <mat-panel-title>Breadcrumbs ({{ breadcrumbs().length | number }})</mat-panel-title>
           </mat-expansion-panel-header>
           @if (breadcrumbs().length === 0) {
             <p class="empty-note">No breadcrumbs captured for this occurrence.</p>

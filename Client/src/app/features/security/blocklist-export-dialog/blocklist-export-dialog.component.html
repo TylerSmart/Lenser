@@ -6,8 +6,8 @@
     <div>
       <h2 mat-dialog-title class="dialog-title">Export Edge Blocklist</h2>
       <p class="dialog-subtitle">
-        {{ uniqueIps().length }} offending {{ uniqueIps().length === 1 ? 'IP' : 'IPs' }} — review
-        before applying to edge proxies.
+        {{ uniqueIps().length | number }} offending {{ uniqueIps().length === 1 ? 'IP' : 'IPs' }} —
+        review before applying to edge proxies.
       </p>
     </div>
   </div>

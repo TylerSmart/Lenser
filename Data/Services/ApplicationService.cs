@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using App.Core.Applications;
 using App.Core.Exceptions;
@@ -689,7 +690,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                             Severity: hasCritical ? "critical" : "warning",
                             Label: appIncidents.Count == 1
                                 ? "1 active incident"
-                                : $"{appIncidents.Count} active incidents",
+                                : $"{appIncidents.Count.ToString("N0", CultureInfo.InvariantCulture)} active incidents",
                             Detail: $"Latest: {TruncateText(appIncidents[0].Title, 90)}",
                             ActionRoute: "/alarms",
                             ActionQueryParams: new Dictionary<string, string>
@@ -715,10 +716,11 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                     }
 
                     var issueLabel =
-                        $"{appOpenIssues.Count} open issue{(appOpenIssues.Count == 1 ? "" : "s")}";
+                        $"{appOpenIssues.Count.ToString("N0", CultureInfo.InvariantCulture)} open issue{(appOpenIssues.Count == 1 ? "" : "s")}";
                     if (regressedCount > 0)
                     {
-                        issueLabel = $"{issueLabel} ({regressedCount} regressed)";
+                        issueLabel =
+                            $"{issueLabel} ({regressedCount.ToString("N0", CultureInfo.InvariantCulture)} regressed)";
                     }
 
                     signals.Add(
@@ -745,7 +747,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                             Severity: stats.Errors >= 5 && errorRatePct >= 10.0
                                 ? "critical"
                                 : "warning",
-                            Label: $"{stats.Errors} HTTP 5xx ({errorRatePct:0.#}%)",
+                            Label: $"{stats.Errors.ToString("N0", CultureInfo.InvariantCulture)} HTTP 5xx ({errorRatePct.ToString("0.#", CultureInfo.InvariantCulture)}%)",
                             Detail: $"Latest: {stats.Latest5xx.Method} {TruncateText(stats.Latest5xx.Path ?? "/", 60)} ({stats.Latest5xx.StatusCode})",
                             ActionRoute: "/explorer",
                             ActionQueryParams: new Dictionary<string, string>
@@ -769,7 +771,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                             Severity: criticalLogs >= 5 ? "critical" : "warning",
                             Label: appErrorLogs.Count == 1
                                 ? "1 error log (24h)"
-                                : $"{appErrorLogs.Count} error logs (24h)",
+                                : $"{appErrorLogs.Count.ToString("N0", CultureInfo.InvariantCulture)} error logs (24h)",
                             Detail: $"Latest: [{appErrorLogs[0].Level}] {TruncateText(appErrorLogs[0].Message, 80)}",
                             ActionRoute: "/explorer",
                             ActionQueryParams: new Dictionary<string, string>
@@ -788,7 +790,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                         new ApplicationHealthSignalDto(
                             Code: "high_latency",
                             Severity: "warning",
-                            Label: $"P95 {stats.P95:0.#} ms",
+                            Label: $"P95 {stats.P95.ToString("#,0.#", CultureInfo.InvariantCulture)} ms",
                             Detail: "95th percentile response time exceeds 1,000 ms (24h).",
                             ActionRoute: "/traces",
                             ActionQueryParams: new Dictionary<string, string>
@@ -820,7 +822,7 @@ public sealed partial class ApplicationService(AppDbContext dbContext) : IApplic
                                 Severity: allHostsOffline ? "offline" : "warning",
                                 Label: offlineHosts.Count == 1
                                     ? $"1 host offline ({offlineHosts[0].HostName})"
-                                    : $"{offlineHosts.Count} hosts offline",
+                                    : $"{offlineHosts.Count.ToString("N0", CultureInfo.InvariantCulture)} hosts offline",
                                 Detail: $"Missed heartbeat (>2m) from {offlineHosts[0].HostName}.",
                                 ActionRoute: "/hosts",
                                 ActionQueryParams: new Dictionary<string, string>

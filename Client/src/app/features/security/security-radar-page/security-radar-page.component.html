@@ -45,19 +45,19 @@
     <section class="kpi-grid" aria-label="Security Radar Metrics">
       <mat-card class="kpi-card">
         <span class="kpi-label">Total Threat Events</span>
-        <strong class="kpi-value">{{ data.totalThreatEvents }}</strong>
+        <strong class="kpi-value">{{ data.totalThreatEvents | number }}</strong>
       </mat-card>
       <mat-card class="kpi-card">
         <span class="kpi-label">Exploit &amp; Injection Probes</span>
-        <strong class="kpi-value">{{ data.exploitProbeEvents }}</strong>
+        <strong class="kpi-value">{{ data.exploitProbeEvents | number }}</strong>
       </mat-card>
       <mat-card class="kpi-card">
         <span class="kpi-label">Auth 401/403 Failures</span>
-        <strong class="kpi-value">{{ data.authFailureEvents }}</strong>
+        <strong class="kpi-value">{{ data.authFailureEvents | number }}</strong>
       </mat-card>
       <mat-card class="kpi-card">
         <span class="kpi-label">Distinct Offending IPs</span>
-        <strong class="kpi-value">{{ data.distinctOffendingIps }}</strong>
+        <strong class="kpi-value">{{ data.distinctOffendingIps | number }}</strong>
       </mat-card>
     </section>
 
@@ -75,7 +75,7 @@
               [routerLink]="['/explorer']"
               [queryParams]="{ tab: 'requests', search: tag.tagName, threatOnly: 'true' }"
             >
-              <span>{{ tag.tagName }}: {{ tag.count }}</span>
+              <span>{{ tag.tagName }}: {{ tag.count | number }}</span>
             </a>
           }
         </mat-chip-set>
@@ -117,7 +117,7 @@
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>Events</th>
                 <td mat-cell *matCellDef="let ip" data-label="Events">
                   <span class="pill warn-pill">
-                    {{ ip.probeCount }} {{ ip.probeCount === 1 ? 'event' : 'events' }}
+                    {{ ip.probeCount | number }} {{ ip.probeCount === 1 ? 'event' : 'events' }}
                   </span>
                 </td>
               </ng-container>
@@ -211,7 +211,8 @@
                 <th mat-header-cell *matHeaderCellDef mat-sort-header>Hits &amp; Status</th>
                 <td mat-cell *matCellDef="let target" data-label="Hits & Status">
                   <span class="pill sub-pill">
-                    {{ target.hitCount }} {{ target.hitCount === 1 ? 'hit' : 'hits' }} · HTTP
+                    {{ target.hitCount | number }} {{ target.hitCount === 1 ? 'hit' : 'hits' }} ·
+                    HTTP
                     {{ target.lastStatusCode }}
                   </span>
                 </td>

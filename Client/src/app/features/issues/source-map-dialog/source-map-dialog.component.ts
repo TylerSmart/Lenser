@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -37,6 +37,7 @@ export interface SourceMapDialogData {
 @Component({
   imports: [
     DatePipe,
+    DecimalPipe,
     ReactiveFormsModule,
     MatDialogTitle,
     MatDialogContent,

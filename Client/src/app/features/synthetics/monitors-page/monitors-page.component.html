@@ -30,20 +30,22 @@
   <section class="kpi-grid" aria-label="Synthetic Monitors Summary">
     <mat-card class="kpi-card">
       <span class="kpi-label">Configured Monitors</span>
-      <strong class="kpi-value">{{ kpis().total }}</strong>
+      <strong class="kpi-value">{{ kpis().total | number }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">Healthy (Up)</span>
-      <strong class="kpi-value up-value">{{ kpis().up }}</strong>
+      <strong class="kpi-value up-value">{{ kpis().up | number }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">Degraded / Down</span>
-      <strong class="kpi-value" [class.err-value]="kpis().failing > 0">{{ kpis().failing }}</strong>
+      <strong class="kpi-value" [class.err-value]="kpis().failing > 0">{{
+        kpis().failing | number
+      }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">Expiring TLS Certs</span>
       <strong class="kpi-value" [class.warn-value]="kpis().expiringSsl > 0">{{
-        kpis().expiringSsl
+        kpis().expiringSsl | number
       }}</strong>
     </mat-card>
   </section>
@@ -91,7 +93,7 @@
                 [class.ssl-crit]="monitor.sslDaysRemaining <= 7"
                 data-testid="monitor-ssl-badge"
               >
-                TLS {{ monitor.sslDaysRemaining }}d left
+                TLS {{ monitor.sslDaysRemaining | number }}d left
               </span>
             }
           </div>
@@ -131,7 +133,7 @@
                   : '—'
               }}</strong>
             </span>
-            <span>Every {{ monitor.intervalSeconds }}s</span>
+            <span>Every {{ monitor.intervalSeconds | number }}s</span>
           </div>
 
           @if (monitor.lastError) {
