@@ -216,6 +216,11 @@ builder.Services.AddAppMcpServer(builder.Configuration);
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<ITelemetryStreamBroadcaster, SignalRTelemetryStreamBroadcaster>();
 builder.Services.AddSingleton<ILenserTransport, InProcessSelfMonitorLenserTransport>();
+App.Core.Observability.LenserSuppressionScope.OnBeginExternalScope = TylerSmart
+    .Lenser
+    .Protocol
+    .LenserSuppressionScope
+    .Begin;
 builder.AddLenser(options =>
 {
     options.UseCustomTransport = true;

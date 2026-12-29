@@ -25,6 +25,7 @@ public sealed class IngestController(IIngestionService ingestionService) : Contr
         CancellationToken cancellationToken
     )
     {
+        using var _ = TylerSmart.Lenser.Protocol.LenserSuppressionScope.Begin();
         var rawKey = ResolveIngestionKey(Request);
         var origin = Request.Headers.Origin.FirstOrDefault();
         var clientIp = ResolveClientIp(HttpContext);

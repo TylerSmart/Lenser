@@ -4,15 +4,32 @@ public static class LenserSuppressionScope
 {
     private static readonly AsyncLocal<int> Depth = new();
 
+    public static Func<IDisposable>? OnBeginExternalScope { get; set; }
+
     public static bool IsSuppressed => Depth.Value > 0;
 
     public static IDisposable Begin()
     {
         Depth.Value++;
-        return new ScopeGuard();
+        IDisposable? external = null;
+        try
+        {
+            external = OnBeginExternalScope?.Invoke();
+        }
+        catch
+        {
+            if (Depth.Value > 0)
+            {
+                Depth.Value--;
+            }
+
+            throw;
+        }
+
+        return new ScopeGuard(external);
     }
 
-    private sealed class ScopeGuard : IDisposable
+    private sealed class ScopeGuard(IDisposable? external) : IDisposable
     {
         private bool _disposed;
 
@@ -24,9 +41,16 @@ public static class LenserSuppressionScope
             }
 
             _disposed = true;
-            if (Depth.Value > 0)
+            try
             {
-                Depth.Value--;
+                external?.Dispose();
+            }
+            finally
+            {
+                if (Depth.Value > 0)
+                {
+                    Depth.Value--;
+                }
             }
         }
     }

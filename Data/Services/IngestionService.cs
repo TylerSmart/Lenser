@@ -939,7 +939,11 @@ public sealed class IngestionService(
             try
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(application.Id, now),
+                    new LiveDashboardRefreshSignalDto(
+                        application.Id,
+                        now,
+                        AffectsBadgeCounts: alertableIssues.Count > 0 || acceptedExceptions > 0
+                    ),
                     cancellationToken
                 );
             }

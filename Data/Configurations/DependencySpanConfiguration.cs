@@ -20,7 +20,12 @@ public sealed class DependencySpanConfiguration : IEntityTypeConfiguration<Depen
         builder.Property(s => s.OperationName).IsRequired().HasMaxLength(1000);
 
         builder.HasIndex(s => s.TraceId);
-        builder.HasIndex(s => new { s.ApplicationId, s.Timestamp });
+        builder
+            .HasIndex(s => new { s.ApplicationId, s.Timestamp })
+            .IncludeProperties(s => new { s.TraceId, s.DurationMs });
+        builder
+            .HasIndex(s => new { s.Timestamp, s.TraceId })
+            .IncludeProperties(s => new { s.ApplicationId, s.DurationMs });
 
         builder
             .HasOne(s => s.Application)

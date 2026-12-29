@@ -30,7 +30,7 @@ import {
   RouterLinkActive,
   RouterOutlet,
 } from '@angular/router';
-import { catchError, filter, map, of, startWith } from 'rxjs';
+import { Subject, Subscription, auditTime, catchError, filter, map, of, startWith } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
 import { TimeGranularityPreset, TimeRangePreset } from '../../../core/models/observability.models';
 import { AccountService } from '../../../core/services/account/account.service';
@@ -127,6 +127,9 @@ export class AppShellComponent {
   protected readonly dismissedAlarmIds = signal<ReadonlySet<string>>(new Set());
   protected readonly openIssueCount = signal<number>(0);
   protected readonly activeIncidentCount = signal<number>(0);
+  private readonly navCountRefreshTrigger$ = new Subject<void>();
+  private navIssuesSub: Subscription | null = null;
+  private navAlarmsSub: Subscription | null = null;
   private remountTimerId: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly activeAlarmBanner = computed(() => {
@@ -165,8 +168,8 @@ export class AppShellComponent {
       untracked(() => this.refreshNavCounts(appIds, env));
     });
 
-    this.liveTailService.dashboardRefresh$
-      ?.pipe(takeUntilDestroyed(this.destroyRef))
+    this.navCountRefreshTrigger$
+      .pipe(auditTime(1500), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (this.authService.isAuthenticated()) {
           this.refreshNavCounts(
@@ -174,6 +177,23 @@ export class AppShellComponent {
             this.contextService.selectedEnvironment?.() ?? null,
           );
         }
+      });
+
+    this.liveTailService.dashboardRefresh$
+      ?.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((sig) => {
+        if (!this.authService.isAuthenticated() || sig?.affectsBadgeCounts !== true) {
+          return;
+        }
+        const selectedIds = this.contextService.selectedApplicationIds();
+        if (
+          selectedIds.length > 0 &&
+          sig.applicationId &&
+          !selectedIds.includes(sig.applicationId)
+        ) {
+          return;
+        }
+        this.navCountRefreshTrigger$.next();
       });
 
     this.authService.backendRecovered$
@@ -189,6 +209,8 @@ export class AppShellComponent {
         clearTimeout(this.remountTimerId);
         this.remountTimerId = null;
       }
+      this.navIssuesSub?.unsubscribe();
+      this.navAlarmsSub?.unsubscribe();
     });
   }
 
@@ -389,40 +411,44 @@ export class AppShellComponent {
       return;
     }
 
-    this.issueService
-      ?.searchIssues?.({
-        applicationIds: appIds,
-        environment: env,
-        status: 0,
-        page: 1,
-        pageSize: 1,
-      })
-      ?.pipe(
-        catchError(() => of(null)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      ?.subscribe((res) => {
-        if (res) {
-          this.openIssueCount.set(res.totalCount);
-        }
-      });
+    this.navIssuesSub?.unsubscribe();
+    this.navIssuesSub =
+      this.issueService
+        ?.searchIssues?.({
+          applicationIds: appIds,
+          environment: env,
+          status: 0,
+          page: 1,
+          pageSize: 1,
+        })
+        ?.pipe(
+          catchError(() => of(null)),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        ?.subscribe((res) => {
+          if (res) {
+            this.openIssueCount.set(res.totalCount);
+          }
+        }) ?? null;
 
-    this.alarmService
-      ?.searchIncidents?.({
-        applicationIds: appIds,
-        status: 0,
-        page: 1,
-        pageSize: 1,
-      })
-      ?.pipe(
-        catchError(() => of(null)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      ?.subscribe((res) => {
-        if (res) {
-          this.activeIncidentCount.set(res.totalCount);
-        }
-      });
+    this.navAlarmsSub?.unsubscribe();
+    this.navAlarmsSub =
+      this.alarmService
+        ?.searchIncidents?.({
+          applicationIds: appIds,
+          status: 0,
+          page: 1,
+          pageSize: 1,
+        })
+        ?.pipe(
+          catchError(() => of(null)),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        ?.subscribe((res) => {
+          if (res) {
+            this.activeIncidentCount.set(res.totalCount);
+          }
+        }) ?? null;
   }
 
   private remountActiveView(): void {

@@ -5,6 +5,7 @@ import { MatSelectChange } from '@angular/material/select';
 import { provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { APP_BRAND_ICON, APP_BRAND_MARK_SRC, APP_NAME } from '../../../app.branding';
+import { LiveDashboardRefreshSignalDto } from '../../../core/models/observability.models';
 import { AccountService } from '../../../core/services/account/account.service';
 import { AlarmService } from '../../../core/services/alarm/alarm.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
@@ -66,8 +67,10 @@ describe('AppShellComponent', () => {
     setGranularity: vi.fn((g: string) => mockSelectedGranularity.set(g)),
   };
 
+  const mockDashboardRefresh$ = new Subject<LiveDashboardRefreshSignalDto>();
   const mockLiveTailService = {
     latestAlarms: signal([]),
+    dashboardRefresh$: mockDashboardRefresh$,
     connect: vi.fn().mockResolvedValue(undefined),
   };
 
@@ -122,6 +125,8 @@ describe('AppShellComponent', () => {
     mockApplications.set([]);
     mockSelectedIds.set([]);
     mockSelectedGranularity.set('auto');
+    mockIssueService.searchIssues.mockClear();
+    mockAlarmService.searchIncidents.mockClear();
     mockDialog = {
       open: vi.fn(),
       openDialogs: [],
@@ -414,5 +419,64 @@ describe('AppShellComponent', () => {
     expect(alarmsBadge).toBeTruthy();
     expect(issuesBadge.textContent?.trim()).toBe('3');
     expect(alarmsBadge.textContent?.trim()).toBe('2');
+  });
+
+  it('refreshes nav badge counts only when dashboardRefresh$ signals affectsBadgeCounts and coalesces bursts', async () => {
+    vi.useFakeTimers();
+    try {
+      fixture.destroy();
+      fixture = TestBed.createComponent(AppShellComponent);
+      fixture.detectChanges();
+
+      // Clear initial load calls from constructor effect
+      mockIssueService.searchIssues.mockClear();
+      mockAlarmService.searchIncidents.mockClear();
+
+      // Generic request/metric ingest signals must NOT poll issues/alarms
+      mockDashboardRefresh$.next({
+        applicationId: 'app-1',
+        timestamp: '2026-12-29T00:00:00Z',
+      });
+      mockDashboardRefresh$.next({
+        applicationId: 'app-1',
+        timestamp: '2026-12-29T00:00:01Z',
+        affectsBadgeCounts: false,
+      });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(mockIssueService.searchIssues).not.toHaveBeenCalled();
+      expect(mockAlarmService.searchIncidents).not.toHaveBeenCalled();
+
+      // When scoped to app-1, affectsBadgeCounts signal for app-2 is ignored
+      mockSelectedIds.set(['app-1']);
+      fixture.detectChanges();
+      mockIssueService.searchIssues.mockClear();
+      mockAlarmService.searchIncidents.mockClear();
+
+      mockDashboardRefresh$.next({
+        applicationId: 'app-2',
+        timestamp: '2026-12-29T00:00:02Z',
+        affectsBadgeCounts: true,
+      });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(mockIssueService.searchIssues).not.toHaveBeenCalled();
+      expect(mockAlarmService.searchIncidents).not.toHaveBeenCalled();
+
+      // Multiple matching badge signals within 1500ms coalesce into one refresh
+      mockDashboardRefresh$.next({
+        applicationId: 'app-1',
+        timestamp: '2026-12-29T00:00:03Z',
+        affectsBadgeCounts: true,
+      });
+      mockDashboardRefresh$.next({
+        applicationId: null,
+        timestamp: '2026-12-29T00:00:03.500Z',
+        affectsBadgeCounts: true,
+      });
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(mockIssueService.searchIssues).toHaveBeenCalledTimes(1);
+      expect(mockAlarmService.searchIncidents).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

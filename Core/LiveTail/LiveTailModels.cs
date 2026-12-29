@@ -38,4 +38,8 @@ public sealed record LiveTelemetryEventDto(
     LiveHostMetricUpdateDto? HostMetric = null
 );
 
-public sealed record LiveDashboardRefreshSignalDto(Guid? ApplicationId, DateTimeOffset Timestamp);
+public sealed record LiveDashboardRefreshSignalDto(
+    Guid? ApplicationId,
+    DateTimeOffset Timestamp,
+    bool AffectsBadgeCounts = false
+);

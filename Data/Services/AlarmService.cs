@@ -459,7 +459,11 @@ public sealed class AlarmService(
             try
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(entity.ApplicationId, DateTimeOffset.UtcNow),
+                    new LiveDashboardRefreshSignalDto(
+                        entity.ApplicationId,
+                        DateTimeOffset.UtcNow,
+                        AffectsBadgeCounts: true
+                    ),
                     cancellationToken
                 );
             }
@@ -488,7 +492,11 @@ public sealed class AlarmService(
         try
         {
             await _broadcaster.PublishDashboardRefreshSignalAsync(
-                new LiveDashboardRefreshSignalDto(entity.ApplicationId, DateTimeOffset.UtcNow),
+                new LiveDashboardRefreshSignalDto(
+                    entity.ApplicationId,
+                    DateTimeOffset.UtcNow,
+                    AffectsBadgeCounts: true
+                ),
                 cancellationToken
             );
         }
@@ -1945,14 +1953,14 @@ public sealed class AlarmService(
             if (appIds.Count == 1)
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(appIds[0], now),
+                    new LiveDashboardRefreshSignalDto(appIds[0], now, AffectsBadgeCounts: true),
                     cancellationToken
                 );
             }
             else
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(null, now),
+                    new LiveDashboardRefreshSignalDto(null, now, AffectsBadgeCounts: true),
                     cancellationToken
                 );
             }
@@ -2181,14 +2189,14 @@ public sealed class AlarmService(
             if (appIds.Count == 1)
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(appIds[0], now),
+                    new LiveDashboardRefreshSignalDto(appIds[0], now, AffectsBadgeCounts: true),
                     cancellationToken
                 );
             }
             else
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(null, now),
+                    new LiveDashboardRefreshSignalDto(null, now, AffectsBadgeCounts: true),
                     cancellationToken
                 );
             }

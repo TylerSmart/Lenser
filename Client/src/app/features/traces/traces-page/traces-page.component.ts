@@ -1,7 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -46,6 +47,8 @@ export class TracesPageComponent {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private activeTracesSub: Subscription | null = null;
 
   protected readonly displayedColumns = [
     'rootOperation',
@@ -67,6 +70,7 @@ export class TracesPageComponent {
   protected readonly isLoading = signal(true);
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.activeTracesSub?.unsubscribe());
     let initialized = false;
     this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const appId = params.get('appId');
@@ -130,7 +134,8 @@ export class TracesPageComponent {
     const minStr = rawMin === null || rawMin === undefined ? '' : String(rawMin).trim();
     const minDuration = minStr.length > 0 ? Number(minStr) : null;
 
-    this.telemetryService
+    this.activeTracesSub?.unsubscribe();
+    this.activeTracesSub = this.telemetryService
       .searchTraces({
         applicationIds: appIds,
         environment: this.contextService.selectedEnvironment?.() ?? null,
@@ -142,6 +147,7 @@ export class TracesPageComponent {
         page: this.pageIndex() + 1,
         pageSize: this.pageSize(),
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (page) => {
           this.traces.set(page.items);

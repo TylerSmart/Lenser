@@ -189,7 +189,11 @@ public sealed class IssueService(
         try
         {
             await _broadcaster.PublishDashboardRefreshSignalAsync(
-                new LiveDashboardRefreshSignalDto(issue.ApplicationId, DateTimeOffset.UtcNow),
+                new LiveDashboardRefreshSignalDto(
+                    issue.ApplicationId,
+                    DateTimeOffset.UtcNow,
+                    AffectsBadgeCounts: true
+                ),
                 cancellationToken
             );
         }
@@ -248,7 +252,11 @@ public sealed class IssueService(
             try
             {
                 await _broadcaster.PublishDashboardRefreshSignalAsync(
-                    new LiveDashboardRefreshSignalDto(appId, DateTimeOffset.UtcNow),
+                    new LiveDashboardRefreshSignalDto(
+                        appId,
+                        DateTimeOffset.UtcNow,
+                        AffectsBadgeCounts: true
+                    ),
                     cancellationToken
                 );
             }

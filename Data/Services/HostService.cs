@@ -55,6 +55,8 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         }
 
         var nodes = await query
+            .OrderByDescending(h => h.LastHeartbeatAt)
+            .ThenBy(h => h.HostName)
             .Select(h => new HostNodeProjection(
                 h.Id,
                 h.ApplicationId,
@@ -72,22 +74,22 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 h.SdkVersion,
                 h.LastHeartbeatAt
             ))
-            .OrderByDescending(h => h.LastHeartbeatAt)
-            .ThenBy(h => h.HostName)
             .ToListAsync(cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
-        var hostIds = nodes.Select(n => n.Id).ToList();
-
-        var latestSamples = await dbContext
-            .MetricSamples.AsNoTracking()
-            .Where(m => m.HostNodeId.HasValue && hostIds.Contains(m.HostNodeId.Value))
-            .OrderByDescending(m => m.Timestamp)
-            .ToListAsync(cancellationToken);
-
-        var latestByHost = latestSamples
-            .GroupBy(m => m.HostNodeId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
+        var latestByHost = new Dictionary<Guid, Entities.MetricSample>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            var latest = await dbContext
+                .MetricSamples.AsNoTracking()
+                .Where(m => m.HostNodeId == node.Id)
+                .OrderByDescending(m => m.Timestamp)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (latest is not null)
+            {
+                latestByHost[node.Id] = latest;
+            }
+        }
 
         var summaries = new List<HostNodeSummaryDto>(nodes.Count);
         foreach (var node in nodes)

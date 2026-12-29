@@ -670,6 +670,7 @@ export interface TelemetryTimeSeriesDto {
 export interface LiveDashboardRefreshSignalDto {
   readonly applicationId: string | null;
   readonly timestamp: string;
+  readonly affectsBadgeCounts?: boolean;
 }
 
 export interface DashboardLiveSnapshotDto {

@@ -621,9 +621,7 @@ public sealed class TelemetryQueryService(
                     s.TraceId.ToLower().Contains(term) || s.OperationName.ToLower().Contains(term)
                 );
             }
-            spanOnlyFiltered = spanBase.Where(s =>
-                !dbContext.InboundRequestEvents.Any(r => r.TraceId == s.TraceId)
-            );
+            spanOnlyFiltered = ApplyNoInboundRequestFilter(spanBase, query.From, query.To);
             spanOnlyTotal = await spanOnlyFiltered
                 .GroupBy(s => s.TraceId)
                 .CountAsync(cancellationToken);
@@ -671,14 +669,20 @@ public sealed class TelemetryQueryService(
                 .OrderByDescending(g => g.StartedAt)
                 .Take(fetchWindow)
                 .ToListAsync(cancellationToken);
-            var topSpanGroups = await spanOnlyFiltered
-                .GroupBy(s => s.TraceId)
-                .Select(g => new
+
+            var topSpanSource = spanOnlyFiltered;
+            if (topReqGroups.Count == fetchWindow)
+            {
+                var candidateFloor = topReqGroups[^1].StartedAt.AddMinutes(-15);
+                if (!query.From.HasValue || candidateFloor > query.From.Value)
                 {
-                    TraceId = g.Key,
-                    StartedAt = g.Min(x => x.Timestamp),
-                    TotalDurationMs = g.Max(x => x.DurationMs),
-                })
+                    topSpanSource = topSpanSource.Where(s => s.Timestamp >= candidateFloor);
+                }
+            }
+
+            var topSpanGroups = await topSpanSource
+                .GroupBy(s => s.TraceId)
+                .Select(g => new { TraceId = g.Key, StartedAt = g.Min(x => x.Timestamp) })
                 .OrderByDescending(g => g.StartedAt)
                 .Take(fetchWindow)
                 .ToListAsync(cancellationToken);
@@ -694,11 +698,7 @@ public sealed class TelemetryQueryService(
                         false
                     )
                 )
-                .Concat(
-                    topSpanGroups.Select(g =>
-                        (g.TraceId, g.StartedAt, g.TotalDurationMs, 0, false, true)
-                    )
-                )
+                .Concat(topSpanGroups.Select(g => (g.TraceId, g.StartedAt, 0.0, 0, false, true)))
                 .OrderByDescending(x => x.StartedAt)
                 .Skip(skip)
                 .Take(pageSize)
@@ -731,19 +731,14 @@ public sealed class TelemetryQueryService(
                 var spanTake = pageSize - combinedSlots.Count;
                 var pagedSpanGroups = await spanOnlyFiltered
                     .GroupBy(s => s.TraceId)
-                    .Select(g => new
-                    {
-                        TraceId = g.Key,
-                        StartedAt = g.Min(x => x.Timestamp),
-                        TotalDurationMs = g.Max(x => x.DurationMs),
-                    })
+                    .Select(g => new { TraceId = g.Key, StartedAt = g.Min(x => x.Timestamp) })
                     .OrderByDescending(g => g.StartedAt)
                     .Skip(spanSkip)
                     .Take(spanTake)
                     .ToListAsync(cancellationToken);
                 foreach (var g in pagedSpanGroups)
                 {
-                    combinedSlots.Add((g.TraceId, g.StartedAt, g.TotalDurationMs, 0, false, true));
+                    combinedSlots.Add((g.TraceId, g.StartedAt, 0.0, 0, false, true));
                 }
             }
         }
@@ -856,6 +851,9 @@ public sealed class TelemetryQueryService(
                 }
 
                 var firstSpan = traceSpans.FirstOrDefault();
+                var spanOnlyDurationMs = item.IsSpanOnly
+                    ? (traceSpans.Count > 0 ? traceSpans.Max(s => s.DurationMs) : 0)
+                    : item.TotalDurationMs;
                 return new TraceSummaryDto(
                     item.TraceId,
                     firstSpan?.ApplicationId ?? Guid.Empty,
@@ -863,7 +861,7 @@ public sealed class TelemetryQueryService(
                     firstSpan?.OperationName ?? "Background / Browser Trace",
                     null,
                     firstSpan?.StatusCode,
-                    Math.Round(item.TotalDurationMs, 2),
+                    Math.Round(spanOnlyDurationMs, 2),
                     traceSpans.Count,
                     traceSpans.Count(s => s.SpanKind == DependencySpanKind.EfCoreSql),
                     traceSpans.Count(s =>
@@ -1882,6 +1880,51 @@ public sealed class TelemetryQueryService(
                 r.Notes
             ))
             .ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<DependencySpan> ApplyNoInboundRequestFilter(
+        IQueryable<DependencySpan> spanBase,
+        DateTimeOffset? from,
+        DateTimeOffset? to
+    )
+    {
+        var bufferedFrom = from?.AddMinutes(-15);
+        var bufferedTo = to?.AddMinutes(15);
+
+        if (bufferedFrom.HasValue && bufferedTo.HasValue)
+        {
+            var fromVal = bufferedFrom.Value;
+            var toVal = bufferedTo.Value;
+            return spanBase.Where(s =>
+                !dbContext.InboundRequestEvents.Any(r =>
+                    r.TraceId == s.TraceId && r.Timestamp >= fromVal && r.Timestamp <= toVal
+                )
+            );
+        }
+
+        if (bufferedFrom.HasValue)
+        {
+            var fromVal = bufferedFrom.Value;
+            return spanBase.Where(s =>
+                !dbContext.InboundRequestEvents.Any(r =>
+                    r.TraceId == s.TraceId && r.Timestamp >= fromVal
+                )
+            );
+        }
+
+        if (bufferedTo.HasValue)
+        {
+            var toVal = bufferedTo.Value;
+            return spanBase.Where(s =>
+                !dbContext.InboundRequestEvents.Any(r =>
+                    r.TraceId == s.TraceId && r.Timestamp <= toVal
+                )
+            );
+        }
+
+        return spanBase.Where(s =>
+            !dbContext.InboundRequestEvents.Any(r => r.TraceId == s.TraceId)
+        );
     }
 
     private sealed record RawSpanNode(

@@ -47,15 +47,22 @@ public sealed class LenserMiddleware(
             return;
         }
 
+        if (LenserSuppressionScope.IsSuppressed)
+        {
+            await next(context);
+            return;
+        }
+
         if (
             ShouldExclude(
                 path,
                 context.Request.QueryString.Value,
                 context.Request.Headers.UserAgent.FirstOrDefault(),
                 opts
-            ) || LenserSuppressionScope.IsSuppressed
+            )
         )
         {
+            using var _ = LenserSuppressionScope.Begin();
             await next(context);
             return;
         }

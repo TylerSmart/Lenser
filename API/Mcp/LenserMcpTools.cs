@@ -335,20 +335,28 @@ public sealed class LenserMcpTools(
             double? minDurationMs = null,
         [Description("Optional search term across path, route template, or traceId")]
             string? search = null,
-        [Description("Optional ISO-8601 start timestamp")] DateTimeOffset? from = null,
+        [Description(
+            "Optional ISO-8601 start timestamp (defaults to 24 hours ago when from, to, and search are omitted)"
+        )]
+            DateTimeOffset? from = null,
         [Description("Optional ISO-8601 end timestamp")] DateTimeOffset? to = null,
         [Description("Maximum results to return (1-100)")] int pageSize = 25,
         ClaimsPrincipal? user = null,
         CancellationToken cancellationToken = default
     )
     {
+        var effectiveFrom =
+            from is null && to is null && string.IsNullOrWhiteSpace(search)
+                ? DateTimeOffset.UtcNow.AddHours(-24)
+                : from;
+
         return McpToolResultHelper.ExecuteAsync(
             user,
             async () =>
                 await telemetryQueryService.SearchTracesAsync(
                     new TraceSearchQuery(
                         ApplicationId: applicationId,
-                        From: from,
+                        From: effectiveFrom,
                         To: to,
                         ErrorsOnly: errorsOnly,
                         MinDurationMs: minDurationMs,

@@ -414,6 +414,12 @@ namespace App.Data.Migrations
 
                     b.HasIndex("ApplicationId", "Timestamp");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ApplicationId", "Timestamp"), new[] { "TraceId", "DurationMs" });
+
+                    b.HasIndex("Timestamp", "TraceId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Timestamp", "TraceId"), new[] { "ApplicationId", "DurationMs" });
+
                     b.ToTable("DependencySpans", (string)null);
                 });
 
@@ -767,9 +773,15 @@ namespace App.Data.Migrations
 
                     b.HasIndex("Timestamp");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Timestamp"), new[] { "TraceId", "ApplicationId", "DurationMs", "StatusCode" });
+
                     b.HasIndex("TraceId");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TraceId"), new[] { "Timestamp", "ApplicationId" });
+
                     b.HasIndex("ApplicationId", "Timestamp");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ApplicationId", "Timestamp"), new[] { "TraceId", "DurationMs", "StatusCode" });
 
                     b.ToTable("InboundRequestEvents", (string)null);
                 });

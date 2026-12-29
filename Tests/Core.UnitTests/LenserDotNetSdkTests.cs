@@ -196,4 +196,84 @@ public sealed class LenserDotNetSdkTests
         Assert.IsNotNull(observedActivitySpanId);
         Assert.AreEqual(observedActivitySpanId, batch.Requests[0].SpanId);
     }
+
+    [TestMethod]
+    public async Task Middleware_SuppressesDownstreamTelemetryOnExcludedPath_PreventingOrphanSpans()
+    {
+        var queue = new LenserTelemetryQueue(Options.Create(new LenserOptions()));
+        var options = Options.Create(new LenserOptions());
+        var observer = new LenserDiagnosticObserver(queue, options);
+        bool? suppressedInsideNext = null;
+
+        var middleware = new LenserMiddleware(
+            ctx =>
+            {
+                suppressedInsideNext = LenserSuppressionScope.IsSuppressed;
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    "https://downstream.example/internal"
+                );
+                using var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = req,
+                };
+                observer.OnNext(
+                    new KeyValuePair<string, object?>(
+                        "System.Net.Http.HttpRequestOut.Start",
+                        new { Request = req }
+                    )
+                );
+                observer.OnNext(
+                    new KeyValuePair<string, object?>(
+                        "System.Net.Http.HttpRequestOut.Stop",
+                        new { Request = req, Response = resp }
+                    )
+                );
+                ctx.Response.StatusCode = StatusCodes.Status202Accepted;
+                return Task.CompletedTask;
+            },
+            queue,
+            options
+        );
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Method = HttpMethods.Post;
+        httpContext.Request.Path = "/api/ingest";
+
+        using var activity = new Activity("ExcludedIngest")
+            .SetIdFormat(ActivityIdFormat.W3C)
+            .Start();
+        await middleware.InvokeAsync(httpContext);
+
+        Assert.IsTrue(suppressedInsideNext);
+        Assert.IsFalse(LenserSuppressionScope.IsSuppressed);
+        Assert.IsNull(queue.DrainBatch(50, "1.12.1", new LenserHostPayload("host", "inst")));
+    }
+
+    [TestMethod]
+    public void CoreSuppressionScope_BridgesToSdkSuppressionScopeAndRestoresOnDispose()
+    {
+        var prevHook = App.Core.Observability.LenserSuppressionScope.OnBeginExternalScope;
+        try
+        {
+            App.Core.Observability.LenserSuppressionScope.OnBeginExternalScope =
+                LenserSuppressionScope.Begin;
+
+            Assert.IsFalse(App.Core.Observability.LenserSuppressionScope.IsSuppressed);
+            Assert.IsFalse(LenserSuppressionScope.IsSuppressed);
+
+            using (App.Core.Observability.LenserSuppressionScope.Begin())
+            {
+                Assert.IsTrue(App.Core.Observability.LenserSuppressionScope.IsSuppressed);
+                Assert.IsTrue(LenserSuppressionScope.IsSuppressed);
+            }
+
+            Assert.IsFalse(App.Core.Observability.LenserSuppressionScope.IsSuppressed);
+            Assert.IsFalse(LenserSuppressionScope.IsSuppressed);
+        }
+        finally
+        {
+            App.Core.Observability.LenserSuppressionScope.OnBeginExternalScope = prevHook;
+        }
+    }
 }

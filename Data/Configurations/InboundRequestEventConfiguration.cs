@@ -25,9 +25,26 @@ public sealed class InboundRequestEventConfiguration : IEntityTypeConfiguration<
         builder.Property(r => r.AuthenticatedUserId).HasMaxLength(256);
         builder.Property(r => r.AppVersion).HasMaxLength(100);
 
-        builder.HasIndex(r => new { r.ApplicationId, r.Timestamp });
-        builder.HasIndex(r => r.TraceId);
-        builder.HasIndex(r => r.Timestamp);
+        builder
+            .HasIndex(r => new { r.ApplicationId, r.Timestamp })
+            .IncludeProperties(r => new
+            {
+                r.TraceId,
+                r.DurationMs,
+                r.StatusCode,
+            });
+        builder
+            .HasIndex(r => r.TraceId)
+            .IncludeProperties(r => new { r.Timestamp, r.ApplicationId });
+        builder
+            .HasIndex(r => r.Timestamp)
+            .IncludeProperties(r => new
+            {
+                r.TraceId,
+                r.ApplicationId,
+                r.DurationMs,
+                r.StatusCode,
+            });
         builder.HasIndex(r => r.ClientIp);
 
         builder

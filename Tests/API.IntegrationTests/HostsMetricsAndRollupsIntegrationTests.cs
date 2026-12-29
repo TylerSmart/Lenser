@@ -17,6 +17,7 @@ using App.Core.Security;
 using App.Core.Telemetry;
 using App.Data;
 using App.Data.Entities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TylerSmart.Lenser.Agent;
@@ -1192,5 +1193,118 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
         Assert.IsNotNull(overviewAfterUngroup);
         Assert.AreEqual(3, overviewAfterUngroup.OnlineHostNodes);
         _ = adminAuth;
+    }
+
+    [TestMethod]
+    public async Task GetHostsAsync_TranslatesOrderedProjectionOnSqlServerAndSelectsLatestSamplePerHost()
+    {
+        // Verify the exact ordered projection query translates cleanly on the SQL Server EF Core provider
+        var sqlOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=localhost;Database=LenserQueryCheck;Trusted_Connection=True;")
+            .Options;
+        await using (var sqlDb = new AppDbContext(sqlOptions))
+        {
+            var sql = sqlDb
+                .HostNodes.AsNoTracking()
+                .OrderByDescending(h => h.LastHeartbeatAt)
+                .ThenBy(h => h.HostName)
+                .Select(h => new
+                {
+                    h.Id,
+                    h.ApplicationId,
+                    ApplicationName = h.Application != null ? h.Application.Name : null,
+                    h.HostName,
+                    h.PhysicalHostName,
+                    h.InstanceId,
+                    h.Role,
+                    h.OsDescription,
+                    h.Architecture,
+                    h.CpuModel,
+                    h.LogicalCores,
+                    h.TotalMemoryMb,
+                    h.GpuSummaryJson,
+                    h.SdkVersion,
+                    h.LastHeartbeatAt,
+                })
+                .ToQueryString();
+            StringAssert.Contains(sql, "ORDER BY [h].[LastHeartbeatAt] DESC, [h].[HostName]");
+        }
+
+        await RegisterAndAuthorizeAsync("hostquery@lenser.local", "hostquery", "Password123!");
+
+        var appResp = await _client.PostAsJsonAsync(
+            "/api/applications",
+            new CreateApplicationRequest("HostsOrderApp", ApplicationEnvironment.Production)
+        );
+        Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+        var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+        Assert.IsNotNull(app);
+
+        var keyResp = await _client.PostAsJsonAsync(
+            $"/api/applications/{app.Id}/keys",
+            new CreateIngestionKeyRequest("HostsOrder Key")
+        );
+        var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+        Assert.IsNotNull(key);
+
+        var t0 = DateTimeOffset.UtcNow;
+        foreach (
+            var (hostName, ts, cpu) in new[]
+            {
+                ("host-older", t0.AddMinutes(-1), 11.0),
+                ("host-newer", t0, 77.5),
+            }
+        )
+        {
+            if (hostName == "host-newer")
+            {
+                await Task.Delay(25);
+            }
+
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(
+                        Host: new IngestHostDescriptor(
+                            hostName,
+                            "dotnet-api",
+                            HostRole.DotNetApi,
+                            "Linux",
+                            "X64"
+                        ),
+                        Metrics:
+                        [
+                            new IngestMetricSampleItem(
+                                Timestamp: ts.AddSeconds(-30),
+                                CpuPercent: 5.0,
+                                RamUsedMb: 1024,
+                                RamTotalMb: 4096,
+                                RamPercent: 25.0
+                            ),
+                            new IngestMetricSampleItem(
+                                Timestamp: ts,
+                                CpuPercent: cpu,
+                                RamUsedMb: 2048,
+                                RamTotalMb: 4096,
+                                RamPercent: 50.0
+                            ),
+                        ]
+                    )
+                ),
+            };
+            req.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+            var resp = await _client.SendAsync(req);
+            Assert.AreEqual(HttpStatusCode.Accepted, resp.StatusCode);
+        }
+
+        var hosts = await _client.GetFromJsonAsync<List<HostNodeSummaryDto>>(
+            $"/api/hosts?applicationId={app.Id}"
+        );
+        Assert.IsNotNull(hosts);
+        Assert.HasCount(2, hosts);
+        Assert.AreEqual("host-newer", hosts[0].HostName);
+        Assert.AreEqual(77.5, hosts[0].CpuPercent);
+        Assert.AreEqual("host-older", hosts[1].HostName);
+        Assert.AreEqual(11.0, hosts[1].CpuPercent);
     }
 }
