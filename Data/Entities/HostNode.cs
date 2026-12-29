@@ -12,6 +12,8 @@ public sealed class HostNode : IAuditable
 
     public string HostName { get; set; } = string.Empty;
 
+    public string? PhysicalHostName { get; set; }
+
     public string InstanceId { get; set; } = string.Empty;
 
     public HostRole Role { get; set; } = HostRole.DotNetApi;

@@ -210,10 +210,10 @@ public sealed class IngestionService(
         )
         {
             var rawHostName = request.Host.HostName.Trim();
-            if (
+            var wasEphemeralHostName =
                 string.Equals(rawHostName, "docker-container", StringComparison.OrdinalIgnoreCase)
-                || (request.Host.Role == HostRole.DotNetApi && IsLowerHex12(rawHostName))
-            )
+                || (request.Host.Role == HostRole.DotNetApi && IsLowerHex12(rawHostName));
+            if (wasEphemeralHostName)
             {
                 rawHostName = $"{application.Slug}-container";
             }
@@ -255,6 +255,32 @@ public sealed class IngestionService(
                 {
                     hostNode = legacyMatch;
                     hostNode.InstanceId = instanceId;
+                }
+            }
+
+            if (
+                hostNode is null
+                && request.Host.Role == HostRole.DotNetApi
+                && !wasEphemeralHostName
+            )
+            {
+                var physicalCandidates = await dbContext
+                    .HostNodes.Where(h =>
+                        h.ApplicationId == application.Id
+                        && h.InstanceId == instanceId
+                        && h.Role == HostRole.DotNetApi
+                        && h.PhysicalHostName != null
+                    )
+                    .OrderByDescending(h => h.LastHeartbeatAt)
+                    .ToListAsync(cancellationToken);
+
+                var physicalMatch = physicalCandidates.FirstOrDefault(c =>
+                    string.Equals(c.PhysicalHostName, hostName, StringComparison.OrdinalIgnoreCase)
+                );
+                if (physicalMatch is not null)
+                {
+                    hostNode = physicalMatch;
+                    hostNode.HostName = hostName;
                 }
             }
 
@@ -764,7 +790,11 @@ public sealed class IngestionService(
                     latestMetric.DiskUsedPercent,
                     summaryGpus.Count,
                     summaryGpus.Count > 0 ? summaryGpus.Max(g => g.UtilizationPercent) : null,
-                    summaryGpus.Count > 0 ? summaryGpus.Max(g => g.VramPercent) : null
+                    summaryGpus.Count > 0 ? summaryGpus.Max(g => g.VramPercent) : null,
+                    hostNode.PhysicalHostName,
+                    latestMetric.ProcessCpuPercent,
+                    latestMetric.GcHeapMb,
+                    latestMetric.ContainerMemoryLimitMb
                 );
                 var metricPoint = new HostMetricPointDto(
                     latestMetric.Timestamp,

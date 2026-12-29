@@ -1015,6 +1015,142 @@ public sealed class Milestone3HostsMetricsAndLiveTailE2ETests : E2ETestBase
         );
     }
 
+    [TestMethod]
+    [Timeout(DefaultTestTimeoutMs)]
+    public async Task PhysicalHostGrouping_ConsolidatesColocatedContainers_AndDeduplicatesSaturationAlarms()
+    {
+        await RegisterAndLoginAsync();
+
+        var token = await GetAccessTokenAsync();
+        using var httpClient = new HttpClient { BaseAddress = new Uri(ServerUrl) };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            token
+        );
+
+        foreach (var appName in new[] { "CoachNas", "SlideNas" })
+        {
+            var appResp = await httpClient.PostAsJsonAsync(
+                "/api/applications",
+                new CreateApplicationRequest(appName, ApplicationEnvironment.Production)
+            );
+            Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+            var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+            Assert.IsNotNull(app);
+
+            var keyResp = await httpClient.PostAsJsonAsync(
+                $"/api/applications/{app.Id}/keys",
+                new CreateIngestionKeyRequest($"{appName} Key")
+            );
+            Assert.AreEqual(HttpStatusCode.Created, keyResp.StatusCode);
+            var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+            Assert.IsNotNull(key);
+
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(
+                        AppVersion: "1.12.2",
+                        Host: new IngestHostDescriptor(
+                            HostName: "docker-container",
+                            InstanceId: "dotnet-api",
+                            Role: HostRole.DotNetApi,
+                            OsDescription: "Ubuntu 24.04.5 LTS",
+                            Architecture: "X64",
+                            CpuModel: "AMD EPYC 9124 16-Core Processor",
+                            LogicalCores: 16,
+                            TotalMemoryMb: 65536
+                        ),
+                        Metrics:
+                        [
+                            new IngestMetricSampleItem(
+                                Timestamp: DateTimeOffset.UtcNow,
+                                CpuPercent: 3.4,
+                                ProcessCpuPercent: 0.9,
+                                RamUsedMb: 60495,
+                                RamTotalMb: 65536,
+                                RamPercent: 92.3,
+                                GcHeapMb: 46.8,
+                                DiskUsedPercent: 10.9
+                            ),
+                        ]
+                    )
+                ),
+            };
+            req.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+            var resp = await httpClient.SendAsync(req);
+            Assert.AreEqual(HttpStatusCode.Accepted, resp.StatusCode);
+        }
+
+        await Page.Locator("a[routerlink='/hosts']").First.ClickAsync();
+        await Expect(Page.Locator("h1")).ToContainTextAsync("Hosts & GPU Fleet");
+
+        var banner = Page.GetByTestId("colocated-hosts-banner");
+        await Expect(banner).ToBeVisibleAsync();
+
+        await Page.GetByTestId("group-colocated-btn").ClickAsync();
+        var dialog = Page.Locator("app-host-group-dialog");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(dialog.GetByTestId("physical-host-name-input"))
+            .ToHaveValueAsync("truenas-scale");
+
+        await dialog.GetByTestId("save-host-group-btn").ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+
+        var groupedCard = Page.GetByTestId("host-card").Filter(new() { HasText = "truenas-scale" });
+        await Expect(groupedCard).ToHaveCountAsync(1);
+        await Expect(groupedCard.GetByTestId("host-group-count-badge"))
+            .ToContainTextAsync("2 containers");
+        await Expect(groupedCard.GetByTestId("nested-host-instance")).ToHaveCountAsync(2);
+
+        // Verify 1:1 circular geometry on compact icon button
+        var editBtnBox = await groupedCard.GetByTestId("edit-host-group-btn").BoundingBoxAsync();
+        Assert.IsNotNull(editBtnBox);
+        Assert.IsLessThanOrEqualTo(
+            1.5f,
+            Math.Abs(editBtnBox.Width - editBtnBox.Height),
+            $"Edit host group icon button must be 1:1 circular (got {editBtnBox.Width}x{editBtnBox.Height})."
+        );
+
+        // Navigate into container detail and verify sibling container switcher
+        await groupedCard.GetByTestId("nested-host-instance").First.ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new Regex(".*/hosts/.*"));
+        await Expect(Page.GetByTestId("sibling-instances-card")).ToBeVisibleAsync();
+        await Expect(Page.GetByTestId("sibling-instance-link")).ToHaveCountAsync(2);
+
+        // Evaluate alarms -> exactly 1 machine saturation incident
+        await Page.Locator("a[routerlink='/alarms']").First.ClickAsync();
+        await Page.GetByTestId("evaluate-alarms-btn").ClickAsync();
+        var satCards = Page.GetByTestId("incident-card")
+            .Filter(new() { HasText = "Resource saturation on truenas-scale" });
+        await Expect(satCards).ToHaveCountAsync(1);
+
+        // 360px mobile overflow checks across /hosts, dialog, and /hosts/:id
+        await Page.SetViewportSizeAsync(360, 800);
+        await Page.GotoAsync($"{ServerUrl}/hosts");
+        await Expect(Page.GetByTestId("host-card").First).ToBeVisibleAsync();
+        var hostsOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(hostsOverflow, "/hosts overflowed horizontally at 360px width.");
+
+        await Page.GetByTestId("open-group-hosts-btn").ClickAsync();
+        await Expect(Page.Locator("app-host-group-dialog")).ToBeVisibleAsync();
+        var dialogOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(dialogOverflow, "HostGroupDialog overflowed horizontally at 360px width.");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("app-host-group-dialog")).ToHaveCountAsync(0);
+
+        await groupedCard.GetByTestId("nested-host-instance").First.ClickAsync();
+        await Expect(Page.GetByTestId("sibling-instances-card")).ToBeVisibleAsync();
+        var detailOverflow = await Page.EvaluateAsync<bool>(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        );
+        Assert.IsFalse(detailOverflow, "/hosts/:id overflowed horizontally at 360px width.");
+    }
+
     private async Task<string> GetAccessTokenAsync()
     {
         var token = await Page.EvaluateAsync<string?>(

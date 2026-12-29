@@ -595,6 +595,10 @@ export interface HostNodeSummaryDto {
   readonly gpuCount: number;
   readonly maxGpuUtilizationPercent: number | null;
   readonly maxGpuVramPercent: number | null;
+  readonly physicalHostName?: string | null;
+  readonly processCpuPercent?: number | null;
+  readonly gcHeapMb?: number | null;
+  readonly containerMemoryLimitMb?: number | null;
 }
 
 export interface HostNodeDetailDto {
@@ -609,6 +613,34 @@ export interface HostNodeDetailDto {
   readonly threadPoolQueueLength: number | null;
   readonly gpus: readonly GpuDeviceDto[];
   readonly recentMetrics: readonly HostMetricPointDto[];
+  readonly siblingInstances?: readonly HostNodeSummaryDto[] | null;
+}
+
+export interface AssignPhysicalHostRequest {
+  readonly hostIds: readonly string[];
+  readonly physicalHostName: string | null;
+}
+
+export interface AssignPhysicalHostResultDto {
+  readonly updatedCount: number;
+  readonly physicalHostName: string | null;
+}
+
+export function resolveEffectiveHostName(
+  host: Pick<HostNodeSummaryDto, 'hostName' | 'physicalHostName'>,
+): string {
+  const physical = host.physicalHostName?.trim();
+  if (physical) {
+    return physical;
+  }
+  const raw = host.hostName?.trim();
+  return raw || 'unknown-host';
+}
+
+export function normalizeHostGroupKey(
+  host: Pick<HostNodeSummaryDto, 'hostName' | 'physicalHostName'>,
+): string {
+  return resolveEffectiveHostName(host).toLowerCase();
 }
 
 export interface TimeSeriesPointDto {

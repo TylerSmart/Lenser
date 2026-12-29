@@ -98,6 +98,10 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=Lenser;User Id=sa;Password=YourStrongPassword123!_MustIncludeCaps;TrustServerCertificate=True;"
 
+      # Optional: Group all containers on this TrueNAS server under one Physical Host in Lenser's Hosts tab
+      # (deduplicates machine CPU/RAM/Disk/GPU saturation alarms across apps). You can also group them directly in the Hosts UI.
+      # LENSER_HOST_NAME: "truenas-scale"
+
       # JWT Authentication Secret
       Authentication__Jwt__Secret: "ReplaceWithAStrongSecretKeyAtLeast32CharactersLong!"
       Authentication__Jwt__Issuer: "Lenser"

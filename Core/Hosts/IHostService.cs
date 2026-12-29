@@ -26,4 +26,9 @@ public interface IHostService
         IReadOnlyList<Guid>? applicationIds = null,
         CancellationToken cancellationToken = default
     );
+
+    Task<AssignPhysicalHostResultDto> AssignPhysicalHostAsync(
+        AssignPhysicalHostRequest request,
+        CancellationToken cancellationToken = default
+    );
 }

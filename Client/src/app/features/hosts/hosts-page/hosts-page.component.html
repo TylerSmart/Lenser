@@ -23,6 +23,17 @@
               : liveTailService.connectionState()
         }}</span>
       </span>
+      @if (isAdmin() && hosts().length > 0) {
+        <button
+          type="button"
+          mat-stroked-button
+          data-testid="open-group-hosts-btn"
+          (click)="openGroupDialog()"
+        >
+          <mat-icon>workspaces</mat-icon>
+          <span>Group Hosts</span>
+        </button>
+      }
       <button
         type="button"
         mat-stroked-button
@@ -32,7 +43,7 @@
         <mat-icon>terminal</mat-icon>
         <span>{{ showAgentSetup() ? 'Hide Agent Setup' : 'Install Lenser.Agent' }}</span>
       </button>
-      @if (isAdmin() && stats().offline > 0) {
+      @if (isAdmin() && stats().offlineInstances > 0) {
         <button
           type="button"
           mat-stroked-button
@@ -41,7 +52,7 @@
           (click)="pruneOfflineHosts()"
         >
           <mat-icon>cleaning_services</mat-icon>
-          <span>Prune Offline ({{ stats().offline }})</span>
+          <span>Prune Offline ({{ stats().offlineInstances }})</span>
         </button>
       }
       <button type="button" mat-stroked-button (click)="loadHosts()">
@@ -56,9 +67,11 @@
       <h2>Standalone Host &amp; GPU Agent Setup</h2>
       <p class="subtitle">
         Monitor bare-metal Ollama/GPU boxes, TrueNAS Scale, or Docker hosts using an ingestion key
-        from <a routerLink="/applications">Applications &amp; Keys</a>. Set
-        <code>LENSER_HOST_NAME=truenas-scale</code> on multi-container apps to group them cleanly
-        under your TrueNAS node while keeping each app's container and GC metrics isolated.
+        from <a routerLink="/applications">Applications &amp; Keys</a>. Group co-located apps
+        directly in the UI via <strong>Group Hosts</strong>, or set
+        <code>LENSER_HOST_NAME=truenas-scale</code> in Compose YAML so shared CPU, RAM, Disk, and
+        GPU alarms fire once per physical machine while keeping each app's container and GC metrics
+        isolated.
       </p>
       <div class="snippet-block">
         <div class="snippet-header">
@@ -95,17 +108,49 @@
     </mat-card>
   }
 
+  @if (colocatedSuggestion(); as suggestion) {
+    <mat-card class="colocated-banner" data-testid="colocated-hosts-banner">
+      <div class="colocated-copy">
+        <mat-icon aria-hidden="true">dns</mat-icon>
+        <div>
+          <strong>
+            {{ suggestion.groupCount }} host entries share identical hardware ({{
+              suggestion.cpuModel
+            }}, {{ suggestion.logicalCores }} cores,
+            {{ suggestion.totalMemoryMb | number: '1.0-0' }} MB)
+          </strong>
+          <p class="colocated-subtitle">
+            Group these {{ suggestion.containerCount }} containers into a single physical host card
+            to deduplicate machine-level RAM, CPU, Disk, and GPU alarms.
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        mat-flat-button
+        data-testid="group-colocated-btn"
+        (click)="openColocatedSuggestionDialog()"
+      >
+        <mat-icon>workspaces</mat-icon>
+        <span>Group onto One Host</span>
+      </button>
+    </mat-card>
+  }
+
   <section class="fleet-kpis" aria-label="Fleet Summary">
     <mat-card class="kpi-card">
-      <span class="kpi-label">Registered Nodes</span>
-      <strong class="kpi-value">{{ stats().total }}</strong>
+      <span class="kpi-label">Physical Hosts</span>
+      <strong class="kpi-value" data-testid="kpi-physical-hosts">{{ stats().total }}</strong>
+      @if (stats().totalInstances > stats().total) {
+        <span class="kpi-sub">{{ stats().totalInstances }} containers</span>
+      }
     </mat-card>
     <mat-card class="kpi-card">
       <span class="kpi-label">Online (2m Heartbeat)</span>
       <strong class="kpi-value">{{ stats().online }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
-      <span class="kpi-label">GPU-Equipped Nodes</span>
+      <span class="kpi-label">GPU-Equipped Hosts</span>
       <strong class="kpi-value">{{ stats().withGpus }}</strong>
     </mat-card>
     <mat-card class="kpi-card">
@@ -142,105 +187,191 @@
 
   @if (isLoading()) {
     <div class="loading-box"><mat-spinner diameter="36"></mat-spinner></div>
-  } @else if (hosts().length === 0) {
+  } @else if (groupedHosts().length === 0) {
     <mat-card class="empty-card">
       <p>No hosts match the selected filters yet. Telemetry arrives automatically within 15s.</p>
     </mat-card>
   } @else {
     <div class="hosts-grid">
-      @for (host of hosts(); track host.id) {
-        <mat-card class="host-card" [routerLink]="['/hosts', host.id]" data-testid="host-card-link">
-          <div class="host-top">
-            <div class="host-title-block">
-              <strong class="host-name">{{ host.hostName }}</strong>
-              <span class="pill role-pill">{{ formatRole(host.role) }}</span>
-              @if (host.applicationName) {
-                <span class="pill app-pill">{{ host.applicationName }}</span>
-              }
-              @if (host.gpuCount > 0) {
-                <span class="pill gpu-pill" data-testid="host-gpu-badge">
-                  {{ host.gpuCount }} GPU
-                </span>
-              }
-            </div>
-            <span
-              class="pill"
-              [class.online-pill]="host.isOnline"
-              [class.offline-pill]="!host.isOnline"
-            >
-              {{ host.isOnline ? 'Online' : 'Offline' }}
-            </span>
-          </div>
-
-          <div class="host-meta">
-            <span>{{ host.cpuModel || host.architecture || 'x64' }}</span>
-            @if (host.logicalCores) {
-              <span>{{ host.logicalCores }} cores</span>
-            }
-            <code class="instance-code">{{ host.instanceId }}</code>
-          </div>
-
-          <div class="meters-stack">
-            <div class="meter-row">
+      @for (group of groupedHosts(); track group.key) {
+        <mat-card class="host-card" data-testid="host-card">
+          <a
+            class="host-card-link"
+            matRipple
+            [routerLink]="['/hosts', group.primary.id]"
+            data-testid="host-card-link"
+          >
+            <div class="host-top">
+              <div class="host-title-block">
+                <strong class="host-name">{{ group.displayName }}</strong>
+                @if (group.instances.length > 1) {
+                  <span class="pill group-count-pill" data-testid="host-group-count-badge">
+                    {{ group.instances.length }} containers
+                  </span>
+                } @else {
+                  <span class="pill role-pill">{{ formatRole(group.primary.role) }}</span>
+                  @if (group.primary.applicationName) {
+                    <span class="pill app-pill">{{ group.primary.applicationName }}</span>
+                  }
+                }
+                @if (group.gpuCount > 0) {
+                  <span class="pill gpu-pill" data-testid="host-gpu-badge">
+                    {{ group.gpuCount }} GPU
+                  </span>
+                }
+              </div>
               <span
-                >CPU
-                {{
-                  host.cpuPercent !== null ? (host.cpuPercent | number: '1.0-1') + '%' : '—'
-                }}</span
+                class="pill"
+                [class.online-pill]="group.isOnline"
+                [class.offline-pill]="!group.isOnline"
               >
-              <mat-progress-bar
-                mode="determinate"
-                [value]="host.cpuPercent ?? 0"
-              ></mat-progress-bar>
+                {{ group.isOnline ? 'Online' : 'Offline' }}
+              </span>
             </div>
-            <div class="meter-row">
-              <span
-                >RAM
-                {{
-                  host.ramPercent !== null ? (host.ramPercent | number: '1.0-1') + '%' : '—'
-                }}</span
-              >
-              <mat-progress-bar
-                mode="determinate"
-                [value]="host.ramPercent ?? 0"
-              ></mat-progress-bar>
+
+            <div class="host-meta">
+              <span>{{ group.cpuModel || group.primary.architecture || 'x64' }}</span>
+              @if (group.logicalCores) {
+                <span>{{ group.logicalCores }} cores</span>
+              }
+              @if (group.totalMemoryMb) {
+                <span>{{ group.totalMemoryMb | number: '1.0-0' }} MB</span>
+              }
+              @if (group.instances.length === 1) {
+                <code class="instance-code">{{ group.primary.instanceId }}</code>
+              }
             </div>
-            @if (host.gpuCount > 0) {
+
+            <div class="meters-stack">
               <div class="meter-row">
-                <span>
-                  GPU
+                <span
+                  >CPU
                   {{
-                    host.maxGpuUtilizationPercent !== null
-                      ? (host.maxGpuUtilizationPercent | number: '1.0-1') + '%'
-                      : '—'
-                  }}
-                  · VRAM
-                  {{
-                    host.maxGpuVramPercent !== null
-                      ? (host.maxGpuVramPercent | number: '1.0-1') + '%'
-                      : '—'
-                  }}
-                </span>
+                    group.cpuPercent !== null ? (group.cpuPercent | number: '1.0-1') + '%' : '—'
+                  }}</span
+                >
                 <mat-progress-bar
                   mode="determinate"
-                  [value]="host.maxGpuVramPercent ?? 0"
+                  [value]="group.cpuPercent ?? 0"
                 ></mat-progress-bar>
               </div>
-            }
-          </div>
+              <div class="meter-row">
+                <span
+                  >RAM
+                  {{
+                    group.ramPercent !== null ? (group.ramPercent | number: '1.0-1') + '%' : '—'
+                  }}</span
+                >
+                <mat-progress-bar
+                  mode="determinate"
+                  [value]="group.ramPercent ?? 0"
+                ></mat-progress-bar>
+              </div>
+              @if (group.gpuCount > 0) {
+                <div class="meter-row">
+                  <span>
+                    GPU
+                    {{
+                      group.maxGpuUtilizationPercent !== null
+                        ? (group.maxGpuUtilizationPercent | number: '1.0-1') + '%'
+                        : '—'
+                    }}
+                    · VRAM
+                    {{
+                      group.maxGpuVramPercent !== null
+                        ? (group.maxGpuVramPercent | number: '1.0-1') + '%'
+                        : '—'
+                    }}
+                  </span>
+                  <mat-progress-bar
+                    mode="determinate"
+                    [value]="group.maxGpuVramPercent ?? 0"
+                  ></mat-progress-bar>
+                </div>
+              }
+            </div>
 
-          <div class="host-footer">
-            <span
-              >Heartbeat:
-              {{ host.lastHeartbeatAt ? (host.lastHeartbeatAt | date: 'short') : 'Never' }}</span
-            >
-            <span
-              >Disk:
-              {{
-                host.diskUsedPercent !== null ? (host.diskUsedPercent | number: '1.0-1') + '%' : '—'
-              }}</span
-            >
-          </div>
+            <div class="host-footer">
+              <span
+                >Heartbeat:
+                {{
+                  group.lastHeartbeatAt ? (group.lastHeartbeatAt | date: 'short') : 'Never'
+                }}</span
+              >
+              <span
+                >Disk:
+                {{
+                  group.diskUsedPercent !== null
+                    ? (group.diskUsedPercent | number: '1.0-1') + '%'
+                    : '—'
+                }}</span
+              >
+            </div>
+          </a>
+
+          @if (group.instances.length > 1 || group.primary.physicalHostName || isAdmin()) {
+            <div class="host-instances-section">
+              <div class="host-instances-header">
+                <span class="host-instances-label">
+                  @if (group.instances.length > 1 || group.primary.physicalHostName) {
+                    Containers ({{ group.instances.length }})
+                  } @else {
+                    Container node
+                  }
+                </span>
+                @if (isAdmin()) {
+                  <button
+                    type="button"
+                    mat-icon-button
+                    class="compact-icon-btn host-group-edit-btn"
+                    aria-label="Edit physical host group"
+                    matTooltip="Assign physical host group"
+                    data-testid="edit-host-group-btn"
+                    (click)="openGroupDialogForGroup(group)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                }
+              </div>
+
+              @if (group.instances.length > 1 || group.primary.physicalHostName) {
+                <div class="nested-instances" data-testid="nested-instances-list">
+                  @for (inst of group.instances; track inst.id) {
+                    <a
+                      class="nested-instance-row"
+                      [routerLink]="['/hosts', inst.id]"
+                      data-testid="nested-host-instance"
+                    >
+                      <span class="nested-instance-left">
+                        <span
+                          class="instance-dot"
+                          [class.instance-dot-online]="inst.isOnline"
+                          aria-hidden="true"
+                        ></span>
+                        <strong class="nested-instance-name">
+                          {{ inst.applicationName || formatRole(inst.role) }}
+                        </strong>
+                        <span class="pill role-pill">{{ formatRole(inst.role) }}</span>
+                      </span>
+                      <span class="nested-instance-stats">
+                        @if (
+                          inst.processCpuPercent !== null && inst.processCpuPercent !== undefined
+                        ) {
+                          <span>Proc {{ inst.processCpuPercent | number: '1.0-1' }}%</span>
+                        }
+                        @if (inst.gcHeapMb !== null && inst.gcHeapMb !== undefined) {
+                          <span>GC {{ inst.gcHeapMb | number: '1.0-1' }} MB</span>
+                        }
+                        @if (inst.containerMemoryLimitMb) {
+                          <span>Limit {{ inst.containerMemoryLimitMb | number: '1.0-0' }} MB</span>
+                        }
+                      </span>
+                    </a>
+                  }
+                </div>
+              }
+            </div>
+          }
         </mat-card>
       }
     </div>

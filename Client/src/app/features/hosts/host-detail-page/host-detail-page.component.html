@@ -5,7 +5,7 @@
         <mat-icon>arrow_back</mat-icon>
         <span>Hosts &amp; GPU Fleet</span>
       </a>
-      <h1>Host Telemetry{{ detail() ? ': ' + detail()!.summary.hostName : '' }}</h1>
+      <h1>Host Telemetry{{ detail() ? ': ' + effectiveHostName() : '' }}</h1>
     </div>
 
     @if (detail(); as host) {
@@ -24,6 +24,17 @@
                 : liveTailService.connectionState()
           }}</span>
         </span>
+        @if (isAdmin()) {
+          <button
+            type="button"
+            mat-stroked-button
+            data-testid="detail-edit-host-group-btn"
+            (click)="openHostGroupDialog()"
+          >
+            <mat-icon>workspaces</mat-icon>
+            <span>Edit Host Group</span>
+          </button>
+        }
         <button type="button" mat-stroked-button (click)="loadHost()">
           <mat-icon>refresh</mat-icon>
           <span>Refresh</span>
@@ -58,6 +69,18 @@
           <span class="meta-label">Application</span>
           <strong>{{ d.summary.applicationName || 'Standalone Host' }}</strong>
         </div>
+        @if (d.summary.physicalHostName) {
+          <div>
+            <span class="meta-label">Physical Host</span>
+            <strong>{{ d.summary.physicalHostName }}</strong>
+          </div>
+          <div>
+            <span class="meta-label">Container Hostname</span>
+            <strong
+              ><code>{{ d.summary.hostName }}</code></strong
+            >
+          </div>
+        }
         <div>
           <span class="meta-label">Instance ID</span>
           <strong
@@ -119,6 +142,52 @@
         </div>
       }
     </mat-card>
+
+    @if ((d.siblingInstances?.length ?? 0) > 1) {
+      <mat-card class="siblings-card" data-testid="sibling-instances-card">
+        <div class="siblings-header">
+          <div>
+            <h2>Containers &amp; Agents on {{ effectiveHostName() }}</h2>
+            <p class="empty-note">
+              Select a sibling container to inspect its .NET GC heap, process CPU, and cgroup
+              limits.
+            </p>
+          </div>
+        </div>
+        <div class="siblings-list">
+          @for (sib of d.siblingInstances!; track sib.id) {
+            <a
+              class="sibling-link"
+              [class.active-sibling]="sib.id === d.summary.id"
+              [routerLink]="['/hosts', sib.id]"
+              data-testid="sibling-instance-link"
+            >
+              <span class="sibling-left">
+                <span
+                  class="instance-dot"
+                  [class.instance-dot-online]="sib.isOnline"
+                  aria-hidden="true"
+                ></span>
+                <strong>{{ sib.applicationName || formatRole(sib.role) }}</strong>
+                <span class="pill role-pill">{{ formatRole(sib.role) }}</span>
+                <code class="sibling-instance-id">{{ sib.instanceId }}</code>
+              </span>
+              <span class="sibling-stats">
+                @if (sib.processCpuPercent !== null && sib.processCpuPercent !== undefined) {
+                  <span>Proc {{ sib.processCpuPercent | number: '1.0-1' }}%</span>
+                }
+                @if (sib.gcHeapMb !== null && sib.gcHeapMb !== undefined) {
+                  <span>GC {{ sib.gcHeapMb | number: '1.0-1' }} MB</span>
+                }
+                @if (sib.containerMemoryLimitMb) {
+                  <span>Limit {{ sib.containerMemoryLimitMb | number: '1.0-0' }} MB</span>
+                }
+              </span>
+            </a>
+          }
+        </div>
+      </mat-card>
+    }
 
     @if (d.gpus.length > 0) {
       <section class="gpu-section" aria-label="Detected GPUs">

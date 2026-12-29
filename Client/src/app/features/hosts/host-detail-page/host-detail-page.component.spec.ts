@@ -106,8 +106,59 @@ describe('HostDetailPageComponent', () => {
                     gpus: [],
                   },
                 ],
+                siblingInstances: [
+                  {
+                    id: 'host-1',
+                    applicationId: null,
+                    applicationName: null,
+                    hostName: 'gpu-ollama-box',
+                    instanceId: 'agent-1',
+                    role: 1,
+                    osDescription: 'Ubuntu 24.04',
+                    architecture: 'X64',
+                    cpuModel: 'Threadripper',
+                    logicalCores: 32,
+                    totalMemoryMb: 131072,
+                    sdkVersion: 'lenser-agent/0.1.0',
+                    lastHeartbeatAt: '2026-12-05T10:00:00Z',
+                    isOnline: true,
+                    cpuPercent: 25,
+                    ramPercent: 40,
+                    diskUsedPercent: 30,
+                    gpuCount: 1,
+                    maxGpuUtilizationPercent: 92,
+                    maxGpuVramPercent: 75,
+                    physicalHostName: 'truenas-scale',
+                  },
+                  {
+                    id: 'host-2',
+                    applicationId: 'app-2',
+                    applicationName: 'Coach',
+                    hostName: 'coach-container',
+                    instanceId: 'coach:dotnet-api',
+                    role: 0,
+                    osDescription: 'Ubuntu 24.04',
+                    architecture: 'X64',
+                    cpuModel: 'Threadripper',
+                    logicalCores: 32,
+                    totalMemoryMb: 131072,
+                    sdkVersion: '1.12.2',
+                    lastHeartbeatAt: '2026-12-05T10:00:00Z',
+                    isOnline: true,
+                    cpuPercent: 25,
+                    ramPercent: 40,
+                    diskUsedPercent: 30,
+                    gpuCount: 0,
+                    maxGpuUtilizationPercent: null,
+                    maxGpuVramPercent: null,
+                    physicalHostName: 'truenas-scale',
+                    processCpuPercent: 1.5,
+                    gcHeapMb: 44.2,
+                  },
+                ],
               }),
             ),
+            getHosts: vi.fn().mockReturnValue(of([])),
             deleteHost: vi.fn().mockReturnValue(of(undefined)),
           },
         },
@@ -205,5 +256,10 @@ describe('HostDetailPageComponent', () => {
 
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('390 W');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="sibling-instances-card"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Coach');
+    expect(fixture.nativeElement.textContent).toContain('GC 44.2 MB');
   });
 });

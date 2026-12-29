@@ -891,6 +891,7 @@ public sealed class AlarmService(
 
                 case AlarmRuleType.ResourceSaturation:
                 {
+                    var onlineCutoff = now.AddMinutes(-2);
                     var hostSamples = recentSamples
                         .Where(m =>
                             m.Timestamp >= since
@@ -901,14 +902,44 @@ public sealed class AlarmService(
                                 || m.ApplicationId == rule.ApplicationId.Value
                             )
                         )
-                        .GroupBy(m => m.HostNodeId!.Value);
+                        .GroupBy(m =>
+                            ResolveHostGroupKey(
+                                hosts.GetValueOrDefault(m.HostNodeId!.Value),
+                                m.HostNodeId!.Value
+                            )
+                        );
 
                     foreach (var g in hostSamples)
                     {
                         var sampleList = g.OrderByDescending(x => x.Timestamp).ToList();
-                        var latest = sampleList[0];
+                        var groupHosts = hosts
+                            .Values.Where(h =>
+                                ResolveHostGroupKey(h, h.Id) == g.Key
+                                && (!rule.HostNodeId.HasValue || h.Id == rule.HostNodeId.Value)
+                                && (
+                                    !rule.ApplicationId.HasValue
+                                    || h.ApplicationId == rule.ApplicationId.Value
+                                )
+                            )
+                            .ToList();
+                        var primaryHost = SelectPrimaryHost(groupHosts, onlineCutoff);
+                        var effectiveHostName = primaryHost is not null
+                            ? HostGroupingHelper.ResolveEffectiveHostName(
+                                primaryHost.HostName,
+                                primaryHost.PhysicalHostName
+                            )
+                            : "Host";
+
                         var avgCpu = Math.Round(sampleList.Average(s => s.CpuPercent), 1);
-                        var avgRam = Math.Round(sampleList.Average(s => s.RamPercent), 1);
+                        var unboundedRamSamples = sampleList
+                            .Where(s => !s.ContainerMemoryLimitMb.HasValue)
+                            .ToList();
+                        var avgRam =
+                            unboundedRamSamples.Count > 0
+                                ? Math.Round(unboundedRamSamples.Average(s => s.RamPercent), 1)
+                            : groupHosts.Count <= 1
+                                ? Math.Round(sampleList.Average(s => s.RamPercent), 1)
+                            : 0;
                         var diskVals = sampleList
                             .Where(s => s.DiskUsedPercent.HasValue)
                             .Select(s => s.DiskUsedPercent!.Value)
@@ -942,54 +973,140 @@ public sealed class AlarmService(
                         var top = candidates.OrderByDescending(c => c.Value).First();
                         var peak = top.Value;
 
-                        if (peak < rule.ThresholdValue)
+                        if (peak >= rule.ThresholdValue)
                         {
-                            continue;
+                            var hostNodeId = primaryHost?.Id ?? sampleList[0].HostNodeId;
+                            var distinctAppIds = groupHosts
+                                .Where(h => h.ApplicationId.HasValue)
+                                .Select(h => h.ApplicationId!.Value)
+                                .Distinct()
+                                .ToList();
+                            if (distinctAppIds.Count == 0)
+                            {
+                                distinctAppIds = sampleList
+                                    .Where(s => s.ApplicationId.HasValue)
+                                    .Select(s => s.ApplicationId!.Value)
+                                    .Distinct()
+                                    .ToList();
+                            }
+
+                            var incidentAppId =
+                                rule.ApplicationId
+                                ?? (distinctAppIds.Count == 1 ? distinctAppIds[0] : (Guid?)null);
+                            var containerClause =
+                                groupHosts.Count > 1
+                                    ? $" across {groupHosts.Count} containers"
+                                    : string.Empty;
+                            var gpuClause = hasGpu
+                                ? $", GPU {avgGpuUtil:0.#}%, VRAM {avgGpuVram:0.#}%"
+                                : string.Empty;
+
+                            pendingIncidents.Add(
+                                (
+                                    new AlarmIncident
+                                    {
+                                        Id = Guid.NewGuid(),
+                                        AlarmRuleId = rule.Id,
+                                        ApplicationId = incidentAppId,
+                                        HostNodeId = hostNodeId,
+                                        DeduplicationKey = $"sat:machine:{g.Key}",
+                                        Status = AlarmIncidentStatus.Triggered,
+                                        Severity = rule.Severity,
+                                        Title =
+                                            $"Resource saturation on {effectiveHostName} ({top.Resource} {peak:0.#}%)",
+                                        Summary =
+                                            $"Sustained {top.Resource} at {peak:0.#}% over {rule.WindowMinutes}m{containerClause} (CPU {avgCpu:0.#}%, RAM {avgRam:0.#}%, Disk {avgDisk:0.#}%{gpuClause}; threshold {rule.ThresholdValue:0.#}%).",
+                                        EvidenceJson = JsonSerializer.Serialize(
+                                            new
+                                            {
+                                                hostId = hostNodeId,
+                                                physicalHostName = effectiveHostName,
+                                                instanceCount = Math.Max(1, groupHosts.Count),
+                                                saturatedResource = top.Resource,
+                                                peak,
+                                                avgCpuPercent = avgCpu,
+                                                avgRamPercent = avgRam,
+                                                avgDiskUsedPercent = avgDisk,
+                                                avgGpuUtilPercent = avgGpuUtil,
+                                                avgGpuVramPercent = avgGpuVram,
+                                            }
+                                        ),
+                                        TriggeredAt = now,
+                                    },
+                                    effectiveHostName
+                                )
+                            );
                         }
 
-                        var hostName = hosts.GetValueOrDefault(g.Key)?.HostName ?? "Host";
-                        var gpuClause = hasGpu
-                            ? $", GPU {avgGpuUtil:0.#}%, VRAM {avgGpuVram:0.#}%"
-                            : string.Empty;
-                        pendingIncidents.Add(
-                            (
-                                new AlarmIncident
-                                {
-                                    Id = Guid.NewGuid(),
-                                    AlarmRuleId = rule.Id,
-                                    ApplicationId = latest.ApplicationId,
-                                    HostNodeId = g.Key,
-                                    DeduplicationKey = $"sat:{g.Key}",
-                                    Status = AlarmIncidentStatus.Triggered,
-                                    Severity = rule.Severity,
-                                    Title =
-                                        $"Resource saturation on {hostName} ({top.Resource} {peak:0.#}%)",
-                                    Summary =
-                                        $"Sustained {top.Resource} at {peak:0.#}% over {rule.WindowMinutes}m (CPU {avgCpu:0.#}%, RAM {avgRam:0.#}%, Disk {avgDisk:0.#}%{gpuClause}; threshold {rule.ThresholdValue:0.#}%).",
-                                    EvidenceJson = JsonSerializer.Serialize(
-                                        new
-                                        {
-                                            hostId = g.Key,
-                                            saturatedResource = top.Resource,
-                                            peak,
-                                            avgCpuPercent = avgCpu,
-                                            avgRamPercent = avgRam,
-                                            avgDiskUsedPercent = avgDisk,
-                                            avgGpuUtilPercent = avgGpuUtil,
-                                            avgGpuVramPercent = avgGpuVram,
-                                        }
-                                    ),
-                                    TriggeredAt = now,
-                                },
-                                hostName
+                        if (groupHosts.Count > 1)
+                        {
+                            foreach (
+                                var cgroupGroup in sampleList
+                                    .Where(s =>
+                                        s.ContainerMemoryLimitMb.HasValue && s.HostNodeId.HasValue
+                                    )
+                                    .GroupBy(s => s.HostNodeId!.Value)
                             )
-                        );
+                            {
+                                var cgroupList = cgroupGroup.ToList();
+                                var avgCgroupRam = Math.Round(
+                                    cgroupList.Average(s => s.RamPercent),
+                                    1
+                                );
+                                if (avgCgroupRam < rule.ThresholdValue)
+                                {
+                                    continue;
+                                }
+
+                                var node = hosts.GetValueOrDefault(cgroupGroup.Key);
+                                var nodeAppId = node?.ApplicationId ?? cgroupList[0].ApplicationId;
+                                var appLabel =
+                                    (
+                                        nodeAppId.HasValue
+                                            ? apps.GetValueOrDefault(nodeAppId.Value)?.Name
+                                            : null
+                                    )
+                                    ?? node?.InstanceId
+                                    ?? "Container";
+                                pendingIncidents.Add(
+                                    (
+                                        new AlarmIncident
+                                        {
+                                            Id = Guid.NewGuid(),
+                                            AlarmRuleId = rule.Id,
+                                            ApplicationId = nodeAppId,
+                                            HostNodeId = cgroupGroup.Key,
+                                            DeduplicationKey = $"sat:cgroup:{cgroupGroup.Key}",
+                                            Status = AlarmIncidentStatus.Triggered,
+                                            Severity = rule.Severity,
+                                            Title =
+                                                $"Container RAM saturation on {effectiveHostName} ({appLabel} {avgCgroupRam:0.#}%)",
+                                            Summary =
+                                                $"Container {appLabel} averaged {avgCgroupRam:0.#}% of its cgroup memory limit over {rule.WindowMinutes}m (threshold {rule.ThresholdValue:0.#}%).",
+                                            EvidenceJson = JsonSerializer.Serialize(
+                                                new
+                                                {
+                                                    hostId = cgroupGroup.Key,
+                                                    physicalHostName = effectiveHostName,
+                                                    saturatedResource = "Container RAM",
+                                                    peak = avgCgroupRam,
+                                                    avgRamPercent = avgCgroupRam,
+                                                }
+                                            ),
+                                            TriggeredAt = now,
+                                        },
+                                        $"{effectiveHostName} ({appLabel})"
+                                    )
+                                );
+                            }
+                        }
                     }
                     break;
                 }
 
                 case AlarmRuleType.GpuThermalThreshold:
                 {
+                    var onlineCutoff = now.AddMinutes(-2);
                     var hostSamples = recentSamples
                         .Where(m =>
                             m.Timestamp >= since
@@ -1000,7 +1117,12 @@ public sealed class AlarmService(
                                 || m.ApplicationId == rule.ApplicationId.Value
                             )
                         )
-                        .GroupBy(m => m.HostNodeId!.Value);
+                        .GroupBy(m =>
+                            ResolveHostGroupKey(
+                                hosts.GetValueOrDefault(m.HostNodeId!.Value),
+                                m.HostNodeId!.Value
+                            )
+                        );
 
                     foreach (var g in hostSamples)
                     {
@@ -1033,27 +1155,62 @@ public sealed class AlarmService(
                             continue;
                         }
 
-                        var latest = sampleList[0];
-                        var hostName = hosts.GetValueOrDefault(g.Key)?.HostName ?? "Host";
+                        var groupHosts = hosts
+                            .Values.Where(h =>
+                                ResolveHostGroupKey(h, h.Id) == g.Key
+                                && (!rule.HostNodeId.HasValue || h.Id == rule.HostNodeId.Value)
+                                && (
+                                    !rule.ApplicationId.HasValue
+                                    || h.ApplicationId == rule.ApplicationId.Value
+                                )
+                            )
+                            .ToList();
+                        var primaryHost = SelectPrimaryHost(groupHosts, onlineCutoff);
+                        var effectiveHostName = primaryHost is not null
+                            ? HostGroupingHelper.ResolveEffectiveHostName(
+                                primaryHost.HostName,
+                                primaryHost.PhysicalHostName
+                            )
+                            : "Host";
+                        var hostNodeId = primaryHost?.Id ?? sampleList[0].HostNodeId;
+                        var distinctAppIds = groupHosts
+                            .Where(h => h.ApplicationId.HasValue)
+                            .Select(h => h.ApplicationId!.Value)
+                            .Distinct()
+                            .ToList();
+                        if (distinctAppIds.Count == 0)
+                        {
+                            distinctAppIds = sampleList
+                                .Where(s => s.ApplicationId.HasValue)
+                                .Select(s => s.ApplicationId!.Value)
+                                .Distinct()
+                                .ToList();
+                        }
+
+                        var incidentAppId =
+                            rule.ApplicationId
+                            ?? (distinctAppIds.Count == 1 ? distinctAppIds[0] : (Guid?)null);
+
                         pendingIncidents.Add(
                             (
                                 new AlarmIncident
                                 {
                                     Id = Guid.NewGuid(),
                                     AlarmRuleId = rule.Id,
-                                    ApplicationId = latest.ApplicationId,
-                                    HostNodeId = g.Key,
-                                    DeduplicationKey = $"gputemp:{g.Key}",
+                                    ApplicationId = incidentAppId,
+                                    HostNodeId = hostNodeId,
+                                    DeduplicationKey = $"gputemp:machine:{g.Key}",
                                     Status = AlarmIncidentStatus.Triggered,
                                     Severity = rule.Severity,
                                     Title =
-                                        $"GPU thermal threshold on {hostName} ({avgTemp:0.#} °C)",
+                                        $"GPU thermal threshold on {effectiveHostName} ({avgTemp:0.#} °C)",
                                     Summary =
                                         $"{hottestGpu.Name} averaged {avgTemp:0.#} °C over {rule.WindowMinutes}m (threshold {rule.ThresholdValue:0.#} °C).",
                                     EvidenceJson = JsonSerializer.Serialize(
                                         new
                                         {
-                                            hostId = g.Key,
+                                            hostId = hostNodeId,
+                                            physicalHostName = effectiveHostName,
                                             gpuIndex = hottestGpu.Index,
                                             gpuName = hottestGpu.Name,
                                             temperatureC = avgTemp,
@@ -1062,7 +1219,7 @@ public sealed class AlarmService(
                                     ),
                                     TriggeredAt = now,
                                 },
-                                hostName
+                                effectiveHostName
                             )
                         );
                     }
@@ -1072,24 +1229,41 @@ public sealed class AlarmService(
                 case AlarmRuleType.HeartbeatMissing:
                 {
                     var offlineCutoff = now.AddMinutes(-Math.Max(1, rule.ThresholdValue));
-                    foreach (var host in hosts.Values)
-                    {
-                        if (
-                            (rule.HostNodeId.HasValue && host.Id != rule.HostNodeId.Value)
-                            || (
-                                rule.ApplicationId.HasValue
-                                && host.ApplicationId != rule.ApplicationId.Value
+                    var onlineCutoff = now.AddMinutes(-2);
+                    var hostGroups = hosts
+                        .Values.Where(host =>
+                            host.LastHeartbeatAt.HasValue
+                            && (!rule.HostNodeId.HasValue || host.Id == rule.HostNodeId.Value)
+                            && (
+                                !rule.ApplicationId.HasValue
+                                || host.ApplicationId == rule.ApplicationId.Value
                             )
                         )
+                        .GroupBy(host =>
+                            HostGroupingHelper.NormalizeGroupKey(
+                                host.HostName,
+                                host.PhysicalHostName
+                            )
+                        );
+
+                    foreach (var g in hostGroups)
+                    {
+                        var groupList = g.ToList();
+                        var offlineNodes = groupList
+                            .Where(h => h.LastHeartbeatAt!.Value < offlineCutoff)
+                            .ToList();
+                        if (offlineNodes.Count == 0)
                         {
                             continue;
                         }
 
-                        if (
-                            host.LastHeartbeatAt.HasValue
-                            && host.LastHeartbeatAt.Value < offlineCutoff
-                        )
+                        if (groupList.Count == 1)
                         {
+                            var host = offlineNodes[0];
+                            var effectiveHostName = HostGroupingHelper.ResolveEffectiveHostName(
+                                host.HostName,
+                                host.PhysicalHostName
+                            );
                             pendingIncidents.Add(
                                 (
                                     new AlarmIncident
@@ -1101,22 +1275,114 @@ public sealed class AlarmService(
                                         DeduplicationKey = $"hb:host:{host.Id}",
                                         Status = AlarmIncidentStatus.Triggered,
                                         Severity = rule.Severity,
-                                        Title = $"Host heartbeat missing: {host.HostName}",
+                                        Title = $"Host heartbeat missing: {effectiveHostName}",
                                         Summary =
-                                            $"No heartbeat received from {host.HostName} since {host.LastHeartbeatAt.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.",
+                                            $"No heartbeat received from {effectiveHostName} since {host.LastHeartbeatAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.",
                                         EvidenceJson = JsonSerializer.Serialize(
                                             new
                                             {
                                                 hostId = host.Id,
-                                                host.HostName,
+                                                hostName = effectiveHostName,
                                                 host.LastHeartbeatAt,
                                             }
                                         ),
                                         TriggeredAt = now,
                                     },
-                                    host.HostName
+                                    effectiveHostName
                                 )
                             );
+                        }
+                        else if (offlineNodes.Count == groupList.Count)
+                        {
+                            var primaryHost =
+                                SelectPrimaryHost(groupList, onlineCutoff) ?? offlineNodes[0];
+                            var effectiveHostName = HostGroupingHelper.ResolveEffectiveHostName(
+                                primaryHost.HostName,
+                                primaryHost.PhysicalHostName
+                            );
+                            var latestLastSeen = offlineNodes.Max(h => h.LastHeartbeatAt!.Value);
+                            var distinctAppIds = groupList
+                                .Where(h => h.ApplicationId.HasValue)
+                                .Select(h => h.ApplicationId!.Value)
+                                .Distinct()
+                                .ToList();
+                            var incidentAppId =
+                                rule.ApplicationId
+                                ?? (distinctAppIds.Count == 1 ? distinctAppIds[0] : (Guid?)null);
+
+                            pendingIncidents.Add(
+                                (
+                                    new AlarmIncident
+                                    {
+                                        Id = Guid.NewGuid(),
+                                        AlarmRuleId = rule.Id,
+                                        ApplicationId = incidentAppId,
+                                        HostNodeId = primaryHost.Id,
+                                        DeduplicationKey = $"hb:machine:{g.Key}",
+                                        Status = AlarmIncidentStatus.Triggered,
+                                        Severity = rule.Severity,
+                                        Title = $"Host heartbeat missing: {effectiveHostName}",
+                                        Summary =
+                                            $"No heartbeat received from any of the {groupList.Count} containers/agents on {effectiveHostName} since {latestLastSeen.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.",
+                                        EvidenceJson = JsonSerializer.Serialize(
+                                            new
+                                            {
+                                                hostId = primaryHost.Id,
+                                                physicalHostName = effectiveHostName,
+                                                instanceCount = groupList.Count,
+                                                lastHeartbeatAt = latestLastSeen,
+                                            }
+                                        ),
+                                        TriggeredAt = now,
+                                    },
+                                    effectiveHostName
+                                )
+                            );
+                        }
+                        else
+                        {
+                            foreach (var host in offlineNodes)
+                            {
+                                var effectiveHostName = HostGroupingHelper.ResolveEffectiveHostName(
+                                    host.HostName,
+                                    host.PhysicalHostName
+                                );
+                                var appNameOrInstance =
+                                    (
+                                        host.ApplicationId.HasValue
+                                            ? apps.GetValueOrDefault(host.ApplicationId.Value)?.Name
+                                            : null
+                                    ) ?? host.InstanceId;
+                                pendingIncidents.Add(
+                                    (
+                                        new AlarmIncident
+                                        {
+                                            Id = Guid.NewGuid(),
+                                            AlarmRuleId = rule.Id,
+                                            ApplicationId = host.ApplicationId,
+                                            HostNodeId = host.Id,
+                                            DeduplicationKey = $"hb:host:{host.Id}",
+                                            Status = AlarmIncidentStatus.Triggered,
+                                            Severity = rule.Severity,
+                                            Title =
+                                                $"Container heartbeat missing: {appNameOrInstance} on {effectiveHostName}",
+                                            Summary =
+                                                $"No heartbeat received from {appNameOrInstance} ({host.InstanceId}) on {effectiveHostName} since {host.LastHeartbeatAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.",
+                                            EvidenceJson = JsonSerializer.Serialize(
+                                                new
+                                                {
+                                                    hostId = host.Id,
+                                                    hostName = effectiveHostName,
+                                                    instanceId = host.InstanceId,
+                                                    host.LastHeartbeatAt,
+                                                }
+                                            ),
+                                            TriggeredAt = now,
+                                        },
+                                        $"{effectiveHostName} ({appNameOrInstance})"
+                                    )
+                                );
+                            }
                         }
                     }
                     break;
@@ -1243,7 +1509,8 @@ public sealed class AlarmService(
             pendingIncidents,
             rules,
             now,
-            cancellationToken
+            cancellationToken,
+            hosts
         );
 
         return persisted with
@@ -1586,6 +1853,30 @@ public sealed class AlarmService(
             {
                 var cutoff = now.AddMinutes(-Math.Max(1, inc.AlarmRule.ThresholdValue));
                 if (
+                    inc.DeduplicationKey.StartsWith(
+                        "hb:machine:",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    var machineKey = inc.DeduplicationKey["hb:machine:".Length..];
+                    var machineHosts = hosts
+                        .Values.Where(h =>
+                            HostGroupingHelper.NormalizeGroupKey(h.HostName, h.PhysicalHostName)
+                            == machineKey
+                        )
+                        .ToList();
+                    if (
+                        machineHosts.Count == 0
+                        || machineHosts.Any(h =>
+                            h.LastHeartbeatAt.HasValue && h.LastHeartbeatAt.Value >= cutoff
+                        )
+                    )
+                    {
+                        resolveImmediately = true;
+                    }
+                }
+                else if (
                     !inc.HostNodeId.HasValue
                     || !hosts.TryGetValue(inc.HostNodeId.Value, out var host)
                     || (host.LastHeartbeatAt.HasValue && host.LastHeartbeatAt.Value >= cutoff)
@@ -1734,7 +2025,8 @@ public sealed class AlarmService(
         List<(AlarmIncident Incident, string AppOrHostLabel)> candidates,
         IReadOnlyList<AlarmRule> rules,
         DateTimeOffset now,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, HostNode>? hostsById = null
     )
     {
         if (candidates.Count == 0)
@@ -1762,6 +2054,13 @@ public sealed class AlarmService(
             .Where(w => w.StartsAt <= now && w.EndsAt >= now)
             .ToListAsync(cancellationToken);
 
+        if (hostsById is null && activeSilences.Any(w => w.HostNodeId.HasValue))
+        {
+            hostsById = await dbContext
+                .HostNodes.AsNoTracking()
+                .ToDictionaryAsync(h => h.Id, h => h, cancellationToken);
+        }
+
         var createdIncidents = new List<(AlarmIncident Incident, string Label)>();
         var batchKeys = new HashSet<(Guid, string)>();
 
@@ -1773,10 +2072,60 @@ public sealed class AlarmService(
             }
 
             var isSilenced = activeSilences.Any(w =>
-                (!w.ApplicationId.HasValue || w.ApplicationId == incident.ApplicationId)
-                && (!w.HostNodeId.HasValue || w.HostNodeId == incident.HostNodeId)
-                && (!w.AlarmRuleId.HasValue || w.AlarmRuleId == incident.AlarmRuleId)
-            );
+            {
+                if (w.ApplicationId.HasValue && w.ApplicationId != incident.ApplicationId)
+                {
+                    return false;
+                }
+
+                if (w.AlarmRuleId.HasValue && w.AlarmRuleId != incident.AlarmRuleId)
+                {
+                    return false;
+                }
+
+                if (!w.HostNodeId.HasValue)
+                {
+                    return true;
+                }
+
+                if (w.HostNodeId == incident.HostNodeId)
+                {
+                    return true;
+                }
+
+                if (
+                    incident.HostNodeId.HasValue
+                    && hostsById is not null
+                    && (
+                        incident.DeduplicationKey.StartsWith(
+                            "sat:machine:",
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                        || incident.DeduplicationKey.StartsWith(
+                            "gputemp:machine:",
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                        || incident.DeduplicationKey.StartsWith(
+                            "hb:machine:",
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    && hostsById.TryGetValue(w.HostNodeId.Value, out var silenceHost)
+                    && hostsById.TryGetValue(incident.HostNodeId.Value, out var incidentHost)
+                )
+                {
+                    return HostGroupingHelper.NormalizeGroupKey(
+                            silenceHost.HostName,
+                            silenceHost.PhysicalHostName
+                        )
+                        == HostGroupingHelper.NormalizeGroupKey(
+                            incidentHost.HostName,
+                            incidentHost.PhysicalHostName
+                        );
+                }
+
+                return false;
+            });
             if (isSilenced)
             {
                 continue;
@@ -1981,6 +2330,24 @@ public sealed class AlarmService(
             return null;
         }
     }
+
+    private static string ResolveHostGroupKey(HostNode? host, Guid hostNodeId) =>
+        host is not null
+            ? HostGroupingHelper.NormalizeGroupKey(host.HostName, host.PhysicalHostName)
+            : $"id:{hostNodeId}";
+
+    private static HostNode? SelectPrimaryHost(
+        IEnumerable<HostNode> groupHosts,
+        DateTimeOffset onlineCutoff
+    ) =>
+        groupHosts
+            .OrderByDescending(h =>
+                h.LastHeartbeatAt.HasValue && h.LastHeartbeatAt.Value >= onlineCutoff
+            )
+            .ThenByDescending(h => h.Role == HostRole.HostAgent)
+            .ThenByDescending(h => h.LastHeartbeatAt)
+            .ThenBy(h => h.Id)
+            .FirstOrDefault();
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength];

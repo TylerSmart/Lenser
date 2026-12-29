@@ -1,5 +1,6 @@
 using App.Core.Applications;
 using App.Core.Common;
+using App.Core.Hosts;
 using App.Core.Observability;
 using App.Core.Rollups;
 using App.Core.Telemetry;
@@ -204,7 +205,13 @@ public sealed class TelemetryQueryService(
             cancellationToken
         );
 
-        var onlineHosts = await hostQuery.CountAsync(cancellationToken);
+        var onlineHostNodes = await hostQuery
+            .Select(h => new { h.HostName, h.PhysicalHostName })
+            .ToListAsync(cancellationToken);
+        var onlineHosts = onlineHostNodes
+            .Select(h => HostGroupingHelper.NormalizeGroupKey(h.HostName, h.PhysicalHostName))
+            .Distinct(StringComparer.Ordinal)
+            .Count();
 
         var recentRequests = await reqQuery
             .OrderByDescending(r => r.Timestamp)
@@ -1527,6 +1534,7 @@ public sealed class TelemetryQueryService(
             .HostNodes.AsNoTracking()
             .Where(h =>
                 h.HostName.ToLower().Contains(lower)
+                || (h.PhysicalHostName != null && h.PhysicalHostName.ToLower().Contains(lower))
                 || h.InstanceId.ToLower().Contains(lower)
                 || (h.CpuModel != null && h.CpuModel.ToLower().Contains(lower))
             )
@@ -1535,6 +1543,7 @@ public sealed class TelemetryQueryService(
             {
                 h.Id,
                 h.HostName,
+                h.PhysicalHostName,
                 h.Role,
                 h.OsDescription,
             })
@@ -1543,11 +1552,15 @@ public sealed class TelemetryQueryService(
 
         foreach (var h in hosts)
         {
+            var effectiveName = HostGroupingHelper.ResolveEffectiveHostName(
+                h.HostName,
+                h.PhysicalHostName
+            );
             hits.Add(
                 new GlobalSearchHitDto(
                     Kind: "Host",
                     Id: h.Id.ToString(),
-                    Title: h.HostName,
+                    Title: effectiveName,
                     Subtitle: $"{h.Role} · {h.OsDescription ?? "Host node"}",
                     Route: $"/hosts/{h.Id}"
                 )

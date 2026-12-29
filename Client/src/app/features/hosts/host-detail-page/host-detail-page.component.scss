@@ -76,6 +76,7 @@
 }
 
 .meta-card,
+.siblings-card,
 .history-card,
 .gpu-card {
   padding: 1rem;
@@ -86,6 +87,88 @@
   gap: 0.75rem;
   min-width: 0;
   overflow: hidden;
+}
+
+.siblings-card h2 {
+  margin: 0;
+  font-size: 1.06rem;
+}
+
+.siblings-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+  gap: 0.55rem;
+}
+
+a.sibling-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-low);
+  font-size: 0.82rem;
+  min-width: 0;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--mat-sys-primary);
+    outline: none;
+  }
+
+  &.active-sibling {
+    border-color: var(--mat-sys-primary);
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-primary-container) 35%,
+      var(--mat-sys-surface-container-low)
+    );
+  }
+}
+
+.sibling-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.sibling-instance-id {
+  font-size: 0.72rem;
+  color: var(--mat-sys-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.sibling-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.instance-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--mat-sys-error);
+
+  &.instance-dot-online {
+    background: var(--app-success);
+  }
+}
+
+.role-pill {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
 }
 
 .meta-grid {

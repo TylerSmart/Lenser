@@ -11,7 +11,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
-import { HostNodeDetailDto, formatHostRoleLabel } from '../../../core/models/observability.models';
+import {
+  HostNodeDetailDto,
+  formatHostRoleLabel,
+  resolveEffectiveHostName,
+} from '../../../core/models/observability.models';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { HostService } from '../../../core/services/host/host.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
@@ -21,6 +25,10 @@ import {
   TelemetryChartComponent,
   TelemetryChartDataset,
 } from '../../../shared/components/telemetry-chart/telemetry-chart.component';
+import {
+  HostGroupDialogComponent,
+  HostGroupDialogData,
+} from '../host-group-dialog/host-group-dialog.component';
 
 @Component({
   imports: [
@@ -56,6 +64,11 @@ export class HostDetailPageComponent {
   protected readonly isLoading = signal(true);
   protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
   private readonly hostId = signal<string | null>(null);
+
+  protected readonly effectiveHostName = computed(() => {
+    const d = this.detail();
+    return d ? resolveEffectiveHostName(d.summary) : '';
+  });
 
   protected readonly hasGpuThermal = computed(() =>
     (this.detail()?.recentMetrics ?? []).some((p) =>
@@ -181,9 +194,24 @@ export class HostDetailPageComponent {
       const stepMs = effectiveBucketMinutes > 0 ? effectiveBucketMinutes * 60_000 : 0;
 
       this.detail.update((curr) => {
-        if (!curr || curr.summary.id !== update.summary.id) {
+        if (!curr) {
           return curr;
         }
+
+        const updatedSiblings = curr.siblingInstances?.map((s) =>
+          s.id === update.summary.id ? update.summary : s,
+        );
+
+        if (curr.summary.id !== update.summary.id) {
+          if (updatedSiblings?.some((s) => s.id === update.summary.id)) {
+            return {
+              ...curr,
+              siblingInstances: updatedSiblings,
+            };
+          }
+          return curr;
+        }
+
         const existingMetrics = curr.recentMetrics;
         let updatedMetrics: typeof existingMetrics;
         if (stepMs > 0) {
@@ -219,6 +247,7 @@ export class HostDetailPageComponent {
           threadPoolQueueLength: update.point.threadPoolQueueLength,
           gpus: update.gpus.length > 0 ? update.gpus : curr.gpus,
           recentMetrics: updatedMetrics,
+          siblingInstances: updatedSiblings ?? curr.siblingInstances,
         };
       });
     });
@@ -254,6 +283,46 @@ export class HostDetailPageComponent {
       error: (err) => {
         this.isLoading.set(false);
         this.snackBar.open(apiErrorMessage(err, 'Failed to load host detail.'), 'Close', {
+          duration: 3000,
+        });
+      },
+    });
+  }
+
+  openHostGroupDialog(): void {
+    const current = this.detail();
+    if (!current) return;
+
+    this.hostService.getHosts().subscribe({
+      next: (allHosts) => {
+        const defaultName =
+          current.summary.physicalHostName?.trim() ||
+          (current.summary.hostName.toLowerCase().endsWith('-container')
+            ? ''
+            : current.summary.hostName);
+        const preselected = (current.siblingInstances ?? [current.summary]).map((s) => s.id);
+        const ref = this.dialog.open(HostGroupDialogComponent, {
+          width: '560px',
+          maxWidth: '95vw',
+          data: {
+            allHosts,
+            preselectedHostIds: preselected,
+            initialPhysicalHostName: defaultName,
+          } satisfies HostGroupDialogData,
+        });
+
+        ref.afterClosed().subscribe((result) => {
+          if (result) {
+            const msg = result.physicalHostName
+              ? `Grouped ${result.updatedCount} host(s) under "${result.physicalHostName}".`
+              : `Ungrouped ${result.updatedCount} host(s).`;
+            this.snackBar.open(msg, 'Close', { duration: 3000 });
+            this.loadHost();
+          }
+        });
+      },
+      error: (err) => {
+        this.snackBar.open(apiErrorMessage(err, 'Failed to load hosts.'), 'Close', {
           duration: 3000,
         });
       },

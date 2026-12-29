@@ -89,4 +89,24 @@ public sealed class HostsController(IHostService hostService) : ControllerBase
         );
         return Ok(result);
     }
+
+    [HttpPut("physical-host")]
+    [Authorize(
+        Policy = App.API
+            .Authentication
+            .AuthenticationServiceCollectionExtensions
+            .AdminAuthorizationPolicy
+    )]
+    [EnableRateLimiting(RateLimitPolicies.SensitiveWrite)]
+    [ProducesResponseType(typeof(AssignPhysicalHostResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AssignPhysicalHost(
+        [FromBody] AssignPhysicalHostRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var result = await hostService.AssignPhysicalHostAsync(request, cancellationToken);
+        return Ok(result);
+    }
 }

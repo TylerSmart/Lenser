@@ -639,6 +639,10 @@ namespace App.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("PhysicalHostName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<int>("Role")
                         .HasColumnType("int");
 
@@ -654,6 +658,8 @@ namespace App.Data.Migrations
                     b.HasIndex("ApplicationId");
 
                     b.HasIndex("LastHeartbeatAt");
+
+                    b.HasIndex("PhysicalHostName");
 
                     b.HasIndex("HostName", "InstanceId")
                         .IsUnique();

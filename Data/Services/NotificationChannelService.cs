@@ -1,4 +1,5 @@
 using App.Core.Exceptions;
+using App.Core.Hosts;
 using App.Core.Notifications;
 using App.Core.Observability;
 using App.Core.Push;
@@ -188,10 +189,15 @@ public sealed class NotificationChannelService(
         var since = DateTimeOffset.UtcNow.AddHours(-Math.Clamp(request.WindowHours, 1, 720));
         var totalApps = await dbContext.Applications.CountAsync(cancellationToken);
         var onlineCutoff = DateTimeOffset.UtcNow.AddMinutes(-2);
-        var onlineHosts = await dbContext.HostNodes.CountAsync(
-            h => h.LastHeartbeatAt >= onlineCutoff,
-            cancellationToken
-        );
+        var onlineHostNodes = await dbContext
+            .HostNodes.AsNoTracking()
+            .Where(h => h.LastHeartbeatAt >= onlineCutoff)
+            .Select(h => new { h.HostName, h.PhysicalHostName })
+            .ToListAsync(cancellationToken);
+        var onlineHosts = onlineHostNodes
+            .Select(h => HostGroupingHelper.NormalizeGroupKey(h.HostName, h.PhysicalHostName))
+            .Distinct(StringComparer.Ordinal)
+            .Count();
         var totalReqs = await dbContext.InboundRequestEvents.LongCountAsync(
             r => r.Timestamp >= since,
             cancellationToken

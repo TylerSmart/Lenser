@@ -1,5 +1,7 @@
 using System.Text.Json;
+using App.Core.Alarms;
 using App.Core.Applications;
+using App.Core.Exceptions;
 using App.Core.Hosts;
 using App.Core.Observability;
 using App.Core.Telemetry;
@@ -11,6 +13,24 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan OnlineThreshold = TimeSpan.FromMinutes(2);
+
+    private sealed record HostNodeProjection(
+        Guid Id,
+        Guid? ApplicationId,
+        string? ApplicationName,
+        string HostName,
+        string? PhysicalHostName,
+        string InstanceId,
+        HostRole Role,
+        string? OsDescription,
+        string? Architecture,
+        string? CpuModel,
+        int? LogicalCores,
+        long? TotalMemoryMb,
+        string? GpuSummaryJson,
+        string? SdkVersion,
+        DateTimeOffset? LastHeartbeatAt
+    );
 
     public async Task<IReadOnlyList<HostNodeSummaryDto>> GetHostsAsync(
         Guid? applicationId = null,
@@ -35,12 +55,12 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         }
 
         var nodes = await query
-            .Select(h => new
-            {
+            .Select(h => new HostNodeProjection(
                 h.Id,
                 h.ApplicationId,
-                ApplicationName = h.Application != null ? h.Application.Name : null,
+                h.Application != null ? h.Application.Name : null,
                 h.HostName,
+                h.PhysicalHostName,
                 h.InstanceId,
                 h.Role,
                 h.OsDescription,
@@ -50,8 +70,8 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 h.TotalMemoryMb,
                 h.GpuSummaryJson,
                 h.SdkVersion,
-                h.LastHeartbeatAt,
-            })
+                h.LastHeartbeatAt
+            ))
             .OrderByDescending(h => h.LastHeartbeatAt)
             .ThenBy(h => h.HostName)
             .ToListAsync(cancellationToken);
@@ -72,41 +92,14 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         var summaries = new List<HostNodeSummaryDto>(nodes.Count);
         foreach (var node in nodes)
         {
-            var isOnline =
-                node.LastHeartbeatAt.HasValue
-                && (now - node.LastHeartbeatAt.Value) <= OnlineThreshold;
-            if (onlineOnly && !isOnline)
+            latestByHost.TryGetValue(node.Id, out var latest);
+            var summary = BuildSummaryDto(node, latest, now);
+            if (onlineOnly && !summary.IsOnline)
             {
                 continue;
             }
 
-            latestByHost.TryGetValue(node.Id, out var latest);
-            var gpus = ParseGpus(latest?.GpuMetricsJson ?? node.GpuSummaryJson);
-
-            summaries.Add(
-                new HostNodeSummaryDto(
-                    node.Id,
-                    node.ApplicationId,
-                    node.ApplicationName,
-                    node.HostName,
-                    node.InstanceId,
-                    node.Role,
-                    node.OsDescription,
-                    node.Architecture,
-                    node.CpuModel,
-                    node.LogicalCores,
-                    node.TotalMemoryMb,
-                    node.SdkVersion,
-                    node.LastHeartbeatAt,
-                    isOnline,
-                    latest?.CpuPercent,
-                    latest?.RamPercent,
-                    latest?.DiskUsedPercent,
-                    gpus.Count,
-                    gpus.Count > 0 ? gpus.Max(g => g.UtilizationPercent) : null,
-                    gpus.Count > 0 ? gpus.Max(g => g.VramPercent) : null
-                )
-            );
+            summaries.Add(summary);
         }
 
         return summaries;
@@ -122,12 +115,12 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         var node = await dbContext
             .HostNodes.AsNoTracking()
             .Where(h => h.Id == id)
-            .Select(h => new
-            {
+            .Select(h => new HostNodeProjection(
                 h.Id,
                 h.ApplicationId,
-                ApplicationName = h.Application != null ? h.Application.Name : null,
+                h.Application != null ? h.Application.Name : null,
                 h.HostName,
+                h.PhysicalHostName,
                 h.InstanceId,
                 h.Role,
                 h.OsDescription,
@@ -137,8 +130,8 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 h.TotalMemoryMb,
                 h.GpuSummaryJson,
                 h.SdkVersion,
-                h.LastHeartbeatAt,
-            })
+                h.LastHeartbeatAt
+            ))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (node is null)
@@ -182,34 +175,74 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
                 .ToListAsync(cancellationToken);
         }
 
+        var now = DateTimeOffset.UtcNow;
         var latest = samples.OrderByDescending(s => s.Timestamp).FirstOrDefault();
         var latestGpus = ParseGpus(latest?.GpuMetricsJson ?? node.GpuSummaryJson);
-        var isOnline =
-            node.LastHeartbeatAt.HasValue
-            && (DateTimeOffset.UtcNow - node.LastHeartbeatAt.Value) <= OnlineThreshold;
+        var summary = BuildSummaryDto(node, latest, now);
 
-        var summary = new HostNodeSummaryDto(
-            node.Id,
-            node.ApplicationId,
-            node.ApplicationName,
+        var targetGroupKey = HostGroupingHelper.NormalizeGroupKey(
             node.HostName,
-            node.InstanceId,
-            node.Role,
-            node.OsDescription,
-            node.Architecture,
-            node.CpuModel,
-            node.LogicalCores,
-            node.TotalMemoryMb,
-            node.SdkVersion,
-            node.LastHeartbeatAt,
-            isOnline,
-            latest?.CpuPercent,
-            latest?.RamPercent,
-            latest?.DiskUsedPercent,
-            latestGpus.Count,
-            latestGpus.Count > 0 ? latestGpus.Max(g => g.UtilizationPercent) : null,
-            latestGpus.Count > 0 ? latestGpus.Max(g => g.VramPercent) : null
+            node.PhysicalHostName
         );
+        var allNodes = await dbContext
+            .HostNodes.AsNoTracking()
+            .Select(h => new HostNodeProjection(
+                h.Id,
+                h.ApplicationId,
+                h.Application != null ? h.Application.Name : null,
+                h.HostName,
+                h.PhysicalHostName,
+                h.InstanceId,
+                h.Role,
+                h.OsDescription,
+                h.Architecture,
+                h.CpuModel,
+                h.LogicalCores,
+                h.TotalMemoryMb,
+                h.GpuSummaryJson,
+                h.SdkVersion,
+                h.LastHeartbeatAt
+            ))
+            .ToListAsync(cancellationToken);
+
+        var matchingNodes = allNodes
+            .Where(h =>
+                HostGroupingHelper.NormalizeGroupKey(h.HostName, h.PhysicalHostName)
+                == targetGroupKey
+            )
+            .ToList();
+
+        var latestByHost = new Dictionary<Guid, Entities.MetricSample>();
+        if (latest is not null)
+        {
+            latestByHost[id] = latest;
+        }
+
+        foreach (var sibling in matchingNodes)
+        {
+            if (sibling.Id == id)
+            {
+                continue;
+            }
+
+            var siblingLatest = await dbContext
+                .MetricSamples.AsNoTracking()
+                .Where(m => m.HostNodeId == sibling.Id)
+                .OrderByDescending(m => m.Timestamp)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (siblingLatest is not null)
+            {
+                latestByHost[sibling.Id] = siblingLatest;
+            }
+        }
+
+        var siblingInstances = matchingNodes
+            .Select(n => BuildSummaryDto(n, latestByHost.GetValueOrDefault(n.Id), now))
+            .OrderByDescending(s => s.IsOnline)
+            .ThenByDescending(s => s.Role == HostRole.HostAgent)
+            .ThenBy(s => s.ApplicationName ?? s.InstanceId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.HostName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         List<HostMetricPointDto> points;
         if (isBucketed && !usedFallbackSamples)
@@ -299,7 +332,8 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
             latest?.Gen2Collections,
             latest?.ThreadPoolQueueLength,
             latestGpus,
-            points
+            points,
+            siblingInstances
         );
     }
 
@@ -422,6 +456,150 @@ public sealed class HostService(AppDbContext dbContext) : IHostService
         }
 
         return new HostPruneResultDto(deleted);
+    }
+
+    public async Task<AssignPhysicalHostResultDto> AssignPhysicalHostAsync(
+        AssignPhysicalHostRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var distinctIds = request.HostIds?.Where(id => id != Guid.Empty).Distinct().ToList() ?? [];
+        if (distinctIds.Count == 0)
+        {
+            throw new DomainValidationException(
+                "Select at least one host node to update.",
+                "No hosts selected"
+            );
+        }
+
+        string? normalized = null;
+        if (!string.IsNullOrWhiteSpace(request.PhysicalHostName))
+        {
+            var trimmed = request.PhysicalHostName.Trim();
+            if (trimmed.Length is < 2 or > 256)
+            {
+                throw new DomainValidationException(
+                    "Physical host name must be between 2 and 256 characters.",
+                    "Invalid physical host name"
+                );
+            }
+
+            normalized = trimmed;
+        }
+
+        var nodes = await dbContext
+            .HostNodes.Where(h => distinctIds.Contains(h.Id))
+            .ToListAsync(cancellationToken);
+
+        if (nodes.Count == 0)
+        {
+            throw new NotFoundException("No matching host nodes were found.");
+        }
+
+        foreach (var node in nodes)
+        {
+            node.PhysicalHostName = normalized;
+        }
+
+        if (normalized is not null)
+        {
+            var targetKey = normalized.ToLowerInvariant();
+            var updatedIdSet = nodes.Select(n => n.Id).ToHashSet();
+            var allNodes = await dbContext
+                .HostNodes.AsNoTracking()
+                .Select(h => new
+                {
+                    h.Id,
+                    h.HostName,
+                    h.PhysicalHostName,
+                })
+                .ToListAsync(cancellationToken);
+
+            var groupNodeIds = allNodes
+                .Where(h =>
+                {
+                    var effectivePhysical = updatedIdSet.Contains(h.Id)
+                        ? normalized
+                        : h.PhysicalHostName;
+                    return HostGroupingHelper.NormalizeGroupKey(h.HostName, effectivePhysical)
+                        == targetKey;
+                })
+                .Select(h => h.Id)
+                .ToList();
+
+            if (groupNodeIds.Count > 1)
+            {
+                var legacyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var gid in groupNodeIds)
+                {
+                    legacyKeys.Add($"sat:{gid}");
+                    legacyKeys.Add($"gputemp:{gid}");
+                }
+
+                var openHostIncidents = await dbContext
+                    .AlarmIncidents.Where(i =>
+                        i.HostNodeId.HasValue
+                        && groupNodeIds.Contains(i.HostNodeId.Value)
+                        && i.Status != AlarmIncidentStatus.Resolved
+                    )
+                    .ToListAsync(cancellationToken);
+
+                var now = DateTimeOffset.UtcNow;
+                foreach (var inc in openHostIncidents)
+                {
+                    if (!legacyKeys.Contains(inc.DeduplicationKey))
+                    {
+                        continue;
+                    }
+
+                    inc.Status = AlarmIncidentStatus.Resolved;
+                    inc.IsAutoResolved = true;
+                    inc.ResolvedAt ??= now;
+                    inc.ResolutionNote = $"Consolidated into physical host '{normalized}'.";
+                }
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new AssignPhysicalHostResultDto(nodes.Count, normalized);
+    }
+
+    private static HostNodeSummaryDto BuildSummaryDto(
+        HostNodeProjection node,
+        Entities.MetricSample? latest,
+        DateTimeOffset now
+    )
+    {
+        var isOnline =
+            node.LastHeartbeatAt.HasValue && (now - node.LastHeartbeatAt.Value) <= OnlineThreshold;
+        var gpus = ParseGpus(latest?.GpuMetricsJson ?? node.GpuSummaryJson);
+
+        return new HostNodeSummaryDto(
+            node.Id,
+            node.ApplicationId,
+            node.ApplicationName,
+            node.HostName,
+            node.InstanceId,
+            node.Role,
+            node.OsDescription,
+            node.Architecture,
+            node.CpuModel,
+            node.LogicalCores,
+            node.TotalMemoryMb,
+            node.SdkVersion,
+            node.LastHeartbeatAt,
+            isOnline,
+            latest?.CpuPercent,
+            latest?.RamPercent,
+            latest?.DiskUsedPercent,
+            gpus.Count,
+            gpus.Count > 0 ? gpus.Max(g => g.UtilizationPercent) : null,
+            gpus.Count > 0 ? gpus.Max(g => g.VramPercent) : null,
+            node.PhysicalHostName,
+            latest?.ProcessCpuPercent,
+            latest?.GcHeapMb,
+            latest?.ContainerMemoryLimitMb
+        );
     }
 
     internal static IReadOnlyList<GpuDeviceDto> ParseGpus(string? json)

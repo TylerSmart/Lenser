@@ -1039,4 +1039,158 @@ public sealed class HostsMetricsAndRollupsIntegrationTests
         Assert.IsNotNull(customSeries);
         Assert.AreEqual(1, customSeries.Points.Sum(p => p.RequestCount));
     }
+
+    [TestMethod]
+    public async Task PhysicalHostGrouping_EnforcesAdminAuth_ConsolidatesHostsAndDeduplicatesMachineAlarms()
+    {
+        var adminAuth = await RegisterAndAuthorizeAsync(
+            "groupadmin@lenser.local",
+            "groupadmin",
+            "LenserTest123!"
+        );
+
+        using var memberClient = _factory.CreateClient();
+        var memberReg = await memberClient.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest("groupmember@lenser.local", "groupmember", "LenserTest123!")
+        );
+        Assert.AreEqual(HttpStatusCode.OK, memberReg.StatusCode);
+        var memberAuth = await memberReg.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.IsNotNull(memberAuth);
+        memberClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            memberAuth.Token
+        );
+
+        var appNames = new[] { "CoachNas", "SlideNas", "WhereHouseNas" };
+        var createdAppIds = new List<Guid>();
+        foreach (var appName in appNames)
+        {
+            var appResp = await _client.PostAsJsonAsync(
+                "/api/applications",
+                new CreateApplicationRequest(appName, ApplicationEnvironment.Production)
+            );
+            Assert.AreEqual(HttpStatusCode.Created, appResp.StatusCode);
+            var app = await appResp.Content.ReadFromJsonAsync<ApplicationDto>();
+            Assert.IsNotNull(app);
+            createdAppIds.Add(app.Id);
+
+            var keyResp = await _client.PostAsJsonAsync(
+                $"/api/applications/{app.Id}/keys",
+                new CreateIngestionKeyRequest($"{appName} Key")
+            );
+            var key = await keyResp.Content.ReadFromJsonAsync<CreatedIngestionKeyDto>();
+            Assert.IsNotNull(key);
+
+            var ingestReq = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+            {
+                Content = JsonContent.Create(
+                    new IngestBatchRequest(
+                        Host: new IngestHostDescriptor(
+                            HostName: "docker-container",
+                            InstanceId: "dotnet-api",
+                            Role: HostRole.DotNetApi,
+                            OsDescription: "Ubuntu 24.04.5 LTS",
+                            Architecture: "X64",
+                            CpuModel: "AMD Ryzen 7 5700G with Radeon Graphics",
+                            LogicalCores: 16,
+                            TotalMemoryMb: 64174
+                        ),
+                        Metrics:
+                        [
+                            new IngestMetricSampleItem(
+                                Timestamp: DateTimeOffset.UtcNow,
+                                CpuPercent: 3.1,
+                                ProcessCpuPercent: 0.8,
+                                RamUsedMb: 59000,
+                                RamTotalMb: 64174,
+                                RamPercent: 92.4,
+                                GcHeapMb: 48.5
+                            ),
+                        ]
+                    )
+                ),
+            };
+            ingestReq.Headers.Add("X-Lenser-Key", key.PlaintextKey);
+            var ingestResp = await _client.SendAsync(ingestReq);
+            Assert.AreEqual(HttpStatusCode.Accepted, ingestResp.StatusCode);
+        }
+
+        var appQuery = string.Join("&", createdAppIds.Select(id => $"applicationIds={id}"));
+        var hosts = await _client.GetFromJsonAsync<List<HostNodeSummaryDto>>(
+            $"/api/hosts?{appQuery}"
+        );
+        Assert.IsNotNull(hosts);
+        Assert.HasCount(3, hosts);
+        var hostIds = hosts.Select(h => h.Id).ToList();
+
+        // Non-admin user cannot assign physical host groups
+        var forbiddenResp = await memberClient.PutAsJsonAsync(
+            "/api/hosts/physical-host",
+            new AssignPhysicalHostRequest(hostIds, "truenas-scale")
+        );
+        Assert.AreEqual(HttpStatusCode.Forbidden, forbiddenResp.StatusCode);
+
+        // Empty selection returns 400
+        var badReqResp = await _client.PutAsJsonAsync(
+            "/api/hosts/physical-host",
+            new AssignPhysicalHostRequest([], "truenas-scale")
+        );
+        Assert.AreEqual(HttpStatusCode.BadRequest, badReqResp.StatusCode);
+
+        // Admin groups all 3 containers onto "truenas-scale"
+        var assignResp = await _client.PutAsJsonAsync(
+            "/api/hosts/physical-host",
+            new AssignPhysicalHostRequest(hostIds, "truenas-scale")
+        );
+        Assert.AreEqual(HttpStatusCode.OK, assignResp.StatusCode);
+        var assignResult =
+            await assignResp.Content.ReadFromJsonAsync<AssignPhysicalHostResultDto>();
+        Assert.IsNotNull(assignResult);
+        Assert.AreEqual(3, assignResult.UpdatedCount);
+        Assert.AreEqual("truenas-scale", assignResult.PhysicalHostName);
+
+        var detail = await _client.GetFromJsonAsync<HostNodeDetailDto>($"/api/hosts/{hostIds[0]}");
+        Assert.IsNotNull(detail);
+        Assert.AreEqual("truenas-scale", detail.Summary.PhysicalHostName);
+        Assert.IsNotNull(detail.SiblingInstances);
+        Assert.HasCount(3, detail.SiblingInstances);
+
+        var overview = await _client.GetFromJsonAsync<ObservabilityOverviewDto>(
+            $"/api/telemetry/overview?{appQuery}&windowMinutes=60"
+        );
+        Assert.IsNotNull(overview);
+        Assert.AreEqual(1, overview.OnlineHostNodes);
+
+        var evalResp = await _client.PostAsync("/api/alarms/evaluate", null);
+        Assert.AreEqual(HttpStatusCode.OK, evalResp.StatusCode);
+
+        var incidents = await _client.GetFromJsonAsync<PagedResultDto<AlarmIncidentDto>>(
+            "/api/alarms/incidents"
+        );
+        Assert.IsNotNull(incidents);
+        var satIncidents = incidents
+            .Items.Where(i =>
+                i.RuleType == AlarmRuleType.ResourceSaturation
+                && i.Title.Contains("truenas-scale", StringComparison.OrdinalIgnoreCase)
+            )
+            .ToList();
+        Assert.HasCount(1, satIncidents);
+        StringAssert.Contains(satIncidents[0].Title, "truenas-scale");
+        StringAssert.Contains(satIncidents[0].Summary, "across 3 containers");
+
+        // Ungroup cleanly
+        var ungroupResp = await _client.PutAsJsonAsync(
+            "/api/hosts/physical-host",
+            new AssignPhysicalHostRequest(hostIds, null)
+        );
+        Assert.AreEqual(HttpStatusCode.OK, ungroupResp.StatusCode);
+
+        var overviewAfterUngroup = await _client.GetFromJsonAsync<ObservabilityOverviewDto>(
+            $"/api/telemetry/overview?{appQuery}&windowMinutes=60"
+        );
+        Assert.IsNotNull(overviewAfterUngroup);
+        Assert.AreEqual(3, overviewAfterUngroup.OnlineHostNodes);
+        _ = adminAuth;
+    }
 }

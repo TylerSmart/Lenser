@@ -1,0 +1,127 @@
+<div class="dialog-header">
+  <div class="header-title-group">
+    <span class="header-icon-badge" aria-hidden="true">
+      <mat-icon>dns</mat-icon>
+    </span>
+    <div>
+      <h2 mat-dialog-title class="dialog-title">Group Containers onto Physical Host</h2>
+    </div>
+  </div>
+  <button
+    type="button"
+    mat-icon-button
+    class="close-btn"
+    mat-dialog-close
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<form [formGroup]="form" (ngSubmit)="save()">
+  <mat-dialog-content class="dialog-form">
+    <p class="dialog-intro">
+      Assign co-located Docker containers to one physical machine name. Lenser consolidates their
+      card and deduplicates host CPU, RAM, Disk, and GPU saturation alarms while keeping per-app GC
+      and process metrics separate.
+    </p>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Physical Host Name</mat-label>
+      <input
+        matInput
+        cdkFocusInitial
+        formControlName="physicalHostName"
+        placeholder="e.g. truenas-scale"
+        data-testid="physical-host-name-input"
+      />
+      <mat-hint>Persists across container restarts without editing Compose YAMLs</mat-hint>
+    </mat-form-field>
+
+    @if (existingGroupNames().length > 0) {
+      <div class="quick-names">
+        <span class="quick-label">Existing physical hosts:</span>
+        <div class="quick-chips">
+          @for (name of existingGroupNames(); track name) {
+            <button
+              type="button"
+              mat-stroked-button
+              class="compact-btn"
+              (click)="applyExistingName(name)"
+            >
+              {{ name }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    <div class="selection-header">
+      <strong>Containers &amp; Nodes ({{ selectedHostIds().size }} selected)</strong>
+      <div class="selection-actions">
+        <button type="button" mat-button class="compact-btn" (click)="selectAll()">
+          Select All
+        </button>
+        <button type="button" mat-button class="compact-btn" (click)="clearSelection()">
+          Clear
+        </button>
+      </div>
+    </div>
+
+    <div class="host-list" data-testid="host-group-checkbox-list">
+      @for (host of sortedHosts(); track host.id) {
+        <div class="host-option">
+          <mat-checkbox
+            [checked]="selectedHostIds().has(host.id)"
+            (change)="toggleHost(host.id, $event.checked)"
+            [attr.data-testid]="'group-host-checkbox-' + host.id"
+          >
+            <div class="host-option-content">
+              <div class="host-option-top">
+                <strong>{{ host.applicationName || host.hostName }}</strong>
+                <span class="pill role-pill">{{ formatRole(host.role) }}</span>
+                @if (host.physicalHostName) {
+                  <span class="pill group-pill">{{ host.physicalHostName }}</span>
+                }
+              </div>
+              <div class="host-option-sub">
+                <code>{{ host.hostName }}</code>
+                <span>·</span>
+                <code>{{ host.instanceId }}</code>
+                @if (host.totalMemoryMb) {
+                  <span>·</span>
+                  <span>{{ host.totalMemoryMb | number: '1.0-0' }} MB</span>
+                }
+              </div>
+            </div>
+          </mat-checkbox>
+        </div>
+      }
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="dialog-actions">
+    @if (hasGroupedSelection()) {
+      <button
+        type="button"
+        mat-stroked-button
+        color="warn"
+        class="btn-destructive-outline ungroup-btn"
+        [disabled]="isSaving() || selectedHostIds().size === 0"
+        data-testid="ungroup-hosts-btn"
+        (click)="ungroup()"
+      >
+        Ungroup Selected
+      </button>
+    }
+    <button type="button" mat-button mat-dialog-close>Cancel</button>
+    <button
+      type="submit"
+      mat-flat-button
+      [disabled]="form.invalid || selectedHostIds().size === 0 || isSaving()"
+      data-testid="save-host-group-btn"
+    >
+      {{ isSaving() ? 'Saving...' : 'Save Host Group' }}
+    </button>
+  </mat-dialog-actions>
+</form>

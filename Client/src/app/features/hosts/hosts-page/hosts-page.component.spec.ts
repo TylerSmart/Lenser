@@ -142,4 +142,114 @@ describe('HostsPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('79.4%');
     expect(fixture.nativeElement.textContent).toContain('64.2%');
   });
+
+  it('groups hosts sharing physicalHostName and shows co-located hardware suggestion banner', () => {
+    const mockHostService = TestBed.inject(HostService) as unknown as {
+      getHosts: ReturnType<typeof vi.fn>;
+    };
+    const mockDialog = TestBed.inject(MatDialog) as unknown as {
+      open: ReturnType<typeof vi.fn>;
+    };
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(null) });
+
+    mockHostService.getHosts.mockReturnValue(
+      of([
+        {
+          id: 'h1',
+          applicationId: 'a1',
+          applicationName: 'Coach',
+          hostName: 'coach-container',
+          instanceId: 'coach:dotnet-api',
+          role: 0,
+          osDescription: 'Ubuntu 24.04',
+          architecture: 'X64',
+          cpuModel: 'AMD Ryzen 7 5700G',
+          logicalCores: 16,
+          totalMemoryMb: 64174,
+          sdkVersion: '1.12.2',
+          lastHeartbeatAt: '2026-12-29T01:00:00Z',
+          isOnline: true,
+          cpuPercent: 2.3,
+          ramPercent: 87.1,
+          diskUsedPercent: 10.9,
+          gpuCount: 0,
+          maxGpuUtilizationPercent: null,
+          maxGpuVramPercent: null,
+          physicalHostName: 'truenas-scale',
+          processCpuPercent: 0.4,
+          gcHeapMb: 42.5,
+        },
+        {
+          id: 'h2',
+          applicationId: 'a2',
+          applicationName: 'Slide',
+          hostName: 'slide-container',
+          instanceId: 'slide:dotnet-api',
+          role: 0,
+          osDescription: 'Ubuntu 24.04',
+          architecture: 'X64',
+          cpuModel: 'AMD Ryzen 7 5700G',
+          logicalCores: 16,
+          totalMemoryMb: 64174,
+          sdkVersion: '1.16.1',
+          lastHeartbeatAt: '2026-12-29T01:00:00Z',
+          isOnline: true,
+          cpuPercent: 2.1,
+          ramPercent: 87.0,
+          diskUsedPercent: 10.9,
+          gpuCount: 0,
+          maxGpuUtilizationPercent: null,
+          maxGpuVramPercent: null,
+          physicalHostName: 'truenas-scale',
+          processCpuPercent: 0.5,
+          gcHeapMb: 38.2,
+        },
+        {
+          id: 'h3',
+          applicationId: 'a3',
+          applicationName: 'WhereHouse',
+          hostName: 'wherehouse-container',
+          instanceId: 'wherehouse:dotnet-api',
+          role: 0,
+          osDescription: 'Ubuntu 24.04',
+          architecture: 'X64',
+          cpuModel: 'AMD Ryzen 7 5700G',
+          logicalCores: 16,
+          totalMemoryMb: 64174,
+          sdkVersion: '1.9.1',
+          lastHeartbeatAt: '2026-12-29T01:00:00Z',
+          isOnline: true,
+          cpuPercent: 2.4,
+          ramPercent: 87.1,
+          diskUsedPercent: 10.9,
+          gpuCount: 0,
+          maxGpuUtilizationPercent: null,
+          maxGpuVramPercent: null,
+          physicalHostName: null,
+          processCpuPercent: 0.2,
+          gcHeapMb: 28.0,
+        },
+      ]),
+    );
+
+    const component = fixture.componentInstance;
+    component.loadHosts();
+    fixture.detectChanges();
+
+    const cards = fixture.nativeElement.querySelectorAll('[data-testid="host-card"]');
+    expect(cards.length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('truenas-scale');
+    expect(fixture.nativeElement.textContent).toContain('2 containers');
+    expect(fixture.nativeElement.textContent).toContain('GC 42.5 MB');
+
+    const banner: HTMLElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="colocated-hosts-banner"]',
+    );
+    expect(banner).not.toBeNull();
+    const suggestBtn: HTMLButtonElement = fixture.nativeElement.querySelector(
+      '[data-testid="group-colocated-btn"]',
+    );
+    suggestBtn.click();
+    expect(mockDialog.open).toHaveBeenCalled();
+  });
 });

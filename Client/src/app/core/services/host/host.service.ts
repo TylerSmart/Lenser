@@ -3,6 +3,8 @@ import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { apiUrl } from '../../api/api-url';
 import {
+  AssignPhysicalHostRequest,
+  AssignPhysicalHostResultDto,
   HostNodeDetailDto,
   HostNodeSummaryDto,
   HostPruneResultDto,
@@ -66,5 +68,9 @@ export class HostService {
       }
     }
     return this.http.post<HostPruneResultDto>(apiUrl('/hosts/prune-offline'), {}, { params });
+  }
+
+  assignPhysicalHost(request: AssignPhysicalHostRequest): Observable<AssignPhysicalHostResultDto> {
+    return this.http.put<AssignPhysicalHostResultDto>(apiUrl('/hosts/physical-host'), request);
   }
 }

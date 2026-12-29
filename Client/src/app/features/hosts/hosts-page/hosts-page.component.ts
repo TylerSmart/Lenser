@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatRippleModule } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -11,14 +12,52 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
-import { HostNodeSummaryDto, formatHostRoleLabel } from '../../../core/models/observability.models';
+import {
+  HostNodeSummaryDto,
+  formatHostRoleLabel,
+  normalizeHostGroupKey,
+  resolveEffectiveHostName,
+} from '../../../core/models/observability.models';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { HostService } from '../../../core/services/host/host.service';
 import { LiveTailService } from '../../../core/services/live-tail/live-tail.service';
 import { ObservabilityContextService } from '../../../core/services/observability-context/observability-context.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import {
+  HostGroupDialogComponent,
+  HostGroupDialogData,
+} from '../host-group-dialog/host-group-dialog.component';
+
+export interface PhysicalHostGroup {
+  readonly key: string;
+  readonly displayName: string;
+  readonly primary: HostNodeSummaryDto;
+  readonly instances: readonly HostNodeSummaryDto[];
+  readonly isOnline: boolean;
+  readonly cpuPercent: number | null;
+  readonly ramPercent: number | null;
+  readonly diskUsedPercent: number | null;
+  readonly gpuCount: number;
+  readonly maxGpuUtilizationPercent: number | null;
+  readonly maxGpuVramPercent: number | null;
+  readonly cpuModel: string | null;
+  readonly logicalCores: number | null;
+  readonly totalMemoryMb: number | null;
+  readonly lastHeartbeatAt: string | null;
+}
+
+export interface ColocatedHostSuggestion {
+  readonly hostIds: readonly string[];
+  readonly groupCount: number;
+  readonly containerCount: number;
+  readonly suggestedName: string;
+  readonly cpuModel: string;
+  readonly logicalCores: number;
+  readonly totalMemoryMb: number;
+}
 
 @Component({
   imports: [
@@ -28,11 +67,13 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
     MatButtonModule,
     MatCardModule,
     MatCheckboxModule,
+    MatRippleModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressBarModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatTooltipModule,
   ],
   selector: 'app-hosts-page',
   templateUrl: './hosts-page.component.html',
@@ -57,14 +98,173 @@ export class HostsPageComponent {
   protected readonly showAgentSetup = signal(false);
   protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
 
-  protected readonly stats = computed(() => {
+  protected readonly groupedHosts = computed<readonly PhysicalHostGroup[]>(() => {
     const all = this.hosts();
+    const buckets = new Map<string, HostNodeSummaryDto[]>();
+
+    for (const host of all) {
+      const key = normalizeHostGroupKey(host);
+      const list = buckets.get(key);
+      if (list) {
+        list.push(host);
+      } else {
+        buckets.set(key, [host]);
+      }
+    }
+
+    const groups: PhysicalHostGroup[] = [];
+    for (const [key, list] of buckets) {
+      const instances = [...list].sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        const aAgent = this.matchesRole(a.role, 1) ? 1 : 0;
+        const bAgent = this.matchesRole(b.role, 1) ? 1 : 0;
+        if (aAgent !== bAgent) return bAgent - aAgent;
+        const aLabel = a.applicationName || a.instanceId;
+        const bLabel = b.applicationName || b.instanceId;
+        return aLabel.localeCompare(bLabel) || a.hostName.localeCompare(b.hostName);
+      });
+
+      const primary =
+        instances.find((h) => h.isOnline && this.matchesRole(h.role, 1)) ??
+        instances.find((h) => h.isOnline) ??
+        instances[0];
+
+      const freshestMachine = [...instances].sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        const aTime = a.lastHeartbeatAt ? Date.parse(a.lastHeartbeatAt) : 0;
+        const bTime = b.lastHeartbeatAt ? Date.parse(b.lastHeartbeatAt) : 0;
+        return bTime - aTime;
+      })[0];
+
+      const ramSource =
+        instances.find((h) => h.isOnline && !h.containerMemoryLimitMb && h.ramPercent !== null) ??
+        instances.find((h) => !h.containerMemoryLimitMb && h.ramPercent !== null) ??
+        freshestMachine;
+
+      const gpuSource =
+        instances.find((h) => h.isOnline && h.gpuCount > 0) ??
+        instances.find((h) => h.gpuCount > 0);
+
+      const latestHeartbeat =
+        instances
+          .map((h) => h.lastHeartbeatAt)
+          .filter((v): v is string => Boolean(v))
+          .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
+      groups.push({
+        key,
+        displayName: resolveEffectiveHostName(primary),
+        primary,
+        instances,
+        isOnline: instances.some((h) => h.isOnline),
+        cpuPercent: freshestMachine?.cpuPercent ?? primary.cpuPercent,
+        ramPercent: ramSource?.ramPercent ?? primary.ramPercent,
+        diskUsedPercent: freshestMachine?.diskUsedPercent ?? primary.diskUsedPercent,
+        gpuCount: gpuSource?.gpuCount ?? 0,
+        maxGpuUtilizationPercent: gpuSource?.maxGpuUtilizationPercent ?? null,
+        maxGpuVramPercent: gpuSource?.maxGpuVramPercent ?? null,
+        cpuModel: instances.find((h) => Boolean(h.cpuModel))?.cpuModel ?? primary.cpuModel ?? null,
+        logicalCores:
+          instances.find((h) => Boolean(h.logicalCores))?.logicalCores ??
+          primary.logicalCores ??
+          null,
+        totalMemoryMb:
+          instances.find((h) => !h.containerMemoryLimitMb && Boolean(h.totalMemoryMb))
+            ?.totalMemoryMb ??
+          instances.find((h) => Boolean(h.totalMemoryMb))?.totalMemoryMb ??
+          primary.totalMemoryMb ??
+          null,
+        lastHeartbeatAt: latestHeartbeat,
+      });
+    }
+
+    return groups.sort((a, b) => {
+      if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+      const aTime = a.lastHeartbeatAt ? Date.parse(a.lastHeartbeatAt) : 0;
+      const bTime = b.lastHeartbeatAt ? Date.parse(b.lastHeartbeatAt) : 0;
+      if (aTime !== bTime) return bTime - aTime;
+      return a.displayName.localeCompare(b.displayName);
+    });
+  });
+
+  protected readonly stats = computed(() => {
+    const groups = this.groupedHosts();
+    const allInstances = this.hosts();
     return {
-      total: all.length,
-      online: all.filter((h) => h.isOnline).length,
-      offline: all.filter((h) => !h.isOnline).length,
-      withGpus: all.filter((h) => h.gpuCount > 0).length,
-      totalGpus: all.reduce((sum, h) => sum + h.gpuCount, 0),
+      total: groups.length,
+      totalInstances: allInstances.length,
+      online: groups.filter((h) => h.isOnline).length,
+      offlineInstances: allInstances.filter((h) => !h.isOnline).length,
+      withGpus: groups.filter((h) => h.gpuCount > 0).length,
+      totalGpus: groups.reduce((sum, h) => sum + h.gpuCount, 0),
+    };
+  });
+
+  protected readonly colocatedSuggestion = computed<ColocatedHostSuggestion | null>(() => {
+    if (!this.isAdmin()) {
+      return null;
+    }
+
+    const groups = this.groupedHosts().filter(
+      (g) => Boolean(g.cpuModel?.trim()) && Boolean(g.logicalCores) && Boolean(g.totalMemoryMb),
+    );
+    if (groups.length < 2) {
+      return null;
+    }
+
+    const clusters: PhysicalHostGroup[][] = [];
+    for (const g of groups) {
+      const cpuKey = g.cpuModel!.trim().toLowerCase();
+      const cores = g.logicalCores!;
+      const memMb = g.totalMemoryMb!;
+
+      const match = clusters.find((c) => {
+        const rep = c[0];
+        return (
+          rep.cpuModel!.trim().toLowerCase() === cpuKey &&
+          rep.logicalCores === cores &&
+          Math.abs(rep.totalMemoryMb! - memMb) <= 64
+        );
+      });
+
+      if (match) {
+        match.push(g);
+      } else {
+        clusters.push([g]);
+      }
+    }
+
+    const candidate = clusters
+      .filter(
+        (c) =>
+          c.length >= 2 &&
+          c.some((g) =>
+            g.instances.some(
+              (inst) =>
+                this.matchesRole(inst.role, 0) ||
+                inst.hostName.toLowerCase().endsWith('-container'),
+            ),
+          ),
+      )
+      .sort((a, b) => b.length - a.length)[0];
+
+    if (!candidate) {
+      return null;
+    }
+
+    const allClusterInstances = candidate.flatMap((g) => g.instances);
+    const existingPhysicalName = allClusterInstances
+      .map((i) => i.physicalHostName?.trim())
+      .find((v): v is string => Boolean(v));
+
+    return {
+      hostIds: allClusterInstances.map((i) => i.id),
+      groupCount: candidate.length,
+      containerCount: allClusterInstances.length,
+      suggestedName: existingPhysicalName ?? 'truenas-scale',
+      cpuModel: candidate[0].cpuModel!,
+      logicalCores: candidate[0].logicalCores!,
+      totalMemoryMb: candidate[0].totalMemoryMb!,
     };
   });
 
@@ -157,6 +357,55 @@ export class HostsPageComponent {
 
   toggleAgentSetup(): void {
     this.showAgentSetup.update((v) => !v);
+  }
+
+  openGroupDialog(
+    preselectedIds: readonly string[] = [],
+    initialPhysicalHostName: string | null = null,
+  ): void {
+    const allHosts = this.hosts();
+    if (allHosts.length === 0) {
+      return;
+    }
+
+    const ref = this.dialog.open(HostGroupDialogComponent, {
+      width: '560px',
+      maxWidth: '95vw',
+      data: {
+        allHosts,
+        preselectedHostIds: preselectedIds,
+        initialPhysicalHostName,
+      } satisfies HostGroupDialogData,
+    });
+
+    ref.afterClosed().subscribe((result) => {
+      if (result) {
+        const msg = result.physicalHostName
+          ? `Grouped ${result.updatedCount} host(s) under "${result.physicalHostName}".`
+          : `Ungrouped ${result.updatedCount} host(s).`;
+        this.snackBar.open(msg, 'Close', { duration: 3000 });
+        this.loadHosts();
+      }
+    });
+  }
+
+  openGroupDialogForGroup(group: PhysicalHostGroup): void {
+    const initialName =
+      group.primary.physicalHostName?.trim() ||
+      (group.primary.hostName.toLowerCase().endsWith('-container') ? '' : group.displayName);
+    this.openGroupDialog(
+      group.instances.map((i) => i.id),
+      initialName,
+    );
+  }
+
+  openColocatedSuggestionDialog(): void {
+    const suggestion = this.colocatedSuggestion();
+    if (!suggestion) {
+      return;
+    }
+
+    this.openGroupDialog(suggestion.hostIds, suggestion.suggestedName);
   }
 
   async copySnippet(text: string, label: string): Promise<void> {
