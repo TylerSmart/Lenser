@@ -115,28 +115,29 @@
   margin-top: 0.25rem;
 }
 
-.evidence-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.12rem 0.5rem;
-  border-radius: 9999px;
-  font-size: 0.72rem;
-  font-weight: 600;
+a.evidence-chip[mat-chip] {
+  --mat-chip-container-height: 26px;
+  --mat-chip-label-text-size: 0.72rem;
+  --mat-chip-label-text-line-height: 1.15;
+  --mat-chip-label-text-weight: 600;
+  --mat-chip-container-shape-radius: 9999px;
+  --mat-chip-outline-color: color-mix(in srgb, var(--mat-sys-primary) 28%, transparent);
+  --mat-chip-elevated-container-color: var(--mat-sys-surface-container-highest);
+  --mat-chip-label-text-color: var(--mat-sys-primary);
+  --mat-chip-with-avatar-avatar-size: 14px;
+  --mat-chip-with-icon-icon-color: var(--mat-sys-primary);
   text-decoration: none;
-  background: var(--mat-sys-surface-container-highest);
-  color: var(--mat-sys-primary);
-  border: 1px solid color-mix(in srgb, var(--mat-sys-primary) 28%, transparent);
+  cursor: pointer;
+  max-width: 100%;
 
-  mat-icon {
-    font-size: 14px;
-    width: 14px;
-    height: 14px;
+  .mdc-evolution-chip__action--presentational {
+    cursor: pointer;
   }
 
   &:hover {
-    background: var(--mat-sys-primary-container);
-    color: var(--mat-sys-on-primary-container);
+    --mat-chip-elevated-container-color: var(--mat-sys-primary-container);
+    --mat-chip-label-text-color: var(--mat-sys-on-primary-container);
+    --mat-chip-with-icon-icon-color: var(--mat-sys-on-primary-container);
   }
 }
 

@@ -303,6 +303,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
         await Expect(expiredBadge).Not.ToContainTextAsync("Expired rows: 0");
 
         await Page.GetByTestId("purge-expired-btn").ClickAsync();
+        await Page.Locator("app-confirm-dialog button", new() { HasText = "Purge" }).ClickAsync();
         await Expect(Page.GetByTestId("purge-result-banner")).ToBeVisibleAsync();
         await Expect(expiredBadge).ToContainTextAsync("Expired rows: 0");
     }
@@ -560,7 +561,7 @@ public sealed class Milestone1ObservabilityE2ETests : E2ETestBase
             "mat-card.app-item-card",
             new() { HasText = billingApp }
         );
-        await billingItemCard.ClickAsync();
+        await billingItemCard.GetByTestId("app-select-btn").ClickAsync();
         await Page.GetByTestId("create-key-btn").ClickAsync();
         var billingKeyDialog = Page.Locator("app-ingestion-key-dialog");
         await billingKeyDialog.Locator("input[formcontrolname='name']").FillAsync("Billing Key");

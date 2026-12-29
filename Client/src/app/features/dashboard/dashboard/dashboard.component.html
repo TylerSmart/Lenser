@@ -38,7 +38,8 @@
         } @else {
           <button
             type="button"
-            class="sync-status-pill offline"
+            mat-stroked-button
+            class="sync-status-pill offline compact-btn"
             data-testid="dashboard-live-sync-badge"
             (click)="reconnectRealtime()"
             aria-label="Reconnect live sync"
@@ -353,9 +354,13 @@
                   <span class="health-reason-text">{{ app.healthSignals![0].detail }}</span>
                 </div>
 
-                <div class="health-signal-chips">
+                <mat-chip-set
+                  class="health-signal-chips compact-mat-chips"
+                  aria-label="Application health signals"
+                >
                   @for (sig of app.healthSignals!; track sig.code) {
                     <a
+                      mat-chip
                       class="health-signal-chip"
                       data-testid="app-health-signal-chip"
                       [class.critical-chip]="sig.severity === 'critical'"
@@ -364,12 +369,16 @@
                       [matTooltip]="sig.detail"
                       (click)="selectAppContext(app.id)"
                     >
-                      <mat-icon aria-hidden="true">{{ signalIcon(sig.code) }}</mat-icon>
+                      <mat-icon matChipAvatar aria-hidden="true">{{
+                        signalIcon(sig.code)
+                      }}</mat-icon>
                       <span>{{ sig.label }}</span>
-                      <mat-icon class="chip-arrow" aria-hidden="true">arrow_forward</mat-icon>
+                      <mat-icon matChipTrailingIcon class="chip-arrow" aria-hidden="true"
+                        >arrow_forward</mat-icon
+                      >
                     </a>
                   }
-                </div>
+                </mat-chip-set>
               </div>
             }
 
@@ -420,21 +429,24 @@
             View All Endpoints
           </a>
         </div>
-        <div class="endpoints-mini-list">
+        <mat-nav-list class="recent-list endpoints-mini-list" aria-label="Top endpoints by impact">
           @for (ep of topEndpoints(); track ep.applicationId + ep.method + ep.endpoint) {
             <a
-              class="recent-row endpoint-mini-row"
+              mat-list-item
+              class="recent-row"
               [routerLink]="['/traces']"
               [queryParams]="{ search: ep.endpoint }"
             >
-              <span class="method-badge">{{ ep.method }}</span>
-              <span class="path-text">{{ ep.endpoint }}</span>
-              <span class="status-badge" [class.err-status]="ep.error5xxCount > 0">
-                {{ ep.requestCount }} req · P95 {{ ep.p95DurationMs | number: '1.0-1' }} ms
+              <span class="recent-row-inner endpoint-mini-inner">
+                <span class="method-badge">{{ ep.method }}</span>
+                <span class="path-text">{{ ep.endpoint }}</span>
+                <span class="status-badge" [class.err-status]="ep.error5xxCount > 0">
+                  {{ ep.requestCount }} req · P95 {{ ep.p95DurationMs | number: '1.0-1' }} ms
+                </span>
               </span>
             </a>
           }
-        </div>
+        </mat-nav-list>
       </mat-card>
     }
 
@@ -447,18 +459,20 @@
         @if (data.recentRequests.length === 0) {
           <p class="empty-note">No inbound requests captured in the selected window.</p>
         } @else {
-          <div class="recent-list">
+          <mat-nav-list class="recent-list" aria-label="Recent inbound requests">
             @for (req of data.recentRequests; track req.id) {
-              <a class="recent-row" [routerLink]="['/traces', req.traceId]">
-                <span class="method-badge">{{ req.method }}</span>
-                <span class="path-text">{{ req.path }}</span>
-                <span class="status-badge" [class.err-status]="req.statusCode >= 400">
-                  {{ req.statusCode }}
+              <a mat-list-item class="recent-row" [routerLink]="['/traces', req.traceId]">
+                <span class="recent-row-inner">
+                  <span class="method-badge">{{ req.method }}</span>
+                  <span class="path-text">{{ req.path }}</span>
+                  <span class="status-badge" [class.err-status]="req.statusCode >= 400">
+                    {{ req.statusCode }}
+                  </span>
+                  <span class="duration-text">{{ req.durationMs | number: '1.0-1' }} ms</span>
                 </span>
-                <span class="duration-text">{{ req.durationMs | number: '1.0-1' }} ms</span>
               </a>
             }
-          </div>
+          </mat-nav-list>
         }
       </mat-card>
 
@@ -470,18 +484,20 @@
         @if (data.recentLogs.length === 0) {
           <p class="empty-note">No logs captured in the selected window.</p>
         } @else {
-          <div class="recent-list">
+          <mat-list class="recent-list" aria-label="Recent structured logs">
             @for (log of data.recentLogs; track log.id) {
-              <div class="log-row">
-                <div class="log-meta">
-                  <span class="level-badge">{{ formatLevel(log.level) }}</span>
-                  <span class="log-cat">{{ log.category }}</span>
-                  <span class="log-ts">{{ log.timestamp | date: 'shortTime' }}</span>
+              <mat-list-item class="log-row">
+                <div class="log-row-inner">
+                  <div class="log-meta">
+                    <span class="level-badge">{{ formatLevel(log.level) }}</span>
+                    <span class="log-cat">{{ log.category }}</span>
+                    <span class="log-ts">{{ log.timestamp | date: 'shortTime' }}</span>
+                  </div>
+                  <div class="log-msg">{{ log.message }}</div>
                 </div>
-                <div class="log-msg">{{ log.message }}</div>
-              </div>
+              </mat-list-item>
             }
-          </div>
+          </mat-list>
         }
       </mat-card>
     </div>

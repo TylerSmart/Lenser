@@ -2,10 +2,13 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
@@ -30,8 +33,11 @@ import { IngestionKeyDialogComponent } from '../ingestion-key-dialog/ingestion-k
     RouterLink,
     MatButtonModule,
     MatCardModule,
+    MatChipsModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatSortModule,
+    MatTableModule,
     MatTooltipModule,
   ],
   selector: 'app-applications-page',
@@ -54,6 +60,42 @@ export class ApplicationsPageComponent {
   protected readonly applications = signal<ApplicationDto[]>([]);
   protected readonly selectedAppId = signal<string | null>(null);
   protected readonly keys = signal<IngestionKeyDto[]>([]);
+  protected readonly keysSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly keyColumns = [
+    'name',
+    'keyType',
+    'keyPrefix',
+    'rateLimitRps',
+    'lastUsedAt',
+    'actions',
+  ] as const;
+  protected readonly sortedKeys = computed(() => {
+    const items = [...this.keys()];
+    const { active, direction } = this.keysSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'name':
+          return a.name.localeCompare(b.name) * factor;
+        case 'keyType':
+          return (
+            this.formatKeyType(a.keyType).localeCompare(this.formatKeyType(b.keyType)) * factor
+          );
+        case 'keyPrefix':
+          return a.keyPrefix.localeCompare(b.keyPrefix) * factor;
+        case 'rateLimitRps':
+          return (a.rateLimitRps - b.rateLimitRps) * factor;
+        case 'lastUsedAt': {
+          const aTime = a.lastUsedAt ? Date.parse(a.lastUsedAt) : 0;
+          const bTime = b.lastUsedAt ? Date.parse(b.lastUsedAt) : 0;
+          return (aTime - bTime) * factor;
+        }
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly isLoading = signal(true);
   protected readonly isLoadingKeys = signal(false);
   protected readonly testingAppId = signal<string | null>(null);

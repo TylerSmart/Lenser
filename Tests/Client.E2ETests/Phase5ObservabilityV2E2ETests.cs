@@ -156,6 +156,7 @@ public sealed class Phase5ObservabilityV2E2ETests : E2ETestBase
         await Expect(Page.GetByTestId("silence-window-card").First)
             .ToContainTextAsync("Nightly Maintenance");
         await Page.GetByTestId("delete-silence-btn").First.ClickAsync();
+        await Page.Locator("app-confirm-dialog button", new() { HasText = "Remove" }).ClickAsync();
         await Expect(Page.GetByTestId("silence-window-card")).ToHaveCountAsync(0);
 
         // 3. Traces: Min Duration (ms) numeric input works without console crash
@@ -243,10 +244,11 @@ public sealed class Phase5ObservabilityV2E2ETests : E2ETestBase
         var verticalDeltaPx = await issuesBadge.EvaluateAsync<double>(
             """
             (badge) => {
-                const text = badge.querySelector('.nav-count-text');
-                if (!text) return 999;
+                const range = document.createRange();
+                range.selectNodeContents(badge);
                 const badgeRect = badge.getBoundingClientRect();
-                const textRect = text.getBoundingClientRect();
+                const textRect = range.getBoundingClientRect();
+                if (!textRect.height) return 999;
                 const topGap = textRect.top - badgeRect.top;
                 const bottomGap = badgeRect.bottom - textRect.bottom;
                 return Math.abs(topGap - bottomGap);

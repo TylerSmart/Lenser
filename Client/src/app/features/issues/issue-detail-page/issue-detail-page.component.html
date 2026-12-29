@@ -1,7 +1,7 @@
 <div class="issue-detail-page">
   <div class="page-header">
     <div>
-      <a class="back-link" routerLink="/issues">
+      <a mat-button class="back-link" routerLink="/issues">
         <mat-icon aria-hidden="true">arrow_back</mat-icon>
         <span>All Issues</span>
       </a>
@@ -221,47 +221,57 @@
         }
       </mat-card>
 
-      @if (innerExceptions().length > 0 || occ.innerExceptionsJson) {
-        <mat-card class="inner-card" data-testid="inner-exceptions-card">
-          <h3>Inner Exceptions</h3>
-          @if (innerExceptions().length > 0) {
-            <div class="inner-list">
-              @for (inner of innerExceptions(); track $index) {
-                <div class="inner-item">
-                  <strong>{{ inner.exceptionType || inner.type || 'InnerException' }}</strong>
-                  @if (inner.message) {
-                    <p class="inner-msg">{{ inner.message }}</p>
-                  }
-                  @if (inner.stackTrace) {
-                    <pre class="raw-stack">{{ inner.stackTrace }}</pre>
+      <mat-accordion multi class="issue-panels-accordion">
+        @if (innerExceptions().length > 0 || occ.innerExceptionsJson) {
+          <mat-expansion-panel
+            [expanded]="true"
+            class="inner-card"
+            data-testid="inner-exceptions-card"
+          >
+            <mat-expansion-panel-header>
+              <mat-panel-title>Inner Exceptions</mat-panel-title>
+            </mat-expansion-panel-header>
+            @if (innerExceptions().length > 0) {
+              <div class="inner-list">
+                @for (inner of innerExceptions(); track $index) {
+                  <div class="inner-item">
+                    <strong>{{ inner.exceptionType || inner.type || 'InnerException' }}</strong>
+                    @if (inner.message) {
+                      <p class="inner-msg">{{ inner.message }}</p>
+                    }
+                    @if (inner.stackTrace) {
+                      <pre class="raw-stack">{{ inner.stackTrace }}</pre>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <pre class="raw-stack">{{ occ.innerExceptionsJson }}</pre>
+            }
+          </mat-expansion-panel>
+        }
+
+        <mat-expansion-panel [expanded]="true" class="breadcrumbs-card">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Breadcrumbs ({{ breadcrumbs().length }})</mat-panel-title>
+          </mat-expansion-panel-header>
+          @if (breadcrumbs().length === 0) {
+            <p class="empty-note">No breadcrumbs captured for this occurrence.</p>
+          } @else {
+            <div class="breadcrumb-list" data-testid="breadcrumbs-list">
+              @for (crumb of breadcrumbs(); track $index) {
+                <div class="crumb-row">
+                  <span class="crumb-cat">{{ crumb.category || 'event' }}</span>
+                  <span class="crumb-msg">{{ crumb.message }}</span>
+                  @if (crumb.timestamp) {
+                    <span class="crumb-ts">{{ crumb.timestamp | date: 'mediumTime' }}</span>
                   }
                 </div>
               }
             </div>
-          } @else {
-            <pre class="raw-stack">{{ occ.innerExceptionsJson }}</pre>
           }
-        </mat-card>
-      }
-
-      <mat-card class="breadcrumbs-card">
-        <h3>Breadcrumbs ({{ breadcrumbs().length }})</h3>
-        @if (breadcrumbs().length === 0) {
-          <p class="empty-note">No breadcrumbs captured for this occurrence.</p>
-        } @else {
-          <div class="breadcrumb-list" data-testid="breadcrumbs-list">
-            @for (crumb of breadcrumbs(); track $index) {
-              <div class="crumb-row">
-                <span class="crumb-cat">{{ crumb.category || 'event' }}</span>
-                <span class="crumb-msg">{{ crumb.message }}</span>
-                @if (crumb.timestamp) {
-                  <span class="crumb-ts">{{ crumb.timestamp | date: 'mediumTime' }}</span>
-                }
-              </div>
-            }
-          </div>
-        }
-      </mat-card>
+        </mat-expansion-panel>
+      </mat-accordion>
     }
   }
 </div>

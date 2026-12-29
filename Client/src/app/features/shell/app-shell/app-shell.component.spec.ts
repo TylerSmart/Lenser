@@ -403,7 +403,7 @@ describe('AppShellComponent', () => {
     expect(mockClose).toHaveBeenCalledTimes(1);
   });
 
-  it('renders open issue and active alarm counts inside vertically-centered badge inner spans', async () => {
+  it('renders open issue and active alarm counts inside matBadge elements', async () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -412,7 +412,7 @@ describe('AppShellComponent', () => {
 
     expect(issuesBadge).toBeTruthy();
     expect(alarmsBadge).toBeTruthy();
-    expect(issuesBadge.querySelector('.nav-count-text')?.textContent?.trim()).toBe('3');
-    expect(alarmsBadge.querySelector('.nav-count-text')?.textContent?.trim()).toBe('2');
+    expect(issuesBadge.textContent?.trim()).toBe('3');
+    expect(alarmsBadge.textContent?.trim()).toBe('2');
   });
 });

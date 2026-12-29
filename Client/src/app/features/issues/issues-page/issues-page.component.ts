@@ -13,6 +13,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../../core/api/api-error';
@@ -41,6 +42,7 @@ import { SourceMapDialogComponent } from '../source-map-dialog/source-map-dialog
     MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatSortModule,
     MatTableModule,
   ],
   selector: 'app-issues-page',
@@ -78,6 +80,29 @@ export class IssuesPageComponent {
   protected readonly regressedOnly = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly issues = signal<ExceptionIssueSummaryDto[]>([]);
+  protected readonly issuesSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly sortedIssues = computed(() => {
+    const items = [...this.issues()];
+    const { active, direction } = this.issuesSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'issue':
+          return a.title.localeCompare(b.title) * factor;
+        case 'status':
+          return this.formatStatus(a.status).localeCompare(this.formatStatus(b.status)) * factor;
+        case 'application':
+          return a.applicationName.localeCompare(b.applicationName) * factor;
+        case 'events':
+          return (a.occurrenceCount - b.occurrenceCount) * factor;
+        case 'lastSeenAt':
+          return (Date.parse(a.lastSeenAt) - Date.parse(b.lastSeenAt)) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly selectedIds = signal<ReadonlySet<string>>(new Set());
   protected readonly isBulkSaving = signal(false);
   protected readonly totalCount = signal(0);

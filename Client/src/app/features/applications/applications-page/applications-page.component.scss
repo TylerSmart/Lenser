@@ -54,7 +54,6 @@
 
 .app-item-card {
   padding: 1rem;
-  cursor: pointer;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container);
   display: flex;
@@ -91,6 +90,19 @@
   flex-wrap: wrap;
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.app-select-btn {
+  padding-inline: 0.35rem;
+  margin-left: -0.35rem;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--mat-sys-on-surface);
+  text-align: left;
+  --mdc-text-button-label-text-color: var(--mat-sys-on-surface);
 }
 
 .env-pill,
@@ -205,40 +217,60 @@
   }
 }
 
-.keys-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.key-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.65rem;
-  background: var(--mat-sys-surface-container-low);
-  border: 1px solid var(--mat-sys-outline-variant);
-
-  &.revoked-key {
-    opacity: 0.7;
-  }
-}
-
-.key-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  min-width: 0;
-}
-
 .key-title-row {
   display: flex;
   align-items: center;
   gap: 0.45rem;
   flex-wrap: wrap;
+}
+
+tr.mat-mdc-row.revoked-key {
+  opacity: 0.7;
+}
+
+.nowrap-cell {
+  white-space: nowrap;
+}
+
+@media (min-width: 641px) {
+  .keys-card .mat-mdc-header-cell,
+  .keys-card .mat-mdc-cell {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .keys-card .mat-mdc-header-cell:first-child,
+  .keys-card .mat-mdc-cell:first-child {
+    padding-left: 14px;
+  }
+
+  .keys-card .mat-mdc-header-cell:last-child,
+  .keys-card .mat-mdc-cell:last-child {
+    padding-right: 14px;
+  }
+
+  .mat-column-name {
+    min-width: 105px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 960px) {
+  .keys-card .mat-mdc-header-cell,
+  .keys-card .mat-mdc-cell {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .keys-card .mat-mdc-header-cell:first-child,
+  .keys-card .mat-mdc-cell:first-child {
+    padding-left: 10px;
+  }
+
+  .keys-card .mat-mdc-header-cell:last-child,
+  .keys-card .mat-mdc-cell:last-child {
+    padding-right: 10px;
+  }
 }
 
 @media (min-width: 901px) {

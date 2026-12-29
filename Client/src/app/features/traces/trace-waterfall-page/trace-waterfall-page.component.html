@@ -1,7 +1,7 @@
 <div class="waterfall-page">
   <div class="page-header">
     <div>
-      <a class="back-link" routerLink="/traces">
+      <a mat-button class="back-link" routerLink="/traces">
         <mat-icon aria-hidden="true">arrow_back</mat-icon>
         <span>All Traces</span>
       </a>
@@ -257,31 +257,32 @@
           }}
         </p>
       } @else {
-        <div class="logs-list">
+        <mat-action-list class="logs-list" aria-label="Correlated logs">
           @for (log of displayedLogs(); track log.id) {
-            <div
+            <button
+              mat-list-item
+              type="button"
               class="log-row clickable-log-row"
-              tabindex="0"
-              role="button"
               data-testid="waterfall-log-row"
               (click)="openLogDetail(log)"
-              (keydown.enter)="openLogDetail(log)"
             >
-              <div class="log-top">
-                <span
-                  class="level-badge"
-                  [class.warn-level]="isWarnLog(log.level)"
-                  [class.err-level]="isErrorLog(log.level)"
-                >
-                  {{ formatLevel(log.level) }}
+              <span class="log-row-inner">
+                <span class="log-top">
+                  <span
+                    class="level-badge"
+                    [class.warn-level]="isWarnLog(log.level)"
+                    [class.err-level]="isErrorLog(log.level)"
+                  >
+                    {{ formatLevel(log.level) }}
+                  </span>
+                  <strong>{{ log.category }}</strong>
+                  <span class="log-ts">{{ log.timestamp | date: 'mediumTime' }}</span>
                 </span>
-                <strong>{{ log.category }}</strong>
-                <span class="log-ts">{{ log.timestamp | date: 'mediumTime' }}</span>
-              </div>
-              <div class="log-msg">{{ log.message }}</div>
-            </div>
+                <span class="log-msg">{{ log.message }}</span>
+              </span>
+            </button>
           }
-        </div>
+        </mat-action-list>
       }
     </mat-card>
   }

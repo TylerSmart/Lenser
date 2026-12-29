@@ -175,9 +175,26 @@
   }
 }
 
-.pill.tag-pill.pivot-link {
-  font-size: 0.72rem;
-  color: var(--mat-sys-on-primary-container);
+a.tag-pill.pivot-link[mat-chip] {
+  --mat-chip-container-height: 28px;
+  --mat-chip-label-text-size: 0.74rem;
+  --mat-chip-label-text-line-height: 1.15;
+  --mat-chip-label-text-weight: 600;
+  --mat-chip-container-shape-radius: 9999px;
+  --mat-chip-elevated-container-color: var(--mat-sys-primary-container);
+  --mat-chip-label-text-color: var(--mat-sys-on-primary-container);
+  --mat-chip-outline-color: transparent;
+  text-decoration: none;
+  cursor: pointer;
+
+  .mdc-evolution-chip__action--presentational {
+    cursor: pointer;
+  }
+
+  &:hover {
+    text-decoration: none;
+    filter: brightness(0.96);
+  }
 }
 
 .empty-note {

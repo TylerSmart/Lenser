@@ -26,13 +26,9 @@
 }
 
 .back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  text-decoration: none;
-  color: var(--mat-sys-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding-inline: 0.35rem 0.65rem;
+  margin-left: -0.35rem;
+  min-width: 0;
 }
 
 .loading-box {
@@ -43,18 +39,30 @@
 
 .summary-card,
 .stack-card,
-.history-card,
-.inner-card,
-.breadcrumbs-card {
+.history-card {
   padding: 1.05rem;
   border: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container);
   min-width: 0;
 }
 
-.history-card h3,
-.inner-card h3,
-.breadcrumbs-card h3 {
+.issue-panels-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+
+  .mat-expansion-panel {
+    border: 1px solid var(--mat-sys-outline-variant);
+    background: var(--mat-sys-surface-container);
+    border-radius: 0.75rem !important;
+    box-shadow: none;
+    --mat-expansion-container-background-color: var(--mat-sys-surface-container);
+    --mat-expansion-header-text-weight: 700;
+  }
+}
+
+.history-card h3 {
   margin: 0 0 0.7rem;
 }
 

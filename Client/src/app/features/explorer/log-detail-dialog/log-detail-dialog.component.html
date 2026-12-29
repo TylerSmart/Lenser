@@ -86,26 +86,44 @@
     </div>
 
     @if (parsedProperties().length > 0) {
-      <div class="props-table" data-testid="log-properties-table">
-        @for (prop of parsedProperties(); track prop.key) {
-          <div class="prop-row">
-            <span class="prop-key">{{ prop.key }}</span>
-            <span class="prop-val">
-              <code>{{ prop.value }}</code>
-              <button
-                type="button"
-                mat-stroked-button
-                class="filter-chip-btn"
-                data-testid="log-prop-filter-chip"
-                [matTooltip]="'Filter Explorer by ' + prop.value"
-                (click)="filterByValue(prop.value)"
-              >
-                <mat-icon aria-hidden="true">filter_alt</mat-icon>
-                <span>Filter</span>
-              </button>
-            </span>
-          </div>
-        }
+      <div class="app-table-card props-table-card">
+        <div class="app-table-scroll">
+          <table
+            mat-table
+            [dataSource]="parsedProperties()"
+            class="app-data-table props-table"
+            data-testid="log-properties-table"
+            aria-label="Structured log properties"
+          >
+            <ng-container matColumnDef="key">
+              <th mat-header-cell *matHeaderCellDef>Property</th>
+              <td mat-cell *matCellDef="let prop" class="prop-key">{{ prop.key }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="value">
+              <th mat-header-cell *matHeaderCellDef>Value</th>
+              <td mat-cell *matCellDef="let prop">
+                <div class="prop-val">
+                  <code>{{ prop.value }}</code>
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    class="filter-chip-btn"
+                    data-testid="log-prop-filter-chip"
+                    [matTooltip]="'Filter Explorer by ' + prop.value"
+                    (click)="filterByValue(prop.value)"
+                  >
+                    <mat-icon aria-hidden="true">filter_alt</mat-icon>
+                    <span>Filter</span>
+                  </button>
+                </div>
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="propColumns"></tr>
+            <tr mat-row *matRowDef="let prop; columns: propColumns"></tr>
+          </table>
+        </div>
       </div>
     } @else if (formattedJson(); as rawJson) {
       <pre class="code-box" data-testid="log-properties-raw">{{ rawJson }}</pre>

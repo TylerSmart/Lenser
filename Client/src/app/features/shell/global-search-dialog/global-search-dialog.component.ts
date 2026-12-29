@@ -3,15 +3,19 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  ViewChild,
   afterNextRender,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogRef } from '@angular/material/dialog';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatListModule } from '@angular/material/list';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
 import { GlobalSearchHitDto } from '../../../core/models/observability.models';
@@ -61,7 +65,16 @@ function getIconForHitKind(kind: string): string {
 }
 
 @Component({
-  imports: [A11yModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [
+    A11yModule,
+    MatButtonModule,
+    MatDividerModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatListModule,
+    MatProgressSpinnerModule,
+  ],
   selector: 'app-global-search-dialog',
   templateUrl: './global-search-dialog.component.html',
   styleUrl: './global-search-dialog.component.scss',
@@ -78,7 +91,7 @@ export class GlobalSearchDialogComponent {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly dialogRef = inject(MatDialogRef<GlobalSearchDialogComponent>);
 
-  @ViewChild('searchInput') private readonly searchInputRef?: ElementRef<HTMLInputElement>;
+  private readonly searchInputRef = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
   protected readonly query = signal('');
   protected readonly isSearching = signal(false);
@@ -183,7 +196,7 @@ export class GlobalSearchDialogComponent {
 
   constructor() {
     afterNextRender(() => {
-      this.searchInputRef?.nativeElement.focus();
+      this.searchInputRef()?.nativeElement.focus();
     });
 
     this.destroyRef.onDestroy(() => {
@@ -300,7 +313,7 @@ export class GlobalSearchDialogComponent {
     this.hits.set([]);
     this.activeIndex.set(0);
     this.isSearching.set(false);
-    this.searchInputRef?.nativeElement.focus();
+    this.searchInputRef()?.nativeElement.focus();
   }
 
   protected getHitIcon(kind: string): string {

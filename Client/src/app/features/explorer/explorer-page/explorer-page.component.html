@@ -129,7 +129,7 @@
         <mat-form-field
           appearance="outline"
           subscriptSizing="dynamic"
-          class="compact-field compact-mat-field"
+          class="compact-field endpoint-sort-field compact-mat-field"
         >
           <mat-label>Sort Endpoints By</mat-label>
           <mat-select
@@ -163,12 +163,14 @@
             <div class="app-table-scroll">
               <table
                 mat-table
-                [dataSource]="requests()"
+                [dataSource]="sortedRequests()"
+                matSort
+                (matSortChange)="requestsSort.set($event)"
                 class="app-data-table mobile-stack-table"
                 aria-label="Inbound HTTP requests"
               >
                 <ng-container matColumnDef="timestamp">
-                  <th mat-header-cell *matHeaderCellDef>Time</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Time</th>
                   <td
                     mat-cell
                     *matCellDef="let req"
@@ -180,7 +182,9 @@
                 </ng-container>
 
                 <ng-container matColumnDef="request">
-                  <th mat-header-cell *matHeaderCellDef>Request &amp; Threat Tags</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>
+                    Request &amp; Threat Tags
+                  </th>
                   <td mat-cell *matCellDef="let req" class="mobile-primary-cell">
                     <div class="event-title">
                       <span class="method-pill">{{ req.method }}</span>
@@ -193,7 +197,7 @@
                 </ng-container>
 
                 <ng-container matColumnDef="statusCode">
-                  <th mat-header-cell *matHeaderCellDef>Status</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
                   <td mat-cell *matCellDef="let req" data-label="Status">
                     <span class="status-pill" [class.err]="req.statusCode >= 400">
                       {{ req.statusCode }}
@@ -202,14 +206,14 @@
                 </ng-container>
 
                 <ng-container matColumnDef="applicationName">
-                  <th mat-header-cell *matHeaderCellDef>Application</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Application</th>
                   <td mat-cell *matCellDef="let req" data-label="Application">
                     {{ req.applicationName }}
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="clientIp">
-                  <th mat-header-cell *matHeaderCellDef>Client IP</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Client IP</th>
                   <td
                     mat-cell
                     *matCellDef="let req"
@@ -221,7 +225,9 @@
                 </ng-container>
 
                 <ng-container matColumnDef="durationMs">
-                  <th mat-header-cell *matHeaderCellDef class="num-col">Duration</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">
+                    Duration
+                  </th>
                   <td
                     mat-cell
                     *matCellDef="let req"
@@ -284,12 +290,14 @@
             <div class="app-table-scroll">
               <table
                 mat-table
-                [dataSource]="logs()"
+                [dataSource]="sortedLogs()"
+                matSort
+                (matSortChange)="logsSort.set($event)"
                 class="app-data-table mobile-stack-table"
                 aria-label="Structured logs"
               >
                 <ng-container matColumnDef="timestamp">
-                  <th mat-header-cell *matHeaderCellDef>Time</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Time</th>
                   <td
                     mat-cell
                     *matCellDef="let log"
@@ -301,7 +309,7 @@
                 </ng-container>
 
                 <ng-container matColumnDef="level">
-                  <th mat-header-cell *matHeaderCellDef>Level</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Level</th>
                   <td mat-cell *matCellDef="let log" data-label="Level">
                     <span
                       class="level-pill"
@@ -319,28 +327,28 @@
                 </ng-container>
 
                 <ng-container matColumnDef="sourceRole">
-                  <th mat-header-cell *matHeaderCellDef>Source</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Source</th>
                   <td mat-cell *matCellDef="let log" data-label="Source">
                     <span class="role-pill">{{ formatRole(log.sourceRole) }}</span>
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="applicationName">
-                  <th mat-header-cell *matHeaderCellDef>Application</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Application</th>
                   <td mat-cell *matCellDef="let log" data-label="Application">
                     {{ log.applicationName }}
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="category">
-                  <th mat-header-cell *matHeaderCellDef>Category</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th>
                   <td mat-cell *matCellDef="let log" data-label="Category">
                     <code class="cat-label">{{ log.category }}</code>
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="message">
-                  <th mat-header-cell *matHeaderCellDef>Message</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Message</th>
                   <td mat-cell *matCellDef="let log" class="mobile-primary-cell">
                     <span class="log-message">{{ log.message }}</span>
                   </td>
@@ -405,12 +413,14 @@
             <div class="app-table-scroll">
               <table
                 mat-table
-                [dataSource]="endpoints()"
+                [dataSource]="sortedEndpoints()"
+                matSort
+                (matSortChange)="endpointsSort.set($event)"
                 class="app-data-table mobile-stack-table"
                 aria-label="Endpoint performance leaderboard"
               >
                 <ng-container matColumnDef="endpoint">
-                  <th mat-header-cell *matHeaderCellDef>Endpoint</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Endpoint</th>
                   <td mat-cell *matCellDef="let ep" class="mobile-primary-cell">
                     <div class="event-title">
                       <span class="method-pill">{{ ep.method }}</span>
@@ -420,21 +430,25 @@
                 </ng-container>
 
                 <ng-container matColumnDef="applicationName">
-                  <th mat-header-cell *matHeaderCellDef>Application</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Application</th>
                   <td mat-cell *matCellDef="let ep" data-label="Application">
                     {{ ep.applicationName }}
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="requestCount">
-                  <th mat-header-cell *matHeaderCellDef class="num-col">Requests</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">
+                    Requests
+                  </th>
                   <td mat-cell *matCellDef="let ep" class="num-col" data-label="Requests">
                     <strong>{{ ep.requestCount }}</strong>
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="errorRate">
-                  <th mat-header-cell *matHeaderCellDef class="num-col">Error Rate</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">
+                    Error Rate
+                  </th>
                   <td mat-cell *matCellDef="let ep" class="num-col" data-label="Errors">
                     <span class="status-pill" [class.err]="ep.error5xxCount > 0">
                       {{ ep.errorRatePercent | number: '1.0-1' }}% ({{ ep.error5xxCount }} 5xx)
@@ -443,7 +457,9 @@
                 </ng-container>
 
                 <ng-container matColumnDef="latency">
-                  <th mat-header-cell *matHeaderCellDef class="num-col">Avg / P95</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">
+                    Avg / P95
+                  </th>
                   <td
                     mat-cell
                     *matCellDef="let ep"
@@ -456,7 +472,9 @@
                 </ng-container>
 
                 <ng-container matColumnDef="sqlPerReq">
-                  <th mat-header-cell *matHeaderCellDef class="num-col">SQL / Req</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">
+                    SQL / Req
+                  </th>
                   <td mat-cell *matCellDef="let ep" class="num-col" data-label="SQL/Req">
                     {{ ep.avgSqlSpansPerReq | number: '1.0-1' }}
                   </td>

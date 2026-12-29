@@ -105,7 +105,9 @@
             <div class="app-table-scroll">
               <table
                 mat-table
-                [dataSource]="incidents()"
+                [dataSource]="sortedIncidents()"
+                matSort
+                (matSortChange)="incidentSort.set($event)"
                 class="app-data-table mobile-stack-table"
                 aria-label="Alarm incidents"
               >
@@ -128,7 +130,7 @@
                 </ng-container>
 
                 <ng-container matColumnDef="severity">
-                  <th mat-header-cell *matHeaderCellDef>Severity</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Severity</th>
                   <td mat-cell *matCellDef="let inc" data-label="Severity">
                     <span
                       class="pill severity-pill"
@@ -140,7 +142,7 @@
                 </ng-container>
 
                 <ng-container matColumnDef="incident">
-                  <th mat-header-cell *matHeaderCellDef>Incident</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Incident</th>
                   <td mat-cell *matCellDef="let inc" class="mobile-primary-cell">
                     <div class="incident-cell">
                       <strong class="item-title">{{ inc.title }}</strong>
@@ -149,25 +151,30 @@
                         <p class="resolution-note">{{ inc.resolutionNote }}</p>
                       }
                       @if (parseEvidenceLinks(inc).length > 0) {
-                        <div class="evidence-links" data-testid="incident-evidence-links">
+                        <mat-chip-set
+                          class="evidence-links compact-mat-chips"
+                          data-testid="incident-evidence-links"
+                          aria-label="Incident evidence links"
+                        >
                           @for (link of parseEvidenceLinks(inc); track link.label) {
                             <a
+                              mat-chip
                               class="evidence-chip"
                               [routerLink]="link.route"
                               [queryParams]="link.queryParams"
                             >
-                              <mat-icon aria-hidden="true">{{ link.icon }}</mat-icon>
+                              <mat-icon matChipAvatar aria-hidden="true">{{ link.icon }}</mat-icon>
                               <span>{{ link.label }}</span>
                             </a>
                           }
-                        </div>
+                        </mat-chip-set>
                       }
                     </div>
                   </td>
                 </ng-container>
 
                 <ng-container matColumnDef="scope">
-                  <th mat-header-cell *matHeaderCellDef>Scope</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Scope</th>
                   <td mat-cell *matCellDef="let inc" data-label="Scope">
                     <div class="pill-group">
                       @if (inc.applicationName) {
@@ -184,7 +191,7 @@
                 </ng-container>
 
                 <ng-container matColumnDef="status">
-                  <th mat-header-cell *matHeaderCellDef>Status</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
                   <td mat-cell *matCellDef="let inc" data-label="Status">
                     <div class="pill-group">
                       <span
@@ -203,7 +210,9 @@
                 </ng-container>
 
                 <ng-container matColumnDef="triggeredAt">
-                  <th mat-header-cell *matHeaderCellDef class="hide-tablet-col">Triggered</th>
+                  <th mat-header-cell *matHeaderCellDef mat-sort-header class="hide-tablet-col">
+                    Triggered
+                  </th>
                   <td
                     mat-cell
                     *matCellDef="let inc"
@@ -310,12 +319,14 @@
           <div class="app-table-scroll">
             <table
               mat-table
-              [dataSource]="rules()"
+              [dataSource]="sortedRules()"
+              matSort
+              (matSortChange)="ruleSort.set($event)"
               class="app-data-table mobile-stack-table"
               aria-label="Alarm rules"
             >
               <ng-container matColumnDef="name">
-                <th mat-header-cell *matHeaderCellDef>Rule</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Rule</th>
                 <td mat-cell *matCellDef="let rule" class="mobile-primary-cell">
                   <div class="rule-name-cell">
                     <strong>{{ rule.name }}</strong>
@@ -340,14 +351,14 @@
               </ng-container>
 
               <ng-container matColumnDef="ruleType">
-                <th mat-header-cell *matHeaderCellDef>Type</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Type</th>
                 <td mat-cell *matCellDef="let rule" data-label="Type">
                   <span class="pill sub-pill">{{ formatRuleType(rule.ruleType) }}</span>
                 </td>
               </ng-container>
 
               <ng-container matColumnDef="severity">
-                <th mat-header-cell *matHeaderCellDef>Severity</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Severity</th>
                 <td mat-cell *matCellDef="let rule" data-label="Severity">
                   <span
                     class="pill severity-pill"
@@ -359,7 +370,7 @@
               </ng-container>
 
               <ng-container matColumnDef="thresholds">
-                <th mat-header-cell *matHeaderCellDef>Thresholds</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Thresholds</th>
                 <td
                   mat-cell
                   *matCellDef="let rule"
@@ -378,7 +389,7 @@
               </ng-container>
 
               <ng-container matColumnDef="state">
-                <th mat-header-cell *matHeaderCellDef>State</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>State</th>
                 <td mat-cell *matCellDef="let rule" data-label="State">
                   <span
                     class="pill"
@@ -444,18 +455,26 @@
             >
               <div class="silence-presets">
                 <span>Presets:</span>
-                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(15)">
-                  15m
-                </button>
-                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(60)">
-                  1h
-                </button>
-                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(240)">
-                  4h
-                </button>
-                <button type="button" mat-stroked-button (click)="setSilencePresetDuration(1440)">
-                  24h
-                </button>
+                <mat-button-toggle-group
+                  hideSingleSelectionIndicator
+                  class="compact-button-toggles"
+                  [value]="silenceForm.controls.durationMinutes.value"
+                  (change)="setSilencePresetDuration($event.value)"
+                  aria-label="Silence duration presets"
+                >
+                  <mat-button-toggle [value]="15" (click)="setSilencePresetDuration(15)">
+                    15m
+                  </mat-button-toggle>
+                  <mat-button-toggle [value]="60" (click)="setSilencePresetDuration(60)">
+                    1h
+                  </mat-button-toggle>
+                  <mat-button-toggle [value]="240" (click)="setSilencePresetDuration(240)">
+                    4h
+                  </mat-button-toggle>
+                  <mat-button-toggle [value]="1440" (click)="setSilencePresetDuration(1440)">
+                    24h
+                  </mat-button-toggle>
+                </mat-button-toggle-group>
               </div>
 
               <div class="silence-grid">
@@ -707,23 +726,25 @@
                 <table
                   mat-table
                   [dataSource]="pagedDeliveryLogs()"
+                  matSort
+                  (matSortChange)="onDeliverySortChange($event)"
                   class="app-data-table"
                   aria-label="Recent delivery logs"
                 >
                   <ng-container matColumnDef="subject">
-                    <th mat-header-cell *matHeaderCellDef>Subject</th>
+                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Subject</th>
                     <td mat-cell *matCellDef="let log">
                       <strong>{{ log.subject }}</strong>
                     </td>
                   </ng-container>
 
                   <ng-container matColumnDef="channelName">
-                    <th mat-header-cell *matHeaderCellDef>Channel</th>
+                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Channel</th>
                     <td mat-cell *matCellDef="let log">{{ log.channelName }}</td>
                   </ng-container>
 
                   <ng-container matColumnDef="status">
-                    <th mat-header-cell *matHeaderCellDef>Outcome</th>
+                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Outcome</th>
                     <td mat-cell *matCellDef="let log">
                       <span
                         class="pill"
@@ -736,14 +757,14 @@
                   </ng-container>
 
                   <ng-container matColumnDef="responseSummary">
-                    <th mat-header-cell *matHeaderCellDef>Response</th>
+                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Response</th>
                     <td mat-cell *matCellDef="let log" class="muted-cell">
                       {{ log.responseSummary }}
                     </td>
                   </ng-container>
 
                   <ng-container matColumnDef="deliveredAt">
-                    <th mat-header-cell *matHeaderCellDef>Delivered At</th>
+                    <th mat-header-cell *matHeaderCellDef mat-sort-header>Delivered At</th>
                     <td mat-cell *matCellDef="let log" class="muted-cell nowrap-cell">
                       {{ log.deliveredAt | date: 'short' }}
                     </td>

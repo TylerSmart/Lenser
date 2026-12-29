@@ -3,11 +3,13 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../../core/api/api-error';
@@ -17,6 +19,7 @@ import {
 } from '../../../core/models/observability.models';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { RetentionService } from '../../../core/services/retention/retention.service';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 @Component({
   imports: [
@@ -28,6 +31,7 @@ import { RetentionService } from '../../../core/services/retention/retention.ser
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    MatSortModule,
     MatTableModule,
   ],
   selector: 'app-settings-page',
@@ -38,6 +42,7 @@ export class SettingsPageComponent {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly retentionService = inject(RetentionService);
+  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly storageColumns = [
@@ -57,10 +62,58 @@ export class SettingsPageComponent {
 
   protected readonly inspection = signal<StorageInspectionDto | null>(null);
   protected readonly lastPurgeResult = signal<RetentionPurgeResultDto | null>(null);
+  protected readonly tablesSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly overridesSort = signal<Sort>({ active: '', direction: '' });
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
   protected readonly isPurging = signal(false);
   protected readonly isAdmin = computed(() => Boolean(this.authService.currentUser()?.isAdmin));
+
+  protected readonly sortedTables = computed(() => {
+    const items = [...(this.inspection()?.tables ?? [])];
+    const { active, direction } = this.tablesSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'tableName':
+          return a.tableName.localeCompare(b.tableName) * factor;
+        case 'category':
+          return a.category.localeCompare(b.category) * factor;
+        case 'retentionPolicySummary':
+          return a.retentionPolicySummary.localeCompare(b.retentionPolicySummary) * factor;
+        case 'totalRows':
+          return (a.totalRows - b.totalRows) * factor;
+        case 'estimatedSizeBytes':
+          return ((a.estimatedSizeBytes ?? -1) - (b.estimatedSizeBytes ?? -1)) * factor;
+        case 'expiredRows':
+          return (a.expiredRows - b.expiredRows) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
+
+  protected readonly sortedOverrides = computed(() => {
+    const items = [...(this.inspection()?.applicationOverrides ?? [])];
+    const { active, direction } = this.overridesSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'applicationName':
+          return a.applicationName.localeCompare(b.applicationName) * factor;
+        case 'logRetentionDays':
+          return ((a.logRetentionDays ?? -1) - (b.logRetentionDays ?? -1)) * factor;
+        case 'requestRetentionDays':
+          return ((a.requestRetentionDays ?? -1) - (b.requestRetentionDays ?? -1)) * factor;
+        case 'issueRetentionDays':
+          return ((a.issueRetentionDays ?? -1) - (b.issueRetentionDays ?? -1)) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
 
   protected readonly form = this.fb.nonNullable.group({
     logRetentionDays: [14, [Validators.required, Validators.min(1), Validators.max(3650)]],
@@ -139,23 +192,42 @@ export class SettingsPageComponent {
   purgeExpiredNow(): void {
     if (this.isPurging()) return;
 
-    this.isPurging.set(true);
-    this.retentionService
-      .purgeExpired()
-      .pipe(finalize(() => this.isPurging.set(false)))
-      .subscribe({
-        next: (result) => {
-          this.lastPurgeResult.set(result);
-          this.snackBar.open(`Purged ${result.totalDeleted} expired rows.`, 'Close', {
-            duration: 3500,
-          });
-          this.loadInspection();
-        },
-        error: (err) => {
-          this.snackBar.open(apiErrorMessage(err, 'Failed to purge expired telemetry.'), 'Close', {
-            duration: 3000,
-          });
-        },
-      });
+    const ref = this.dialog.open(ConfirmDialogComponent, {
+      width: '440px',
+      maxWidth: '95vw',
+      data: {
+        title: 'Purge Expired Telemetry',
+        message:
+          'Permanently delete all expired logs, inbound requests, trace spans, and orphaned source maps matching the retention policy?',
+        confirmText: 'Purge',
+        isDestructive: true,
+      },
+    });
+
+    ref.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed || this.isPurging()) return;
+      this.isPurging.set(true);
+      this.retentionService
+        .purgeExpired()
+        .pipe(finalize(() => this.isPurging.set(false)))
+        .subscribe({
+          next: (result) => {
+            this.lastPurgeResult.set(result);
+            this.snackBar.open(`Purged ${result.totalDeleted} expired rows.`, 'Close', {
+              duration: 3500,
+            });
+            this.loadInspection();
+          },
+          error: (err) => {
+            this.snackBar.open(
+              apiErrorMessage(err, 'Failed to purge expired telemetry.'),
+              'Close',
+              {
+                duration: 3000,
+              },
+            );
+          },
+        });
+    });
   }
 }

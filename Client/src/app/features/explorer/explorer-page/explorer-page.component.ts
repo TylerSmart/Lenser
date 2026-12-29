@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,6 +13,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -48,6 +49,7 @@ import { RequestDetailDialogComponent } from '../request-detail-dialog/request-d
     MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatSortModule,
     MatTableModule,
     MatTabsModule,
   ],
@@ -104,16 +106,93 @@ export class ExplorerPageComponent {
   protected readonly endpointSortBy = signal<'impact' | 'p95' | 'errors' | 'volume'>('impact');
 
   protected readonly requests = signal<InboundRequestSummaryDto[]>([]);
+  protected readonly requestsSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly sortedRequests = computed(() => {
+    const items = [...this.requests()];
+    const { active, direction } = this.requestsSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'timestamp':
+          return (Date.parse(a.timestamp) - Date.parse(b.timestamp)) * factor;
+        case 'request':
+          return `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`) * factor;
+        case 'statusCode':
+          return (a.statusCode - b.statusCode) * factor;
+        case 'applicationName':
+          return a.applicationName.localeCompare(b.applicationName) * factor;
+        case 'clientIp':
+          return (a.clientIp ?? '').localeCompare(b.clientIp ?? '') * factor;
+        case 'durationMs':
+          return (a.durationMs - b.durationMs) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly requestsTotal = signal(0);
   protected readonly requestsPageIndex = signal(0);
   protected readonly requestsPageSize = signal(25);
 
   protected readonly logs = signal<LogEntryDto[]>([]);
+  protected readonly logsSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly sortedLogs = computed(() => {
+    const items = [...this.logs()];
+    const { active, direction } = this.logsSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'timestamp':
+          return (Date.parse(a.timestamp) - Date.parse(b.timestamp)) * factor;
+        case 'level':
+          return this.formatLevel(a.level).localeCompare(this.formatLevel(b.level)) * factor;
+        case 'sourceRole':
+          return (
+            this.formatRole(a.sourceRole).localeCompare(this.formatRole(b.sourceRole)) * factor
+          );
+        case 'applicationName':
+          return a.applicationName.localeCompare(b.applicationName) * factor;
+        case 'category':
+          return a.category.localeCompare(b.category) * factor;
+        case 'message':
+          return a.message.localeCompare(b.message) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly logsTotal = signal(0);
   protected readonly logsPageIndex = signal(0);
   protected readonly logsPageSize = signal(25);
 
   protected readonly endpoints = signal<EndpointPerformanceDto[]>([]);
+  protected readonly endpointsSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly sortedEndpoints = computed(() => {
+    const items = [...this.endpoints()];
+    const { active, direction } = this.endpointsSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'endpoint':
+          return `${a.method} ${a.endpoint}`.localeCompare(`${b.method} ${b.endpoint}`) * factor;
+        case 'applicationName':
+          return a.applicationName.localeCompare(b.applicationName) * factor;
+        case 'requestCount':
+          return (a.requestCount - b.requestCount) * factor;
+        case 'errorRate':
+          return (a.errorRatePercent - b.errorRatePercent) * factor;
+        case 'latency':
+          return (a.p95DurationMs - b.p95DurationMs) * factor;
+        case 'sqlPerReq':
+          return (a.avgSqlSpansPerReq - b.avgSqlSpansPerReq) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly endpointsTotal = signal(0);
   protected readonly endpointsPageIndex = signal(0);
   protected readonly endpointsPageSize = signal(25);

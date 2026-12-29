@@ -4,12 +4,14 @@ import {
   DestroyRef,
   ElementRef,
   OnInit,
+  afterRenderEffect,
   effect,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatRippleModule } from '@angular/material/core';
@@ -70,6 +72,7 @@ const DEFAULT_NOTIFICATION_META: NotificationCardMeta = {
   selector: 'app-notification-bell',
   imports: [
     DatePipe,
+    MatBadgeModule,
     MatButtonModule,
     MatCardModule,
     MatDividerModule,
@@ -89,6 +92,7 @@ export class NotificationBellComponent implements OnInit {
   private readonly pwaService = inject(PwaService, { optional: true });
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   private readonly menuTrigger = viewChild(MatMenuTrigger);
   private readonly menuSurface = viewChild<ElementRef<HTMLElement>>('notifMenuSurface');
@@ -100,6 +104,12 @@ export class NotificationBellComponent implements OnInit {
   constructor() {
     effect(() => {
       void this.pwaService?.setAppBadge?.(this.unreadCount());
+    });
+
+    afterRenderEffect(() => {
+      this.unreadCount();
+      const badgeEl = this.hostRef.nativeElement.querySelector('.mat-badge-content');
+      badgeEl?.setAttribute('data-testid', 'notification-unread-badge');
     });
 
     effect((onCleanup) => {

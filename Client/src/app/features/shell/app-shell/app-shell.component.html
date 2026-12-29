@@ -1,7 +1,7 @@
 <div class="shell-layout">
   <a class="skip-link" href="#main-content">Skip to content</a>
 
-  <header class="top-bar">
+  <mat-toolbar class="top-bar">
     <a class="brand-section" routerLink="/dashboard" [attr.aria-label]="appName + ' home'">
       <span
         class="brand-badge"
@@ -35,20 +35,21 @@
         mat-button
         routerLink="/issues"
         routerLinkActive="active-nav-link"
-        class="nav-link"
+        class="nav-link nav-issues-link"
         aria-label="Issues"
         matTooltip="Issues"
         [matTooltipShowDelay]="350"
       >
-        <mat-icon aria-hidden="true">bug_report</mat-icon>
+        <mat-icon
+          aria-hidden="false"
+          class="nav-badged-icon"
+          [matBadge]="openIssueCount() > 99 ? '99+' : openIssueCount()"
+          [matBadgeHidden]="openIssueCount() === 0"
+          matBadgeColor="primary"
+        >
+          bug_report
+        </mat-icon>
         <span class="nav-label">Issues</span>
-        @if (openIssueCount() > 0) {
-          <span class="nav-count-badge" data-testid="nav-issues-count"
-            ><span class="nav-count-text">{{
-              openIssueCount() > 99 ? '99+' : openIssueCount()
-            }}</span></span
-          >
-        }
       </a>
       <a
         mat-button
@@ -126,20 +127,21 @@
         mat-button
         routerLink="/alarms"
         routerLinkActive="active-nav-link"
-        class="nav-link"
+        class="nav-link nav-alarms-link"
         aria-label="Alarms"
         matTooltip="Alarms"
         [matTooltipShowDelay]="350"
       >
-        <mat-icon aria-hidden="true">crisis_alert</mat-icon>
+        <mat-icon
+          aria-hidden="false"
+          class="nav-badged-icon"
+          [matBadge]="activeIncidentCount() > 99 ? '99+' : activeIncidentCount()"
+          [matBadgeHidden]="activeIncidentCount() === 0"
+          matBadgeColor="warn"
+        >
+          crisis_alert
+        </mat-icon>
         <span class="nav-label">Alarms</span>
-        @if (activeIncidentCount() > 0) {
-          <span class="nav-count-badge alarm-badge" data-testid="nav-alarms-count"
-            ><span class="nav-count-text">{{
-              activeIncidentCount() > 99 ? '99+' : activeIncidentCount()
-            }}</span></span
-          >
-        }
       </a>
       <a
         mat-button
@@ -362,7 +364,7 @@
         </button>
       </mat-menu>
     </div>
-  </header>
+  </mat-toolbar>
 
   @if (!hideContextBar()) {
     <!-- Global Application, Environment & Time-Range Filter Strip -->
@@ -442,28 +444,36 @@
       </mat-form-field>
 
       @if (contextService.selectedTimeRange() === 'custom') {
-        <label class="custom-date-wrap">
-          <span class="sr-only">Custom start date and time</span>
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="context-field context-date-field compact-mat-field"
+        >
+          <mat-label>From</mat-label>
           <input
+            matInput
             type="datetime-local"
-            class="custom-datetime-input"
             aria-label="Custom start date and time"
             [value]="contextService.customFrom?.() ?? ''"
             (change)="onCustomFromEvent($event)"
             data-testid="shell-custom-from"
           />
-        </label>
-        <label class="custom-date-wrap">
-          <span class="sr-only">Custom end date and time</span>
+        </mat-form-field>
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="context-field context-date-field compact-mat-field"
+        >
+          <mat-label>To</mat-label>
           <input
+            matInput
             type="datetime-local"
-            class="custom-datetime-input"
             aria-label="Custom end date and time"
             [value]="contextService.customTo?.() ?? ''"
             (change)="onCustomToEvent($event)"
             data-testid="shell-custom-to"
           />
-        </label>
+        </mat-form-field>
       }
 
       <mat-form-field
@@ -556,6 +566,7 @@
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-bottom-nav" aria-label="Mobile Navigation" data-testid="mobile-bottom-nav">
     <a
+      matRipple
       routerLink="/dashboard"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"
@@ -565,15 +576,24 @@
       <span>Overview</span>
     </a>
     <a
+      matRipple
       routerLink="/issues"
       routerLinkActive="mobile-active"
-      class="mobile-nav-item"
+      class="mobile-nav-item mobile-issues-link"
       aria-label="Issues"
     >
-      <mat-icon>bug_report</mat-icon>
+      <mat-icon
+        aria-hidden="false"
+        [matBadge]="openIssueCount() > 99 ? '99+' : openIssueCount()"
+        [matBadgeHidden]="openIssueCount() === 0"
+        matBadgeColor="primary"
+      >
+        bug_report
+      </mat-icon>
       <span>Issues</span>
     </a>
     <a
+      matRipple
       routerLink="/explorer"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"
@@ -583,6 +603,7 @@
       <span>Explorer</span>
     </a>
     <a
+      matRipple
       routerLink="/hosts"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"
@@ -592,15 +613,24 @@
       <span>Hosts</span>
     </a>
     <a
+      matRipple
       routerLink="/alarms"
       routerLinkActive="mobile-active"
-      class="mobile-nav-item"
+      class="mobile-nav-item mobile-alarms-link"
       aria-label="Alarms"
     >
-      <mat-icon>crisis_alert</mat-icon>
+      <mat-icon
+        aria-hidden="false"
+        [matBadge]="activeIncidentCount() > 99 ? '99+' : activeIncidentCount()"
+        [matBadgeHidden]="activeIncidentCount() === 0"
+        matBadgeColor="warn"
+      >
+        crisis_alert
+      </mat-icon>
       <span>Alarms</span>
     </a>
     <a
+      matRipple
       routerLink="/settings"
       routerLinkActive="mobile-active"
       class="mobile-nav-item"

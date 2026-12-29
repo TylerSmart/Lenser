@@ -92,35 +92,39 @@
     </form>
   }
 
+  <mat-divider></mat-divider>
+
   <div class="artifacts-section">
     <h3>Uploaded Source Maps ({{ artifacts().length }})</h3>
     @if (artifacts().length === 0) {
       <p class="empty-note">No source maps uploaded yet.</p>
     } @else {
-      <div class="artifact-list">
+      <mat-list class="artifact-list" aria-label="Uploaded source maps">
         @for (item of artifacts(); track item.id) {
-          <div class="artifact-row">
-            <div class="artifact-info">
-              <strong>{{ item.minifiedFilePath }}</strong>
-              <div class="artifact-meta">
-                <span>{{ item.applicationName }}</span>
-                <span>{{ formatVersion(item.appVersion) }}</span>
-                <span>{{ item.uploadedAt | date: 'short' }}</span>
+          <mat-list-item class="artifact-row">
+            <div class="artifact-row-inner">
+              <div class="artifact-info">
+                <strong>{{ item.minifiedFilePath }}</strong>
+                <div class="artifact-meta">
+                  <span>{{ item.applicationName }}</span>
+                  <span>{{ formatVersion(item.appVersion) }}</span>
+                  <span>{{ item.uploadedAt | date: 'short' }}</span>
+                </div>
               </div>
+              @if (isAdmin()) {
+                <button
+                  type="button"
+                  mat-icon-button
+                  aria-label="Delete source map"
+                  (click)="deleteArtifact(item)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              }
             </div>
-            @if (isAdmin()) {
-              <button
-                type="button"
-                mat-icon-button
-                aria-label="Delete source map"
-                (click)="deleteArtifact(item.id)"
-              >
-                <mat-icon>delete</mat-icon>
-              </button>
-            }
-          </div>
+          </mat-list-item>
         }
-      </div>
+      </mat-list>
     }
   </div>
 </mat-dialog-content>

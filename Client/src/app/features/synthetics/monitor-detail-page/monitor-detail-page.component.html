@@ -1,7 +1,7 @@
 <div class="monitor-detail-page">
   <div class="page-header">
     <div>
-      <a class="back-link" routerLink="/monitors">
+      <a mat-button class="back-link" routerLink="/monitors">
         <mat-icon aria-hidden="true">arrow_back</mat-icon>
         <span>All Monitors</span>
       </a>
@@ -85,19 +85,21 @@
       <div class="app-table-scroll">
         <table
           mat-table
-          [dataSource]="data.checkHistory"
+          [dataSource]="pagedHistory()"
+          matSort
+          (matSortChange)="onSortChange($event)"
           class="app-data-table mobile-stack-table"
           aria-label="Monitor check executions"
         >
           <ng-container matColumnDef="timestamp">
-            <th mat-header-cell *matHeaderCellDef>Time</th>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Time</th>
             <td mat-cell *matCellDef="let pt" class="nowrap-cell" data-label="Time">
               {{ pt.timestamp | date: 'short' }}
             </td>
           </ng-container>
 
           <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
             <td mat-cell *matCellDef="let pt" data-label="Status">
               <span
                 class="pill status-pill"
@@ -109,28 +111,28 @@
           </ng-container>
 
           <ng-container matColumnDef="statusCode">
-            <th mat-header-cell *matHeaderCellDef>HTTP</th>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>HTTP</th>
             <td mat-cell *matCellDef="let pt" data-label="HTTP">
               {{ pt.statusCode ?? '—' }}
             </td>
           </ng-container>
 
           <ng-container matColumnDef="latencyMs">
-            <th mat-header-cell *matHeaderCellDef class="num-col">Latency</th>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">Latency</th>
             <td mat-cell *matCellDef="let pt" class="num-col nowrap-cell" data-label="Latency">
               {{ pt.latencyMs | number: '1.0-1' }} ms
             </td>
           </ng-container>
 
           <ng-container matColumnDef="sslDaysRemaining">
-            <th mat-header-cell *matHeaderCellDef>TLS Days</th>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>TLS Days</th>
             <td mat-cell *matCellDef="let pt" data-label="TLS Days">
               {{ pt.sslDaysRemaining !== null ? pt.sslDaysRemaining + 'd' : '—' }}
             </td>
           </ng-container>
 
           <ng-container matColumnDef="errorMessage">
-            <th mat-header-cell *matHeaderCellDef>Error</th>
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Error</th>
             <td mat-cell *matCellDef="let pt" class="err-cell" data-label="Error">
               {{ pt.errorMessage || '—' }}
             </td>
@@ -140,6 +142,15 @@
           <tr mat-row *matRowDef="let pt; columns: checkColumns"></tr>
         </table>
       </div>
+      <mat-paginator
+        [length]="sortedHistory().length"
+        [pageIndex]="pageIndex()"
+        [pageSize]="pageSize()"
+        [pageSizeOptions]="[10, 25, 50]"
+        showFirstLastButtons
+        aria-label="Select check executions page"
+        (page)="onPageChange($event)"
+      />
     </mat-card>
   }
 </div>

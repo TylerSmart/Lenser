@@ -1,12 +1,26 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
+import { MatRippleModule } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
+import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import {
   ActivatedRouteSnapshot,
@@ -69,11 +83,15 @@ function hasFullWidthData(route: ActivatedRouteSnapshot): boolean {
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
+    MatBadgeModule,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatMenuModule,
+    MatRippleModule,
     MatSelectModule,
+    MatToolbarModule,
     MatTooltipModule,
     MatDividerModule,
     NotificationBellComponent,
@@ -81,6 +99,9 @@ function hasFullWidthData(route: ActivatedRouteSnapshot): boolean {
   selector: 'app-shell',
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.scss',
+  host: {
+    '(window:keydown)': 'onGlobalKeydown($event)',
+  },
 })
 export class AppShellComponent {
   protected readonly appName = APP_NAME;
@@ -99,6 +120,7 @@ export class AppShellComponent {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   protected readonly isRemountingOutlet = signal<boolean>(false);
   protected readonly isAppSelectionCleared = signal<boolean>(false);
@@ -112,13 +134,6 @@ export class AppShellComponent {
     return this.liveTailService.latestAlarms().find((a) => !dismissed.has(a.id)) ?? null;
   });
 
-  private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      this.openGlobalSearch();
-    }
-  };
-
   constructor() {
     this.contextService.loadApplications();
 
@@ -126,9 +141,17 @@ export class AppShellComponent {
       void this.liveTailService.connect();
     }
 
-    if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this.handleKeyDown);
-    }
+    afterRenderEffect(() => {
+      this.openIssueCount();
+      this.activeIncidentCount();
+      const root = this.hostRef.nativeElement;
+      root
+        .querySelector('.desktop-nav .nav-issues-link .mat-badge-content')
+        ?.setAttribute('data-testid', 'nav-issues-count');
+      root
+        .querySelector('.desktop-nav .nav-alarms-link .mat-badge-content')
+        ?.setAttribute('data-testid', 'nav-alarms-count');
+    });
 
     effect(() => {
       const appIds = this.contextService.selectedApplicationIds();
@@ -162,9 +185,6 @@ export class AppShellComponent {
       });
 
     this.destroyRef.onDestroy(() => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('keydown', this.handleKeyDown);
-      }
       if (this.remountTimerId !== null) {
         clearTimeout(this.remountTimerId);
         this.remountTimerId = null;
@@ -323,6 +343,13 @@ export class AppShellComponent {
 
   onGranularitySelectionChange(granularity: TimeGranularityPreset): void {
     this.contextService.setGranularity(granularity);
+  }
+
+  onGlobalKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.openGlobalSearch();
+    }
   }
 
   openGlobalSearch(): void {

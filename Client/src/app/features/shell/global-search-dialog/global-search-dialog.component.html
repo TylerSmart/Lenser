@@ -1,44 +1,55 @@
-<div class="search-dialog-container">
+<div class="search-dialog-container" data-testid="global-search-dialog">
   <div class="search-input-wrapper">
-    <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
-    <input
-      #searchInput
-      id="global-search-input"
-      type="search"
-      class="dialog-search-input"
-      data-testid="global-search-input"
-      aria-label="Global observability search"
-      placeholder="Search TraceId, ClientIp, path, exception, or host..."
-      [value]="query()"
-      (input)="onQueryInput($event)"
-      cdkFocusInitial
-    />
-    @if (isSearching()) {
-      <mat-spinner diameter="20" class="search-spinner"></mat-spinner>
-    } @else if (query().trim().length > 0) {
-      <button
-        mat-icon-button
-        type="button"
-        class="clear-query-btn compact-icon-btn"
-        aria-label="Clear search query"
-        (click)="clearQuery()"
-      >
-        <mat-icon>backspace</mat-icon>
-      </button>
-      <span class="search-action-divider" aria-hidden="true"></span>
-    }
-    <button
-      mat-icon-button
-      type="button"
-      class="close-btn compact-icon-btn"
-      aria-label="Close search"
-      (click)="dialogRef.close()"
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      class="search-form-field compact-mat-field"
     >
-      <mat-icon>close</mat-icon>
-    </button>
+      <mat-icon matPrefix class="search-icon" aria-hidden="true">search</mat-icon>
+      <input
+        matInput
+        #searchInput
+        id="global-search-input"
+        type="search"
+        class="dialog-search-input"
+        data-testid="global-search-input"
+        aria-label="Global observability search"
+        placeholder="Search TraceId, ClientIp, path, exception, or host..."
+        [value]="query()"
+        (input)="onQueryInput($event)"
+        cdkFocusInitial
+      />
+      <div matSuffix class="search-suffix-actions">
+        @if (isSearching()) {
+          <mat-spinner diameter="20" class="search-spinner"></mat-spinner>
+        } @else if (query().trim().length > 0) {
+          <button
+            mat-icon-button
+            type="button"
+            class="clear-query-btn compact-icon-btn"
+            aria-label="Clear search query"
+            (click)="clearQuery()"
+            (keydown.enter)="$event.stopPropagation()"
+          >
+            <mat-icon>backspace</mat-icon>
+          </button>
+          <mat-divider [vertical]="true" class="search-action-divider"></mat-divider>
+        }
+        <button
+          mat-icon-button
+          type="button"
+          class="close-btn compact-icon-btn"
+          aria-label="Close search"
+          (click)="dialogRef.close()"
+          (keydown.enter)="$event.stopPropagation()"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </mat-form-field>
   </div>
 
-  <div class="results-list" role="listbox" aria-label="Search results">
+  <mat-action-list class="results-list" role="listbox" aria-label="Search results">
     @for (
       entry of paletteEntries();
       track entry.entryKind + '-' + entry.item.id;
@@ -50,47 +61,55 @@
 
       @if (entry.entryKind === 'action') {
         <button
+          mat-list-item
           type="button"
           class="result-item"
           [class.active]="idx === activeIndex()"
+          [activated]="idx === activeIndex()"
           data-testid="global-search-quick-action"
           role="option"
           [attr.aria-selected]="idx === activeIndex()"
           (mouseenter)="activeIndex.set(idx)"
           (click)="openAction(entry.item)"
         >
-          <span class="item-icon-wrapper type-action" aria-hidden="true">
-            <mat-icon>{{ entry.item.icon }}</mat-icon>
+          <span class="result-item-inner">
+            <span class="item-icon-wrapper type-action" aria-hidden="true">
+              <mat-icon>{{ entry.item.icon }}</mat-icon>
+            </span>
+            <span class="item-content">
+              <span class="item-title">{{ entry.item.title }}</span>
+              <span class="item-subtitle">{{ entry.item.subtitle }}</span>
+            </span>
+            <span class="item-type-badge">Jump</span>
           </span>
-          <span class="item-content">
-            <span class="item-title">{{ entry.item.title }}</span>
-            <span class="item-subtitle">{{ entry.item.subtitle }}</span>
-          </span>
-          <span class="item-type-badge">Jump</span>
         </button>
       } @else {
         <button
+          mat-list-item
           type="button"
           class="result-item"
           [class.active]="idx === activeIndex()"
+          [activated]="idx === activeIndex()"
           data-testid="global-search-hit"
           role="option"
           [attr.aria-selected]="idx === activeIndex()"
           (mouseenter)="activeIndex.set(idx)"
           (click)="openHit(entry.item)"
         >
-          <span
-            class="item-icon-wrapper"
-            [class]="getHitBadgeClass(entry.item.kind)"
-            aria-hidden="true"
-          >
-            <mat-icon>{{ getHitIcon(entry.item.kind) }}</mat-icon>
+          <span class="result-item-inner">
+            <span
+              class="item-icon-wrapper"
+              [class]="getHitBadgeClass(entry.item.kind)"
+              aria-hidden="true"
+            >
+              <mat-icon>{{ getHitIcon(entry.item.kind) }}</mat-icon>
+            </span>
+            <span class="item-content">
+              <span class="item-title">{{ entry.item.title }}</span>
+              <span class="item-subtitle">{{ entry.item.subtitle }}</span>
+            </span>
+            <span class="item-type-badge">{{ entry.item.kind }}</span>
           </span>
-          <span class="item-content">
-            <span class="item-title">{{ entry.item.title }}</span>
-            <span class="item-subtitle">{{ entry.item.subtitle }}</span>
-          </span>
-          <span class="item-type-badge">{{ entry.item.kind }}</span>
         </button>
       }
     }
@@ -104,7 +123,7 @@
         <p class="empty-hint">No matching traces, exception issues, or host nodes found.</p>
       </div>
     }
-  </div>
+  </mat-action-list>
 
   <footer class="dialog-footer">
     <div class="shortcut-hints">

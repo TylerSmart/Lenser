@@ -28,17 +28,22 @@
         @for (app of applications(); track app.id) {
           <mat-card
             class="app-item-card"
-            tabindex="0"
-            role="button"
             [class.selected-app]="selectedAppId() === app.id"
             [class.warn-card]="formatHealth(app.healthStatus) === 'Warning'"
             [class.err-card]="formatHealth(app.healthStatus) === 'Critical'"
-            (click)="selectApplication(app.id)"
-            (keydown.enter)="selectApplication(app.id)"
           >
             <div class="app-item-top">
               <div class="app-item-title">
-                <strong>{{ app.name }}</strong>
+                <button
+                  type="button"
+                  mat-button
+                  class="app-select-btn compact-btn"
+                  data-testid="app-select-btn"
+                  [attr.aria-pressed]="selectedAppId() === app.id"
+                  (click)="selectApplication(app.id)"
+                >
+                  <span>{{ app.name }}</span>
+                </button>
                 <span class="env-pill">{{ formatEnv(app.environment) }}</span>
                 @if (app.isSystemSelfMonitor) {
                   <span class="system-pill">System Self-Monitor</span>
@@ -75,23 +80,31 @@
                   <span class="health-reason-text">{{ app.healthSignals![0].detail }}</span>
                 </div>
 
-                <div class="health-signal-chips">
+                <mat-chip-set
+                  class="health-signal-chips compact-mat-chips"
+                  aria-label="Application health signals"
+                >
                   @for (sig of app.healthSignals!; track sig.code) {
                     <a
+                      mat-chip
                       class="health-signal-chip"
                       data-testid="app-health-signal-chip"
                       [class.critical-chip]="sig.severity === 'critical'"
                       [routerLink]="[sig.actionRoute]"
                       [queryParams]="sig.actionQueryParams"
                       [matTooltip]="sig.detail"
-                      (click)="$event.stopPropagation(); selectAppContext(app.id)"
+                      (click)="selectAppContext(app.id)"
                     >
-                      <mat-icon aria-hidden="true">{{ signalIcon(sig.code) }}</mat-icon>
+                      <mat-icon matChipAvatar aria-hidden="true">{{
+                        signalIcon(sig.code)
+                      }}</mat-icon>
                       <span>{{ sig.label }}</span>
-                      <mat-icon class="chip-arrow" aria-hidden="true">arrow_forward</mat-icon>
+                      <mat-icon matChipTrailingIcon class="chip-arrow" aria-hidden="true"
+                        >arrow_forward</mat-icon
+                      >
                     </a>
                   }
-                </div>
+                </mat-chip-set>
               </div>
             }
 
@@ -130,11 +143,7 @@
                   </button>
                 }
                 @if (isAdmin()) {
-                  <button
-                    type="button"
-                    mat-stroked-button
-                    (click)="$event.stopPropagation(); openEditDialog(app)"
-                  >
+                  <button type="button" mat-stroked-button (click)="openEditDialog(app)">
                     <mat-icon>edit</mat-icon>
                     <span>Edit</span>
                   </button>
@@ -147,7 +156,7 @@
                         ? 'Built-in self-monitoring app cannot be deleted'
                         : 'Delete application'
                     "
-                    (click)="$event.stopPropagation(); deleteApplication(app)"
+                    (click)="deleteApplication(app)"
                   >
                     <mat-icon>delete</mat-icon>
                     <span>Delete</span>
@@ -199,35 +208,83 @@
                   No ingestion keys created yet for {{ app.name }}. Click "Create Key" to mint one.
                 </p>
               } @else {
-                <div class="keys-list">
-                  @for (key of keys(); track key.id) {
-                    <div class="key-row" [class.revoked-key]="!!key.revokedAt">
-                      <div class="key-main">
-                        <div class="key-title-row">
-                          <strong>{{ key.name }}</strong>
-                          <span class="type-pill">{{ formatKeyType(key.keyType) }}</span>
-                          @if (key.revokedAt) {
-                            <span class="revoked-pill">Revoked</span>
-                          }
-                        </div>
-                        <div class="key-meta">
-                          <code>{{ key.keyPrefix }}...</code>
-                          <span>{{ key.rateLimitRps }} req/s</span>
-                          @if (key.lastUsedAt) {
-                            <span>Last used: {{ key.lastUsedAt | date: 'short' }}</span>
-                          } @else {
-                            <span>Never used</span>
-                          }
-                        </div>
-                      </div>
+                <div class="app-table-card">
+                  <div class="app-table-scroll">
+                    <table
+                      mat-table
+                      [dataSource]="sortedKeys()"
+                      matSort
+                      (matSortChange)="keysSort.set($event)"
+                      class="app-data-table mobile-stack-table"
+                      data-testid="ingestion-keys-table"
+                      aria-label="Ingestion keys"
+                    >
+                      <ng-container matColumnDef="name">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
+                        <td mat-cell *matCellDef="let key" class="mobile-primary-cell">
+                          <div class="key-title-row">
+                            <strong>{{ key.name }}</strong>
+                            @if (key.revokedAt) {
+                              <span class="revoked-pill">Revoked</span>
+                            }
+                          </div>
+                        </td>
+                      </ng-container>
 
-                      @if (!key.revokedAt) {
-                        <button type="button" mat-stroked-button (click)="revokeKey(app, key)">
-                          Revoke
-                        </button>
-                      }
-                    </div>
-                  }
+                      <ng-container matColumnDef="keyType">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Type</th>
+                        <td mat-cell *matCellDef="let key" data-label="Type">
+                          <span class="type-pill">{{ formatKeyType(key.keyType) }}</span>
+                        </td>
+                      </ng-container>
+
+                      <ng-container matColumnDef="keyPrefix">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Prefix</th>
+                        <td mat-cell *matCellDef="let key" class="nowrap-cell" data-label="Prefix">
+                          <code>{{ key.keyPrefix }}...</code>
+                        </td>
+                      </ng-container>
+
+                      <ng-container matColumnDef="rateLimitRps">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header class="num-col">
+                          Rate Limit
+                        </th>
+                        <td mat-cell *matCellDef="let key" class="num-col" data-label="Rate Limit">
+                          {{ key.rateLimitRps }} req/s
+                        </td>
+                      </ng-container>
+
+                      <ng-container matColumnDef="lastUsedAt">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Last Used</th>
+                        <td
+                          mat-cell
+                          *matCellDef="let key"
+                          class="muted-cell"
+                          data-label="Last Used"
+                        >
+                          {{ key.lastUsedAt ? (key.lastUsedAt | date: 'short') : 'Never' }}
+                        </td>
+                      </ng-container>
+
+                      <ng-container matColumnDef="actions">
+                        <th mat-header-cell *matHeaderCellDef class="actions-col">Actions</th>
+                        <td mat-cell *matCellDef="let key" class="actions-col">
+                          @if (!key.revokedAt) {
+                            <button type="button" mat-stroked-button (click)="revokeKey(app, key)">
+                              Revoke
+                            </button>
+                          }
+                        </td>
+                      </ng-container>
+
+                      <tr mat-header-row *matHeaderRowDef="keyColumns"></tr>
+                      <tr
+                        mat-row
+                        *matRowDef="let key; columns: keyColumns"
+                        [class.revoked-key]="!!key.revokedAt"
+                      ></tr>
+                    </table>
+                  </div>
                 </div>
               }
             </mat-card>

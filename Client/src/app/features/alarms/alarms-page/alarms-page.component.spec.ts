@@ -15,8 +15,12 @@ import { AlarmsPageComponent } from './alarms-page.component';
 describe('AlarmsPageComponent', () => {
   let fixture: ComponentFixture<AlarmsPageComponent>;
   let excludeSpy: ReturnType<typeof vi.fn>;
+  let deleteSilenceSpy: ReturnType<typeof vi.fn>;
+  let mockDialog: { open: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    deleteSilenceSpy = vi.fn().mockReturnValue(of(void 0));
+    mockDialog = { open: vi.fn().mockReturnValue({ afterClosed: () => of(true) }) };
     excludeSpy = vi.fn().mockReturnValue(
       of({
         incident: { id: 'inc-2', status: 2 },
@@ -88,6 +92,7 @@ describe('AlarmsPageComponent', () => {
             acknowledgeIncident: vi.fn().mockReturnValue(of({ id: 'inc-1', status: 1 })),
             resolveIncident: vi.fn().mockReturnValue(of({ id: 'inc-1', status: 2 })),
             excludeIncidentEndpoint: excludeSpy,
+            deleteSilence: deleteSilenceSpy,
             evaluateRules: vi
               .fn()
               .mockReturnValue(of({ rulesEvaluated: 7, incidentsTriggered: 1 })),
@@ -135,7 +140,7 @@ describe('AlarmsPageComponent', () => {
             loadState: vi.fn().mockResolvedValue(undefined),
           },
         },
-        { provide: MatDialog, useValue: { open: vi.fn() } },
+        { provide: MatDialog, useValue: mockDialog },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
       ],
     }).compileComponents();
@@ -162,5 +167,32 @@ describe('AlarmsPageComponent', () => {
 
     excludeBtns[0].click();
     expect(excludeSpy).toHaveBeenCalledWith('inc-2');
+  });
+
+  it('confirms before deleting a silence window and aborts when cancelled', () => {
+    const silence = {
+      id: 'sil-1',
+      name: 'Maintenance',
+      applicationId: null,
+      applicationName: null,
+      hostNodeId: null,
+      hostName: null,
+      alarmRuleId: null,
+      alarmRuleName: null,
+      reason: null,
+      startsAt: '2026-12-05T10:00:00Z',
+      endsAt: '2026-12-05T11:00:00Z',
+      createdAt: '2026-12-05T10:00:00Z',
+      isActive: true,
+    };
+
+    mockDialog.open.mockReturnValueOnce({ afterClosed: () => of(false) });
+    fixture.componentInstance.deleteSilence(silence);
+    expect(mockDialog.open).toHaveBeenCalled();
+    expect(deleteSilenceSpy).not.toHaveBeenCalled();
+
+    mockDialog.open.mockReturnValueOnce({ afterClosed: () => of(true) });
+    fixture.componentInstance.deleteSilence(silence);
+    expect(deleteSilenceSpy).toHaveBeenCalledWith('sil-1');
   });
 });

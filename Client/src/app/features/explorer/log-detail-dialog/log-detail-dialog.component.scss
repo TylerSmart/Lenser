@@ -4,6 +4,10 @@
   gap: 0.9rem;
   min-width: 0;
   width: 100%;
+
+  > * {
+    flex-shrink: 0;
+  }
 }
 
 .meta-grid {
@@ -93,23 +97,17 @@
   white-space: pre-wrap;
 }
 
-.props-table {
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.5rem;
-  overflow: hidden;
+.props-table-card {
   background: var(--mat-sys-surface-container-lowest);
 }
 
-.prop-row {
-  display: grid;
-  grid-template-columns: minmax(110px, 0.4fr) minmax(0, 1fr);
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.45rem 0.7rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 50%, transparent);
+table.mat-mdc-table.props-table {
+  .mat-mdc-header-cell {
+    padding: 0.45rem 0.7rem;
+  }
 
-  &:last-child {
-    border-bottom: none;
+  .mat-mdc-cell {
+    padding: 0.45rem 0.7rem;
   }
 }
 
@@ -118,6 +116,7 @@
   font-size: 0.8rem;
   color: var(--mat-sys-on-surface-variant);
   overflow-wrap: anywhere;
+  width: 34%;
 }
 
 .prop-val {

@@ -94,88 +94,101 @@
     </div>
   }
 
-  @if (formattedRequestHeaders(); as headers) {
-    <div class="block">
-      <div class="block-header">
-        <span class="block-label">Request Headers (Redacted)</span>
-        <button
-          type="button"
-          mat-icon-button
-          class="compact-icon-btn"
-          data-testid="copy-request-headers-btn"
-          aria-label="Copy request headers"
-          matTooltip="Copy request headers"
-          (click)="copyValue(headers, 'Request headers')"
-        >
-          <mat-icon>content_copy</mat-icon>
-        </button>
-      </div>
-      <pre class="code-box" data-testid="request-headers-pre">{{ headers }}</pre>
-    </div>
-  }
+  @if (
+    formattedRequestHeaders() ||
+    formattedRequestBody() ||
+    formattedResponseHeaders() ||
+    formattedResponseBody()
+  ) {
+    <mat-accordion multi class="detail-accordion">
+      @if (formattedRequestHeaders(); as headers) {
+        <mat-expansion-panel [expanded]="true">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Request Headers (Redacted)</mat-panel-title>
+          </mat-expansion-panel-header>
+          <div class="panel-actions-bar">
+            <button
+              type="button"
+              mat-stroked-button
+              class="compact-copy-btn"
+              data-testid="copy-request-headers-btn"
+              (click)="copyValue(headers, 'Request headers')"
+            >
+              <mat-icon aria-hidden="true">content_copy</mat-icon>
+              <span>Copy Headers</span>
+            </button>
+          </div>
+          <pre class="code-box" data-testid="request-headers-pre">{{ headers }}</pre>
+        </mat-expansion-panel>
+      }
 
-  @if (formattedRequestBody(); as reqBody) {
-    <div class="block">
-      <div class="block-header">
-        <span class="block-label">
-          Request Body (Redacted)
-          @if (detail.isBodyTruncated) {
-            <span class="truncated-pill">Truncated</span>
-          }
-        </span>
-        <button
-          type="button"
-          mat-icon-button
-          class="compact-icon-btn"
-          data-testid="copy-request-body-btn"
-          aria-label="Copy request body"
-          matTooltip="Copy request body"
-          (click)="copyValue(reqBody, 'Request body')"
-        >
-          <mat-icon>content_copy</mat-icon>
-        </button>
-      </div>
-      <pre class="code-box" data-testid="request-body-pre">{{ reqBody }}</pre>
-    </div>
-  }
+      @if (formattedRequestBody(); as reqBody) {
+        <mat-expansion-panel [expanded]="true">
+          <mat-expansion-panel-header>
+            <mat-panel-title>
+              <span>Request Body (Redacted)</span>
+              @if (detail.isBodyTruncated) {
+                <span class="truncated-pill">Truncated</span>
+              }
+            </mat-panel-title>
+          </mat-expansion-panel-header>
+          <div class="panel-actions-bar">
+            <button
+              type="button"
+              mat-stroked-button
+              class="compact-copy-btn"
+              data-testid="copy-request-body-btn"
+              (click)="copyValue(reqBody, 'Request body')"
+            >
+              <mat-icon aria-hidden="true">content_copy</mat-icon>
+              <span>Copy Body</span>
+            </button>
+          </div>
+          <pre class="code-box" data-testid="request-body-pre">{{ reqBody }}</pre>
+        </mat-expansion-panel>
+      }
 
-  @if (formattedResponseHeaders(); as respHeaders) {
-    <div class="block">
-      <div class="block-header">
-        <span class="block-label">Response Headers (Redacted)</span>
-        <button
-          type="button"
-          mat-icon-button
-          class="compact-icon-btn"
-          aria-label="Copy response headers"
-          matTooltip="Copy response headers"
-          (click)="copyValue(respHeaders, 'Response headers')"
-        >
-          <mat-icon>content_copy</mat-icon>
-        </button>
-      </div>
-      <pre class="code-box">{{ respHeaders }}</pre>
-    </div>
-  }
+      @if (formattedResponseHeaders(); as respHeaders) {
+        <mat-expansion-panel [expanded]="true">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Response Headers (Redacted)</mat-panel-title>
+          </mat-expansion-panel-header>
+          <div class="panel-actions-bar">
+            <button
+              type="button"
+              mat-stroked-button
+              class="compact-copy-btn"
+              (click)="copyValue(respHeaders, 'Response headers')"
+            >
+              <mat-icon aria-hidden="true">content_copy</mat-icon>
+              <span>Copy Headers</span>
+            </button>
+          </div>
+          <pre class="code-box">{{ respHeaders }}</pre>
+        </mat-expansion-panel>
+      }
 
-  @if (formattedResponseBody(); as respBody) {
-    <div class="block">
-      <div class="block-header">
-        <span class="block-label">Response Body (Redacted)</span>
-        <button
-          type="button"
-          mat-icon-button
-          class="compact-icon-btn"
-          data-testid="copy-response-body-btn"
-          aria-label="Copy response body"
-          matTooltip="Copy response body"
-          (click)="copyValue(respBody, 'Response body')"
-        >
-          <mat-icon>content_copy</mat-icon>
-        </button>
-      </div>
-      <pre class="code-box" data-testid="response-body-pre">{{ respBody }}</pre>
-    </div>
+      @if (formattedResponseBody(); as respBody) {
+        <mat-expansion-panel [expanded]="true">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Response Body (Redacted)</mat-panel-title>
+          </mat-expansion-panel-header>
+          <div class="panel-actions-bar">
+            <button
+              type="button"
+              mat-stroked-button
+              class="compact-copy-btn"
+              data-testid="copy-response-body-btn"
+              (click)="copyValue(respBody, 'Response body')"
+            >
+              <mat-icon aria-hidden="true">content_copy</mat-icon>
+              <span>Copy Body</span>
+            </button>
+          </div>
+          <pre class="code-box" data-testid="response-body-pre">{{ respBody }}</pre>
+        </mat-expansion-panel>
+      }
+    </mat-accordion>
   }
 </mat-dialog-content>
 

@@ -26,13 +26,9 @@
 }
 
 .back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  text-decoration: none;
-  color: var(--mat-sys-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding-inline: 0.35rem 0.65rem;
+  margin-left: -0.35rem;
+  min-width: 0;
 }
 
 .loading-box {

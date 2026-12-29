@@ -9,6 +9,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -24,6 +25,7 @@ import { InboundRequestDetailDto } from '../../../core/models/observability.mode
     MatDialogContent,
     MatDialogActions,
     MatButtonModule,
+    MatExpansionModule,
     MatIconModule,
     MatTooltipModule,
   ],

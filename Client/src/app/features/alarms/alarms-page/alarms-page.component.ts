@@ -3,8 +3,10 @@ import { Component, computed, effect, inject, signal, untracked, viewChild } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -13,6 +15,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -54,14 +57,17 @@ export interface EvidenceDeepLink {
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
+    MatButtonToggleModule,
     MatCardModule,
     MatCheckboxModule,
+    MatChipsModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
     MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatSortModule,
     MatTableModule,
     MatTabsModule,
     MatTooltipModule,
@@ -139,21 +145,95 @@ export class AlarmsPageComponent {
   protected readonly isSavingSilence = signal(false);
 
   protected readonly incidents = signal<readonly AlarmIncidentDto[]>([]);
+  protected readonly incidentSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly sortedIncidents = computed(() => {
+    const items = [...this.incidents()];
+    const { active, direction } = this.incidentSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'severity':
+          return (this.severityRank(a.severity) - this.severityRank(b.severity)) * factor;
+        case 'incident':
+          return a.title.localeCompare(b.title) * factor;
+        case 'scope': {
+          const aScope = a.applicationName ?? a.hostName ?? '';
+          const bScope = b.applicationName ?? b.hostName ?? '';
+          return aScope.localeCompare(bScope) * factor;
+        }
+        case 'status':
+          return this.formatStatus(a.status).localeCompare(this.formatStatus(b.status)) * factor;
+        case 'triggeredAt':
+          return (Date.parse(a.triggeredAt) - Date.parse(b.triggeredAt)) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly selectedIncidentIds = signal<ReadonlySet<string>>(new Set());
   protected readonly incidentsTotal = signal(0);
   protected readonly incidentsPageIndex = signal(0);
   protected readonly incidentsPageSize = signal(25);
 
   protected readonly rules = signal<readonly AlarmRuleDto[]>([]);
+  protected readonly ruleSort = signal<Sort>({ active: '', direction: '' });
+  protected readonly sortedRules = computed(() => {
+    const items = [...this.rules()];
+    const { active, direction } = this.ruleSort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'name':
+          return a.name.localeCompare(b.name) * factor;
+        case 'ruleType':
+          return (
+            this.formatRuleType(a.ruleType).localeCompare(this.formatRuleType(b.ruleType)) * factor
+          );
+        case 'severity':
+          return (this.severityRank(a.severity) - this.severityRank(b.severity)) * factor;
+        case 'thresholds':
+          return (a.thresholdValue - b.thresholdValue) * factor;
+        case 'state':
+          return (Number(a.isEnabled) - Number(b.isEnabled)) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly silences = signal<readonly AlarmSilenceWindowDto[]>([]);
   protected readonly channels = signal<readonly NotificationChannelDto[]>([]);
 
   protected readonly deliveryLogs = signal<readonly NotificationDeliveryLogDto[]>([]);
+  protected readonly deliverySort = signal<Sort>({ active: '', direction: '' });
   protected readonly deliveryPageIndex = signal(0);
   protected readonly deliveryPageSize = signal(10);
+  protected readonly sortedDeliveryLogs = computed(() => {
+    const items = [...this.deliveryLogs()];
+    const { active, direction } = this.deliverySort();
+    if (!active || !direction) return items;
+    const factor = direction === 'asc' ? 1 : -1;
+    return items.sort((a, b) => {
+      switch (active) {
+        case 'subject':
+          return a.subject.localeCompare(b.subject) * factor;
+        case 'channelName':
+          return a.channelName.localeCompare(b.channelName) * factor;
+        case 'status':
+          return (Number(a.success) - Number(b.success)) * factor;
+        case 'responseSummary':
+          return (a.responseSummary ?? '').localeCompare(b.responseSummary ?? '') * factor;
+        case 'deliveredAt':
+          return (Date.parse(a.deliveredAt) - Date.parse(b.deliveredAt)) * factor;
+        default:
+          return 0;
+      }
+    });
+  });
   protected readonly pagedDeliveryLogs = computed(() => {
     const start = this.deliveryPageIndex() * this.deliveryPageSize();
-    return this.deliveryLogs().slice(start, start + this.deliveryPageSize());
+    return this.sortedDeliveryLogs().slice(start, start + this.deliveryPageSize());
   });
 
   protected readonly silenceForm = this.fb.nonNullable.group({
@@ -463,18 +543,50 @@ export class AlarmsPageComponent {
       });
   }
 
+  private severityRank(severity: number | string): number {
+    switch (this.formatSeverity(severity)) {
+      case 'Info':
+        return 0;
+      case 'Warning':
+        return 1;
+      case 'Critical':
+        return 2;
+      default:
+        return 3;
+    }
+  }
+
+  onDeliverySortChange(sort: Sort): void {
+    this.deliverySort.set(sort);
+    this.deliveryPageIndex.set(0);
+  }
+
   deleteSilence(silence: AlarmSilenceWindowDto): void {
     if (!this.alarmService.deleteSilence) return;
-    this.alarmService.deleteSilence(silence.id).subscribe({
-      next: () => {
-        this.snackBar.open('Silence window removed.', 'Close', { duration: 2200 });
-        this.loadAll();
+    const ref = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      maxWidth: '95vw',
+      data: {
+        title: 'Remove Silence Window',
+        message: `Remove silence window "${silence.name}"? Matching alarms will resume firing notifications immediately.`,
+        confirmText: 'Remove',
+        isDestructive: true,
       },
-      error: (err) => {
-        this.snackBar.open(apiErrorMessage(err, 'Failed to delete silence window.'), 'Close', {
-          duration: 3000,
-        });
-      },
+    });
+
+    ref.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed) return;
+      this.alarmService.deleteSilence!(silence.id).subscribe({
+        next: () => {
+          this.snackBar.open('Silence window removed.', 'Close', { duration: 2200 });
+          this.loadAll();
+        },
+        error: (err) => {
+          this.snackBar.open(apiErrorMessage(err, 'Failed to delete silence window.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
     });
   }
 

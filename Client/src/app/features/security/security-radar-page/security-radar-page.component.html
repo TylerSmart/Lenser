@@ -66,18 +66,19 @@
       @if (data.tagBreakdown.length === 0) {
         <p class="empty-note">No threat signatures detected in the selected window.</p>
       } @else {
-        <div class="tag-pills">
+        <mat-chip-set class="tag-pills compact-mat-chips" aria-label="Threat vectors">
           @for (tag of data.tagBreakdown; track tag.tagName) {
             <a
-              class="pill tag-pill pivot-link"
+              mat-chip
+              class="tag-pill pivot-link"
               data-testid="threat-tag-pill"
               [routerLink]="['/explorer']"
               [queryParams]="{ tab: 'requests', search: tag.tagName, threatOnly: 'true' }"
             >
-              {{ tag.tagName }}: {{ tag.count }}
+              <span>{{ tag.tagName }}: {{ tag.count }}</span>
             </a>
           }
-        </div>
+        </mat-chip-set>
       }
     </mat-card>
 
@@ -93,11 +94,13 @@
             <table
               mat-table
               [dataSource]="pagedOffendingIps()"
+              matSort
+              (matSortChange)="onIpsSortChange($event)"
               class="app-data-table mobile-stack-table"
               aria-label="Top offending client IPs"
             >
               <ng-container matColumnDef="clientIp">
-                <th mat-header-cell *matHeaderCellDef>Client IP</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Client IP</th>
                 <td mat-cell *matCellDef="let ip" class="mobile-primary-cell nowrap-cell ip-cell">
                   <a
                     class="pivot-link"
@@ -111,7 +114,7 @@
               </ng-container>
 
               <ng-container matColumnDef="events">
-                <th mat-header-cell *matHeaderCellDef>Events</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Events</th>
                 <td mat-cell *matCellDef="let ip" data-label="Events">
                   <span class="pill warn-pill">
                     {{ ip.probeCount }} {{ ip.probeCount === 1 ? 'event' : 'events' }}
@@ -120,7 +123,7 @@
               </ng-container>
 
               <ng-container matColumnDef="tags">
-                <th mat-header-cell *matHeaderCellDef>Tags</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Tags</th>
                 <td mat-cell *matCellDef="let ip" data-label="Tags">
                   <div class="tag-pills">
                     @for (t of ip.threatTags; track t) {
@@ -131,7 +134,7 @@
               </ng-container>
 
               <ng-container matColumnDef="latest">
-                <th mat-header-cell *matHeaderCellDef>Latest Probe</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Latest Probe</th>
                 <td mat-cell *matCellDef="let ip" data-label="Latest Probe">
                   <div class="latest-probe-cell">
                     <code>{{ ip.samplePath }}</code>
@@ -185,11 +188,13 @@
             <table
               mat-table
               [dataSource]="pagedTargetedPaths()"
+              matSort
+              (matSortChange)="onPathsSortChange($event)"
               class="app-data-table mobile-stack-table"
               aria-label="Most targeted paths"
             >
               <ng-container matColumnDef="path">
-                <th mat-header-cell *matHeaderCellDef>Target Path</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Target Path</th>
                 <td mat-cell *matCellDef="let target" class="mobile-primary-cell">
                   <a
                     class="pivot-link"
@@ -203,7 +208,7 @@
               </ng-container>
 
               <ng-container matColumnDef="hits">
-                <th mat-header-cell *matHeaderCellDef>Hits &amp; Status</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Hits &amp; Status</th>
                 <td mat-cell *matCellDef="let target" data-label="Hits & Status">
                   <span class="pill sub-pill">
                     {{ target.hitCount }} {{ target.hitCount === 1 ? 'hit' : 'hits' }} · HTTP
@@ -213,7 +218,7 @@
               </ng-container>
 
               <ng-container matColumnDef="tags">
-                <th mat-header-cell *matHeaderCellDef>Threat Tags</th>
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Threat Tags</th>
                 <td mat-cell *matCellDef="let target" data-label="Threat Tags">
                   <div class="tag-pills">
                     @for (t of target.threatTags; track t) {

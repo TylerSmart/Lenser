@@ -11,6 +11,7 @@ import {
 } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
 import {
@@ -37,6 +38,7 @@ export interface LogDetailDialogResult {
     MatDialogActions,
     MatButtonModule,
     MatIconModule,
+    MatTableModule,
     MatTooltipModule,
   ],
   selector: 'app-log-detail-dialog',
@@ -53,6 +55,7 @@ export class LogDetailDialogComponent {
 
   protected readonly formatLevel = formatLogLevelLabel;
   protected readonly formatRole = formatSourceRoleLabel;
+  protected readonly propColumns = ['key', 'value'] as const;
 
   protected readonly formattedJson = computed<string | null>(() => {
     const raw = this.log.propertiesJson;

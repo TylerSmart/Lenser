@@ -182,6 +182,19 @@ select {
   border: 0;
 }
 
+.sr-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+
 .compact-mat-field {
   --mat-form-field-container-height: 40px;
   --mat-form-field-container-vertical-padding: 8px;
@@ -190,6 +203,41 @@ select {
   --mat-form-field-outlined-label-text-size: 0.875rem;
   --mat-select-trigger-text-size: 0.875rem;
   --mat-select-trigger-text-line-height: 1.35rem;
+}
+
+.compact-mat-chips {
+  --mat-chip-container-height: 30px;
+  --mat-chip-label-text-size: 0.78rem;
+  --mat-chip-label-text-line-height: 1.1rem;
+  --mat-chip-container-shape-radius: 999px;
+}
+
+.compact-mat-tabs {
+  --mat-tab-container-height: 38px;
+  --mat-tab-label-text-size: 0.82rem;
+
+  .mdc-tab {
+    min-width: 0;
+    padding-inline: 10px;
+  }
+}
+
+.compact-button-toggles {
+  --mat-button-toggle-height: 36px;
+  --mat-button-toggle-label-text-size: 0.8125rem;
+  --mat-button-toggle-shape: 9999px;
+  max-width: 100%;
+}
+
+mat-toolbar:is(.top-bar, .auth-header, .legal-header, .consent-header) {
+  --mat-toolbar-container-background-color: transparent;
+  --mat-toolbar-container-text-color: var(--mat-sys-on-surface);
+  --mat-toolbar-standard-height: auto;
+  --mat-toolbar-mobile-height: auto;
+  height: auto;
+  min-height: 0;
+  white-space: normal;
+  font: inherit;
 }
 
 .mat-mdc-standard-chip .mdc-evolution-chip__text-label.mat-mdc-chip-action-label {
@@ -948,6 +996,45 @@ textarea,
   --mat-snack-bar-button-color: light-dark(#93c5fd, #1d4ed8);
 }
 
+.mat-mdc-standard-chip .mat-mdc-chip-action.mat-mdc-chip-remove,
+button.mat-mdc-chip-remove.mat-mdc-chip-trailing-icon {
+  position: relative;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  margin-left: 2px;
+  margin-right: 4px;
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+
+  &::before,
+  &::after,
+  .mat-mdc-chip-focus-overlay,
+  .mat-ripple {
+    width: 24px !important;
+    height: 24px !important;
+    top: 0 !important;
+    left: 0 !important;
+    transform: none !important;
+    border-radius: 50% !important;
+  }
+
+  mat-icon,
+  .mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+    line-height: 18px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1146,6 +1233,10 @@ table.mat-mdc-table.app-data-table {
   .num-col {
     text-align: right;
     white-space: nowrap;
+  }
+
+  .mat-mdc-header-cell.num-col .mat-sort-header-container {
+    justify-content: flex-end;
   }
 
   .actions-col {
@@ -1359,50 +1450,55 @@ table.mat-mdc-table.app-data-table {
 }
 
 .health-signal-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
   min-width: 0;
 }
 
-a.health-signal-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.22rem 0.55rem;
-  border-radius: 9999px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  background: var(--mat-sys-surface-container-lowest);
-  color: var(--mat-sys-on-surface);
-  font-size: 0.74rem;
-  font-weight: 600;
+a.health-signal-chip[mat-chip] {
+  --mat-chip-container-height: 28px;
+  --mat-chip-label-text-size: 0.74rem;
+  --mat-chip-label-text-line-height: 1.15;
+  --mat-chip-label-text-weight: 600;
+  --mat-chip-container-shape-radius: 9999px;
+  --mat-chip-outline-color: var(--mat-sys-outline-variant);
+  --mat-chip-elevated-container-color: var(--mat-sys-surface-container-lowest);
+  --mat-chip-label-text-color: var(--mat-sys-on-surface);
+  --mat-chip-with-icon-icon-color: var(--mat-sys-on-surface-variant);
+  --mat-chip-with-trailing-icon-trailing-icon-color: var(--mat-sys-primary);
+  --mat-chip-with-avatar-avatar-size: 15px;
+  --mat-chip-with-icon-icon-size: 15px;
   text-decoration: none;
+  cursor: pointer;
   max-width: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 
-  mat-icon {
-    font-size: 14px;
-    width: 14px;
-    height: 14px;
+  .mdc-evolution-chip__action--presentational {
+    cursor: pointer;
   }
 
-  .chip-arrow {
-    color: var(--mat-sys-primary);
+  .mdc-evolution-chip__icon--trailing {
+    width: 15px;
+    height: 15px;
+    font-size: 15px;
   }
 
   &:hover {
-    background: var(--mat-sys-surface-container-high);
-    border-color: var(--mat-sys-primary);
+    --mat-chip-elevated-container-color: var(--mat-sys-surface-container-high);
+    --mat-chip-outline-color: var(--mat-sys-primary);
   }
 
   &.critical-chip {
-    border-color: color-mix(in srgb, var(--mat-sys-error) 50%, var(--mat-sys-outline-variant));
-    color: var(--mat-sys-on-error-container);
-    background: color-mix(in srgb, var(--mat-sys-error-container) 78%, var(--mat-sys-surface));
+    --mat-chip-outline-color: color-mix(
+      in srgb,
+      var(--mat-sys-error) 50%,
+      var(--mat-sys-outline-variant)
+    );
+    --mat-chip-label-text-color: var(--mat-sys-on-error-container);
+    --mat-chip-with-icon-icon-color: var(--mat-sys-on-error-container);
+    --mat-chip-with-trailing-icon-trailing-icon-color: var(--mat-sys-on-error-container);
+    --mat-chip-elevated-container-color: color-mix(
+      in srgb,
+      var(--mat-sys-error-container) 78%,
+      var(--mat-sys-surface)
+    );
   }
 }
 

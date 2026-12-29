@@ -26,13 +26,9 @@
 }
 
 .back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  text-decoration: none;
-  color: var(--mat-sys-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding-inline: 0.35rem 0.65rem;
+  margin-left: -0.35rem;
+  min-width: 0;
 }
 
 .loading-box {
@@ -399,23 +395,45 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  padding: 0;
 }
 
-.log-row {
-  padding: 0.6rem 0.75rem;
+.log-row.mat-mdc-list-item {
+  height: auto !important;
+  min-height: 0;
+  padding: 0 !important;
+  white-space: normal !important;
   border-radius: 0.5rem;
   background: var(--mat-sys-surface-container-low);
+  --mdc-list-list-item-container-shape: 0.5rem;
+
+  ::ng-deep .mdc-list-item__content {
+    padding: 0;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  ::ng-deep .mat-mdc-list-item-unscoped-content {
+    display: block;
+    width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  &.clickable-log-row:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+}
+
+.log-row-inner {
+  padding: 0.6rem 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-
-  &.clickable-log-row {
-    cursor: pointer;
-
-    &:hover {
-      background: var(--mat-sys-surface-container-high);
-    }
-  }
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
 }
 
 .log-top {
@@ -452,6 +470,7 @@
 .log-msg {
   font-size: 0.86rem;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 720px) {

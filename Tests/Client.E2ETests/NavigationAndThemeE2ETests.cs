@@ -115,7 +115,7 @@ public sealed class NavigationAndThemeE2ETests : E2ETestBase
                 $"Document overflowed horizontally at {width}px."
             );
 
-            var topBarBox = await Page.Locator("header.top-bar").BoundingBoxAsync();
+            var topBarBox = await Page.Locator(".top-bar").BoundingBoxAsync();
             var activeBox = await Page.Locator(
                     "nav[aria-label='Main Navigation'] a.active-nav-link"
                 )

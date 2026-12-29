@@ -4,14 +4,17 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
+  MatDialog,
   MatDialogActions,
   MatDialogContent,
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatListModule } from '@angular/material/list';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { finalize } from 'rxjs';
@@ -24,6 +27,7 @@ import {
 import { ApplicationService } from '../../../core/services/application/application.service';
 import { AuthService } from '../../../core/services/auth/auth.service';
 import { IssueService } from '../../../core/services/issue/issue.service';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 export interface SourceMapDialogData {
   readonly applicationId?: string | null;
@@ -38,7 +42,9 @@ export interface SourceMapDialogData {
     MatDialogContent,
     MatDialogActions,
     MatFormFieldModule,
+    MatDividerModule,
     MatInputModule,
+    MatListModule,
     MatSelectModule,
     MatButtonModule,
     MatIconModule,
@@ -52,6 +58,7 @@ export class SourceMapDialogComponent {
   private readonly issueService = inject(IssueService);
   private readonly applicationService = inject(ApplicationService);
   private readonly authService = inject(AuthService);
+  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialogRef = inject(MatDialogRef<SourceMapDialogComponent>);
   private readonly data = inject<SourceMapDialogData | null>(MAT_DIALOG_DATA, { optional: true });
@@ -133,9 +140,31 @@ export class SourceMapDialogComponent {
       });
   }
 
-  deleteArtifact(id: string): void {
-    this.issueService.deleteSourceMap(id).subscribe({
-      next: () => this.loadArtifacts(),
+  deleteArtifact(item: SourceMapArtifactDto): void {
+    const ref = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      maxWidth: '95vw',
+      data: {
+        title: 'Delete Source Map',
+        message: `Delete source map "${item.minifiedFilePath}" (${this.formatVersion(item.appVersion)})?`,
+        confirmText: 'Delete',
+        isDestructive: true,
+      },
+    });
+
+    ref.afterClosed().subscribe((confirmed: boolean) => {
+      if (!confirmed) return;
+      this.issueService.deleteSourceMap(item.id).subscribe({
+        next: () => {
+          this.snackBar.open('Source map deleted.', 'Close', { duration: 2500 });
+          this.loadArtifacts();
+        },
+        error: (err) => {
+          this.snackBar.open(apiErrorMessage(err, 'Failed to delete source map.'), 'Close', {
+            duration: 3000,
+          });
+        },
+      });
     });
   }
 
